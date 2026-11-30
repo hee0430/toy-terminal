@@ -227,7 +227,7 @@
       "changed": "Master password changed",
       "resetConfirm": "This deletes all saved passwords and the master password. It cannot be undone. Continue?",
       "resetDone": "All saved passwords were deleted. You will set a new master password the next time you save one",
-      "hint": "The master password is not stored anywhere. You are asked once, the first time a saved password is needed after the app starts, and it is remembered until the app closes. They are stored in secrets.json in the app data folder (next to the executable on Windows, ~/Library/Application Support/com.toy.terminal on macOS)."
+      "hint": "The master password is not stored anywhere. You are asked once, the first time a saved password is needed after the app starts, and it is remembered until the app closes. They are stored in secrets.json in the app data folder (next to the executable)."
     },
     "highlight": {
       "heading": "Keyword highlight",
@@ -288,7 +288,7 @@
       },
       "data": {
         "title": "Stored files",
-        "body": "Stored next to the executable on Windows, and in ~/Library/Application Support/com.toy.terminal on macOS.\nprofiles.json (sessions), settings.json (settings), known_hosts.json (server fingerprints), secrets.json (encrypted passwords)\nThe master password is stored nowhere, so it cannot be recovered if forgotten."
+        "body": "Stored next to the executable.\nprofiles.json (sessions), settings.json (settings), known_hosts.json (server fingerprints), secrets.json (encrypted passwords)\nThe master password is stored nowhere, so it cannot be recovered if forgotten."
       }
     },
     "about": {

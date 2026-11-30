@@ -227,7 +227,7 @@
       "changed": "마스터 비밀번호를 바꿨습니다",
       "resetConfirm": "저장된 비밀번호를 모두 지우고 마스터 비밀번호도 없앱니다. 되돌릴 수 없습니다. 계속할까요?",
       "resetDone": "저장된 비밀번호를 모두 지웠습니다. 다음에 저장할 때 새 마스터 비밀번호를 정합니다",
-      "hint": "마스터 비밀번호는 어디에도 저장되지 않습니다. 앱을 켠 뒤 저장된 비밀번호가 처음 필요할 때 한 번 묻고, 앱을 닫을 때까지 기억합니다. 저장 위치는 앱 데이터 폴더(Windows는 실행 파일과 같은 폴더, macOS는 ~/Library/Application Support/com.toy.terminal)의 secrets.json입니다."
+      "hint": "마스터 비밀번호는 어디에도 저장되지 않습니다. 앱을 켠 뒤 저장된 비밀번호가 처음 필요할 때 한 번 묻고, 앱을 닫을 때까지 기억합니다. 저장 위치는 앱 데이터 폴더(실행 파일과 같은 폴더)의 secrets.json입니다."
     },
     "highlight": {
       "heading": "키워드 강조",
@@ -288,7 +288,7 @@
       },
       "data": {
         "title": "저장되는 파일",
-        "body": "Windows는 실행 파일과 같은 폴더에, macOS는 ~/Library/Application Support/com.toy.terminal에 저장됩니다.\nprofiles.json(세션 목록), settings.json(설정), known_hosts.json(서버 지문), secrets.json(암호화한 비밀번호)\n마스터 비밀번호는 어디에도 저장되지 않아서 잊으면 복구할 수 없습니다."
+        "body": "실행 파일과 같은 폴더에 저장됩니다.\nprofiles.json(세션 목록), settings.json(설정), known_hosts.json(서버 지문), secrets.json(암호화한 비밀번호)\n마스터 비밀번호는 어디에도 저장되지 않아서 잊으면 복구할 수 없습니다."
       }
     },
     "about": {
