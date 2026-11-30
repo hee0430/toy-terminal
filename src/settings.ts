@@ -4,6 +4,7 @@ import { clampSize, DEFAULT_SIZE } from "./fonts";
 import { clampSidebar, DEFAULT_SIDEBAR } from "./layout";
 import { clampScrollback, DEFAULT_SCROLLBACK } from "./scrollback";
 import { clampKeepalive, DEFAULT_KEEPALIVE } from "./keepalive";
+import { DEFAULT_HIGHLIGHT, sanitizeHighlight, type HighlightSettings } from "./highlight";
 import { t, type LangPref } from "./i18n";
 import { AUTO, type Scheme } from "./schemes";
 import { showStatus } from "./profiles";
@@ -35,10 +36,12 @@ export type Settings = {
   keepalive: number;
   /** 왼쪽 사이드바 패널 폭(px) */
   sidebarWidth: number;
+  /** 터미널 출력에서 단어에 색을 입힌다 */
+  highlight: HighlightSettings;
   ai: AiSettings;
 };
 
-const DEFAULTS: Settings = { theme: "system", lang: "system", scheme: AUTO, custom: null, editor: "", dblclick: "edit-download", fontFamily: "", fontSize: DEFAULT_SIZE, scrollback: DEFAULT_SCROLLBACK, keepalive: DEFAULT_KEEPALIVE, sidebarWidth: DEFAULT_SIDEBAR, ai: { ...AI_DEFAULT } };
+const DEFAULTS: Settings = { theme: "system", lang: "system", scheme: AUTO, custom: null, editor: "", dblclick: "edit-download", fontFamily: "", fontSize: DEFAULT_SIZE, scrollback: DEFAULT_SCROLLBACK, keepalive: DEFAULT_KEEPALIVE, sidebarWidth: DEFAULT_SIDEBAR, highlight: DEFAULT_HIGHLIGHT, ai: { ...AI_DEFAULT } };
 let current: Settings = { ...DEFAULTS };
 
 /** 파일에서 읽은 값을 믿지 않고 항목별로 검사한다. 틀린 항목은 기본값으로 둔다. */
@@ -55,6 +58,7 @@ function sanitize(raw: unknown): Settings {
   if (typeof r.scrollback === "number") s.scrollback = clampScrollback(r.scrollback);
   if (typeof r.keepalive === "number") s.keepalive = clampKeepalive(r.keepalive);
   if (typeof r.sidebarWidth === "number") s.sidebarWidth = clampSidebar(r.sidebarWidth, window.innerWidth);
+  s.highlight = sanitizeHighlight(r.highlight);
   const ai = r.ai as Partial<Record<keyof AiSettings, unknown>> | undefined;
   if (ai && typeof ai === "object") {
     const str = (v: unknown, max: number) => (typeof v === "string" && v.length <= max ? v : "");

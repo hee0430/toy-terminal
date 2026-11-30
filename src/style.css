@@ -323,3 +323,11 @@ dialog .erow { justify-content: flex-start; margin: 3px 0; }
 dialog label.radio { justify-content: flex-start; }
 dialog label.radio input[type=radio] { width: auto; }
 dialog label.radio input.n { width: 90px; }
+
+.hllist { display: flex; flex-direction: column; gap: 6px; margin-bottom: 10px; }
+.hllist.disabled { opacity: .5; }
+.hlrow { display: flex; align-items: center; gap: 8px; }
+.hlrow input:not([type]) { flex: 1; min-width: 0; }
+.hlrow input[type="checkbox"] { width: auto; }
+.hlrow input[type="color"] { width: 28px; height: 24px; padding: 0; border: 1px solid var(--line); background: transparent; }
+.hlcase { display: flex; align-items: center; gap: 4px; white-space: nowrap; }

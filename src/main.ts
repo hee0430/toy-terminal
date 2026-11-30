@@ -19,6 +19,7 @@ import { hasSecret, readSecret } from "./vault";
 import { applyStatic, joinList, onLangChange, resolveLang, setLang, t } from "./i18n";
 import { iconNode, type ProfileIcon } from "./icons";
 import { getSettings, loadSettings, updateSettings } from "./settings";
+import { attachHighlighter } from "./highlight";
 import { clampSidebar, DEFAULT_SIDEBAR } from "./layout";
 import { APP_NAME, APP_VERSION } from "./version";
 import { checkForUpdate } from "./updater";
@@ -178,6 +179,7 @@ async function createTab(
     return true;
   });
   term.open(el);
+  attachHighlighter(term, () => getSettings().highlight);
   setupClipboard(term, el);
   setupZoom(el);
   el.classList.add("active");

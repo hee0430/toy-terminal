@@ -8,6 +8,7 @@
 - `secrets.json`: 저장한 비밀번호·키 암호. 마스터 비밀번호(저장하지 않음)로 Argon2id 키를 만들어 AES-256-GCM으로 암호화하고, 항목 id를 추가 인증 데이터로 묶는다. 마스터 비밀번호가 맞는지는 고정 문구를 암호화한 검증값으로 확인한다. 잠금을 푼 키는 앱이 켜져 있는 동안 메모리에만 둔다(`secrets.rs`). 잊으면 복구할 수 없어 전체 삭제(`secrets_reset`)만 가능하다.
 - `known_hosts.json`: SSH 호스트 지문. `{"호스트:포트": "SHA256:..."}`. 깨진 파일은 빈 목록으로 보지 않고 오류를 낸다(지문 검증이 조용히 꺼지는 것을 막기 위함).
 
+- `settings.json`의 `highlight`: 키워드 강조(`enabled`, 단어 목록 `words[{text,color,bg,caseSensitive}]`, 최대 50개). 터미널에 새로 쓰인 줄을 `attachHighlighter()`(`src/highlight.ts`)가 훑어 xterm 장식(decoration)으로 칠한다. 정규식은 쓰지 않고, 전체 화면 프로그램은 건너뛰며, 줄·한 번에 칠하는 개수에 상한이 있다.
 - `settings.json`: 테마(dark/light/system), 언어(system/ko/en-US), 색상 구성 id(`auto`/`custom`/번들 스킴 이름), 사용자가 만든 `custom` 스킴. 읽을 때 항목별로 검사해서 틀린 값은 기본값으로 둔다(`src/settings.ts`).
 - `icons/`: URL에서 내려받은 세션 아이콘 이미지(png/jpg/gif/webp/ico, 최대 1MB, SVG 불가). 프로필의 `icon` 필드가 파일 이름을 가리킨다. 프로필을 지우거나 아이콘을 바꿔도 파일은 지우지 않는다.
 

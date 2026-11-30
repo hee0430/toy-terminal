@@ -229,6 +229,20 @@
       "resetDone": "All saved passwords were deleted. You will set a new master password the next time you save one",
       "hint": "The master password is not stored anywhere. You are asked once, the first time a saved password is needed after the app starts, and it is remembered until the app closes. They are stored in secrets.json in the app data folder (next to the executable on Windows, ~/Library/Application Support/com.toy.terminal on macOS)."
     },
+    "highlight": {
+      "heading": "Keyword highlight",
+      "enabled": "Keyword highlight",
+      "on": "On",
+      "off": "Off",
+      "add": "Add word",
+      "word": "Word to highlight",
+      "color": "Text color",
+      "bg": "Background color",
+      "useBg": "Use background color",
+      "case": "Match case",
+      "caseHint": "When on, case matters (ERROR and error are different)",
+      "hint": "Finds these words in new terminal output and colors them (up to {max}). It applies to output that arrives after a change; text already on screen stays as it is. It does not apply in full-screen programs such as vim, and a word split across a wrapped line may be missed."
+    },
     "general": {
       "heading": "General",
       "scrollback": "Scrollback lines",
@@ -244,6 +258,7 @@
       "general": "General",
       "colors": "Colors",
       "font": "Font",
+      "highlight": "Highlight",
       "editor": "Editor",
       "language": "Language",
       "help": "Help",

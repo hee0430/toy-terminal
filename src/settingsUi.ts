@@ -14,12 +14,14 @@ import { invoke } from "@tauri-apps/api/core";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { refreshAi } from "./ai";
 import { APP_NAME, APP_VERSION } from "./version";
+import { MAX_WORD_LENGTH, MAX_WORDS, type HighlightWord } from "./highlight";
 
-export type Page = "general" | "colors" | "font" | "editor" | "ai" | "language" | "help" | "about";
+export type Page = "general" | "colors" | "font" | "highlight" | "editor" | "ai" | "language" | "help" | "about";
 const PAGES: { id: Page; key: string }[] = [
   { id: "general", key: "settings.menu.general" },
   { id: "colors", key: "settings.menu.colors" },
   { id: "font", key: "settings.menu.font" },
+  { id: "highlight", key: "settings.menu.highlight" },
   { id: "editor", key: "settings.menu.editor" },
   { id: "ai", key: "settings.menu.ai" },
   { id: "language", key: "settings.menu.language" },
@@ -68,6 +70,7 @@ export function openSettings(start: Page = "general") {
     else if (page === "language") languagePage(pageEl, renderAll);
     else if (page === "editor") editorPage(pageEl);
     else if (page === "font") fontPage(pageEl);
+    else if (page === "highlight") highlightPage(pageEl);
     else if (page === "help") helpPage(pageEl);
     else if (page === "about") aboutPage(pageEl);
     else if (page === "ai") aiPage(pageEl);
@@ -117,6 +120,102 @@ function themePage(root: HTMLElement) {
       },
     ),
   );
+}
+
+// ---------- 키워드 강조 ----------
+
+function highlightPage(root: HTMLElement) {
+  const words: HighlightWord[] = getSettings().highlight.words.map((w) => ({ ...w }));
+  const save = () => updateSettings({ highlight: { enabled: getSettings().highlight.enabled, words: words.map((w) => ({ ...w })) } });
+
+  const toggle = el("button", "");
+  toggle.type = "button";
+  const list = el("div", "hllist");
+  const showEnabled = () => {
+    const on = getSettings().highlight.enabled;
+    toggle.textContent = t(on ? "settings.highlight.on" : "settings.highlight.off");
+    toggle.className = `aitoggle ${on ? "on" : "off"}`;
+    list.classList.toggle("disabled", !on);
+  };
+  toggle.addEventListener("click", () => {
+    updateSettings({ highlight: { enabled: !getSettings().highlight.enabled, words: getSettings().highlight.words } });
+    showEnabled();
+  });
+  const toggleRow = el("div", "aitogglerow");
+  toggleRow.append(el("span", "", t("settings.highlight.enabled")), toggle);
+
+  const add = el("button", "", t("settings.highlight.add"));
+  add.type = "button";
+  const color = (value: string, title: string, onChange: (v: string) => void) => {
+    const c = el("input");
+    c.type = "color";
+    c.value = value || "#ffffff";
+    c.title = title;
+    c.addEventListener("input", () => onChange(c.value));
+    return c;
+  };
+  const render = () => {
+    add.disabled = words.length >= MAX_WORDS;
+    list.replaceChildren(
+      ...words.map((w, i) => {
+        const row = el("div", "hlrow");
+        const text = el("input");
+        text.value = w.text;
+        text.maxLength = MAX_WORD_LENGTH;
+        text.placeholder = t("settings.highlight.word");
+        text.addEventListener("change", () => {
+          w.text = text.value;
+          save();
+        });
+        const fg = color(w.color, t("settings.highlight.color"), (v) => {
+          w.color = v;
+          save();
+        });
+        const useBg = el("input");
+        useBg.type = "checkbox";
+        useBg.checked = !!w.bg;
+        useBg.title = t("settings.highlight.useBg");
+        const bg = color(w.bg, t("settings.highlight.bg"), (v) => {
+          w.bg = v;
+          save();
+        });
+        bg.disabled = !w.bg;
+        useBg.addEventListener("change", () => {
+          w.bg = useBg.checked ? bg.value : "";
+          bg.disabled = !useBg.checked;
+          save();
+        });
+        const cs = el("input");
+        cs.type = "checkbox";
+        cs.checked = w.caseSensitive;
+        cs.addEventListener("change", () => {
+          w.caseSensitive = cs.checked;
+          save();
+        });
+        const csLabel = el("label", "hlcase");
+        csLabel.title = t("settings.highlight.caseHint");
+        csLabel.append(cs, el("span", "", t("settings.highlight.case")));
+        const del = el("button", "", "✕");
+        del.type = "button";
+        del.title = t("common.delete");
+        del.addEventListener("click", () => {
+          words.splice(i, 1);
+          save();
+          render();
+        });
+        row.append(text, fg, useBg, bg, csLabel, del);
+        return row;
+      }),
+    );
+  };
+  add.addEventListener("click", () => {
+    words.push({ text: "", color: "#ffffff", bg: "#c62828", caseSensitive: true });
+    render();
+    (list.lastElementChild?.querySelector("input") as HTMLInputElement | null)?.focus();
+  });
+  showEnabled();
+  render();
+  root.append(el("h4", "", t("settings.highlight.heading")), toggleRow, list, add, el("p", "hint", t("settings.highlight.hint", { max: MAX_WORDS })));
 }
 
 // ---------- AI ----------
