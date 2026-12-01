@@ -1,3 +1,5 @@
+**한국어** | [English](README.en.md)
+
 # ToyTerm
 
 Windows용 SSH/로컬 셸 터미널입니다. 여러 서버를 탭과 분할 화면으로 열고, SFTP로 파일을 주고받고, 필요하면 AI 도우미에게 물어볼 수 있습니다. (Tauri + xterm.js + Rust)
@@ -16,6 +18,8 @@ Windows용 SSH/로컬 셸 터미널입니다. 여러 서버를 탭과 분할 화
 * Windows 10/11 (64비트)용입니다.
 * 설치형은 시작할 때 새 버전을 확인하고 업데이트할지 물어봅니다. 포터블 실행 파일은 자동 업데이트가 없으니 새 파일을 받아 쓰세요.
 * 코드 서명이 없어서 Windows SmartScreen이 "알 수 없는 게시자" 경고를 띄울 수 있습니다. "추가 정보 → 실행"을 누르면 됩니다.
+
+![ToyTerm 화면](docs/images/main.png)
 
 ## 주요 기능
 
