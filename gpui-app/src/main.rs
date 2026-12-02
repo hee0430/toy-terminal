@@ -2,6 +2,7 @@
 mod app;
 mod buffer;
 mod highlight;
+mod i18n;
 mod hostkeys;
 mod master_form;
 mod paths;

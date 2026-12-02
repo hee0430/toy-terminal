@@ -28,6 +28,6 @@ pub fn button(id: impl Into<ElementId>, text: impl Into<gpui::SharedString>, pri
 }
 
 /// 라벨 위, 입력창 아래로 쌓은 한 칸
-pub fn field(text: &str, input: impl IntoElement) -> Div {
-    div().flex().flex_col().gap_1().child(label(text.to_string())).child(input)
+pub fn field(text: impl AsRef<str>, input: impl IntoElement) -> Div {
+    div().flex().flex_col().gap_1().child(label(text.as_ref().to_string())).child(input)
 }

@@ -1,4 +1,5 @@
 //! 프로필(또는 폴더) 편집 창. 저장하면 `FormEvent::Saved`, 닫으면 `Cancelled`를 낸다.
+use crate::i18n::{t, t_args};
 use gpui::{Context, Entity, EventEmitter, FocusHandle, Focusable, Window, div, prelude::*, px, rgb};
 
 use crate::profiles::{Profile, format_forward, parse_forward};
@@ -42,8 +43,8 @@ impl ProfileForm {
     pub fn new(target: FormTarget, cx: &mut Context<Self>) -> Self {
         let mk = |ph: &str, cx: &mut Context<Self>| cx.new(|cx| TextField::new(ph, false, cx));
         let (name, host, port, user, key_path, distro, forwards) =
-            (mk("이름", cx), mk("example.com", cx), mk("22", cx), mk("사용자", cx), mk("~/.ssh/id_ed25519", cx), mk("비워 두면 기본 배포판", cx), mk("-L 8080:localhost:80; -R 9000:localhost:3000", cx));
-        let password = cx.new(|cx| TextField::new("비워 두면 접속할 때 묻거나 저장된 값을 씁니다", true, cx));
+            (mk(&t("common.name"), cx), mk("example.com", cx), mk("22", cx), mk(&t("profile.user"), cx), mk("~/.ssh/id_ed25519", cx), mk(&t("profile.distroPh"), cx), mk("-L 8080:localhost:80; -R 9000:localhost:3000", cx));
+        let password = cx.new(|cx| TextField::new(&t("profile.passwordPh"), true, cx));
         let (mut kind, mut use_key) = ("powershell".to_string(), false);
         match &target {
             FormTarget::Folder { name: n, .. } => name.update(cx, |f, cx| f.set_text(n, cx)),
@@ -72,7 +73,7 @@ impl ProfileForm {
     fn save(&mut self, cx: &mut Context<Self>) {
         let name = Self::text(&self.name, cx);
         if name.is_empty() {
-            self.error = Some("이름을 입력하세요".into());
+            self.error = Some(t("profile.errName").into());
             return cx.notify();
         }
         let FormTarget::Profile(orig) = &self.target else {
@@ -90,13 +91,13 @@ impl ProfileForm {
                 let host = Self::text(&self.host, cx);
                 let user = Self::text(&self.user, cx);
                 if host.is_empty() || user.is_empty() {
-                    self.error = Some("호스트와 사용자를 입력하세요".into());
+                    self.error = Some(t("profile.errHostUser").into());
                     return cx.notify();
                 }
                 let port_text = Self::text(&self.port, cx);
                 let port = if port_text.is_empty() { Some(22) } else { port_text.parse::<u16>().ok().filter(|p| *p >= 1) };
                 let Some(port) = port else {
-                    self.error = Some("포트는 1~65535 사이여야 합니다".into());
+                    self.error = Some(t("profile.errPort").into());
                     return cx.notify();
                 };
                 let fw_text = Self::text(&self.forwards, cx);
@@ -105,7 +106,7 @@ impl ProfileForm {
                     match parse_forward(part) {
                         Some(f) => forwards.push(format_forward(&f)),
                         None => {
-                            self.error = Some(format!("포트 포워딩 형식이 올바르지 않습니다: {part}"));
+                            self.error = Some(t_args("profile.errForward", &[("part", part)]));
                             return cx.notify();
                         }
                     }
@@ -138,7 +139,7 @@ use gpui::App;
 impl Render for ProfileForm {
     fn render(&mut self, _w: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let is_folder = matches!(self.target, FormTarget::Folder { .. });
-        let mut body = div().flex().flex_col().gap_3().child(field("이름", self.name.clone()));
+        let mut body = div().flex().flex_col().gap_3().child(field(t("common.name"), self.name.clone()));
 
         if !is_folder {
             let kinds = div().flex().flex_row().flex_wrap().gap_1().children(KINDS.iter().map(|(k, text)| {
@@ -150,7 +151,7 @@ impl Render for ProfileForm {
                         cx.notify();
                     }))
             }));
-            body = body.child(field("종류", kinds));
+            body = body.child(field(t("profile.kind"), kinds));
 
             match self.kind.as_str() {
                 "ssh" => {
@@ -158,26 +159,26 @@ impl Render for ProfileForm {
                         .flex()
                         .flex_row()
                         .gap_1()
-                        .child(button("auth-pw", "비밀번호", !self.use_key).on_click(cx.listener(|this, _, _, cx| {
+                        .child(button("auth-pw", t("profile.authPassword"), !self.use_key).on_click(cx.listener(|this, _, _, cx| {
                             this.use_key = false;
                             cx.notify();
                         })))
-                        .child(button("auth-key", "키 파일", self.use_key).on_click(cx.listener(|this, _, _, cx| {
+                        .child(button("auth-key", t("profile.authKey"), self.use_key).on_click(cx.listener(|this, _, _, cx| {
                             this.use_key = true;
                             cx.notify();
                         })));
                     body = body
-                        .child(div().flex().flex_row().gap_2().child(div().flex_1().child(field("호스트", self.host.clone()))).child(div().w(px(90.)).child(field("포트", self.port.clone()))))
-                        .child(field("사용자", self.user.clone()))
-                        .child(field("인증", auth));
+                        .child(div().flex().flex_row().gap_2().child(div().flex_1().child(field(t("profile.host"), self.host.clone()))).child(div().w(px(90.)).child(field(t("profile.port"), self.port.clone()))))
+                        .child(field(t("profile.user"), self.user.clone()))
+                        .child(field(t("profile.auth"), auth));
                     if self.use_key {
-                        body = body.child(field("키 파일 경로", self.key_path.clone()));
+                        body = body.child(field(t("profile.keyPath"), self.key_path.clone()));
                     } else {
-                        body = body.child(field("비밀번호 저장 (마스터 비밀번호로 암호화)", self.password.clone()));
+                        body = body.child(field(t("profile.savePassword"), self.password.clone()));
                     }
-                    body = body.child(field("포트 포워딩 (; 로 구분)", self.forwards.clone()));
+                    body = body.child(field(t("profile.forwards"), self.forwards.clone()));
                 }
-                "wsl" => body = body.child(field("WSL 배포판", self.distro.clone())),
+                "wsl" => body = body.child(field(t("profile.distro"), self.distro.clone())),
                 _ => {}
             }
         }
@@ -191,8 +192,8 @@ impl Render for ProfileForm {
             .flex_row()
             .justify_end()
             .gap_2()
-            .child(button("cancel", "취소", false).on_click(cx.listener(|_, _, _, cx| cx.emit(FormEvent::Cancelled))))
-            .child(button("save", "저장", true).on_click(cx.listener(|this, _, _, cx| this.save(cx))));
+            .child(button("cancel", t("common.cancel"), false).on_click(cx.listener(|_, _, _, cx| cx.emit(FormEvent::Cancelled))))
+            .child(button("save", t("common.save"), true).on_click(cx.listener(|this, _, _, cx| this.save(cx))));
 
         div()
             .track_focus(&self.focus_handle)
@@ -206,7 +207,7 @@ impl Render for ProfileForm {
             .border_1()
             .border_color(rgb(0x555555))
             .text_color(rgb(TEXT))
-            .child(label(if is_folder { "폴더" } else { "프로필" }).text_size(px(14.)).text_color(rgb(TEXT)))
+            .child(label(if is_folder { t("common.folder") } else { t("common.profile") }).text_size(px(14.)).text_color(rgb(TEXT)))
             .child(body)
             .child(buttons)
     }

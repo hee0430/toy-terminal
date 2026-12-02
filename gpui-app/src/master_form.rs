@@ -1,5 +1,6 @@
 //! 마스터 비밀번호 창. 처음이면 두 번 입력해 정하고(setup), 아니면 한 번 입력해 잠금을 푼다.
 //! 실제 검증은 앱이 하고, 틀리면 `set_error`로 이 창에 알려 준다.
+use crate::i18n::{t, t_args};
 use gpui::{App, Context, Entity, EventEmitter, FocusHandle, Focusable, Window, div, prelude::*, px, rgb};
 
 use crate::secrets::MIN_MASTER_LEN;
@@ -24,8 +25,8 @@ impl EventEmitter<MasterEvent> for MasterForm {}
 
 impl MasterForm {
     pub fn new(setup: bool, cx: &mut Context<Self>) -> Self {
-        let master = cx.new(|cx| TextField::new("마스터 비밀번호", true, cx));
-        let confirm = cx.new(|cx| TextField::new("한 번 더 입력", true, cx));
+        let master = cx.new(|cx| TextField::new(&t("master.title"), true, cx));
+        let confirm = cx.new(|cx| TextField::new(&t("master.confirmPh"), true, cx));
         cx.subscribe(&master, |this, _, ev: &TextFieldEvent, cx| {
             if matches!(ev, TextFieldEvent::Enter) {
                 this.submit(cx);
@@ -67,13 +68,13 @@ impl Focusable for MasterForm {
 impl Render for MasterForm {
     fn render(&mut self, _w: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let hint = if self.setup {
-            format!("저장한 비밀번호를 지키는 마스터 비밀번호를 정하세요 ({MIN_MASTER_LEN}자 이상). 잊으면 복구할 수 없습니다.")
+            t_args("master.hintSetup", &[("n", &MIN_MASTER_LEN.to_string())])
         } else {
-            "저장한 비밀번호를 쓰려면 마스터 비밀번호를 입력하세요. 건너뛰려면 취소를 누르세요.".to_string()
+            t("master.hintUnlock")
         };
-        let mut body = div().flex().flex_col().gap_3().child(div().text_size(px(12.)).text_color(rgb(TEXT_DIM)).child(hint)).child(field("마스터 비밀번호", self.master.clone()));
+        let mut body = div().flex().flex_col().gap_3().child(div().text_size(px(12.)).text_color(rgb(TEXT_DIM)).child(hint)).child(field(t("master.title"), self.master.clone()));
         if self.setup {
-            body = body.child(field("확인", self.confirm.clone()));
+            body = body.child(field(t("master.confirmLabel"), self.confirm.clone()));
         }
         if let Some(e) = &self.error {
             body = body.child(div().text_color(rgb(DANGER)).text_size(px(12.)).child(e.clone()));
@@ -90,7 +91,7 @@ impl Render for MasterForm {
             .border_1()
             .border_color(rgb(0x555555))
             .text_color(rgb(TEXT))
-            .child(label(if self.setup { "마스터 비밀번호 정하기" } else { "마스터 비밀번호" }).text_size(px(14.)).text_color(rgb(TEXT)))
+            .child(label(if self.setup { t("master.titleSetup") } else { t("master.title") }).text_size(px(14.)).text_color(rgb(TEXT)))
             .child(body)
             .child(
                 div()
@@ -98,8 +99,8 @@ impl Render for MasterForm {
                     .flex_row()
                     .justify_end()
                     .gap_2()
-                    .child(button("master-cancel", "취소", false).on_click(cx.listener(|_, _, _, cx| cx.emit(MasterEvent::Cancelled))))
-                    .child(button("master-ok", "확인", true).on_click(cx.listener(|this, _, _, cx| this.submit(cx)))),
+                    .child(button("master-cancel", t("common.cancel"), false).on_click(cx.listener(|_, _, _, cx| cx.emit(MasterEvent::Cancelled))))
+                    .child(button("master-ok", t("common.ok"), true).on_click(cx.listener(|this, _, _, cx| this.submit(cx)))),
             )
     }
 }

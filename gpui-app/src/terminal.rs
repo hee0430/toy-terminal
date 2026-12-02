@@ -26,6 +26,7 @@ use gpui::{
 use tokio::sync::oneshot;
 
 use crate::buffer;
+use crate::i18n::t;
 use crate::highlight::{HighlightWord, find_matches};
 use crate::text_field::{TextField, TextFieldEvent};
 use crate::settings::{Look, Palette, hex_u32};
@@ -273,7 +274,7 @@ impl TerminalView {
                 UiMsg::Closed => {
                     self.transport = Transport::None;
                     self.closed = true;
-                    self.feed("\r\n\x1b[33m[세션이 종료되었습니다. 아무 키나 누르면 탭이 닫힙니다]\x1b[0m\r\n".as_bytes());
+                    self.feed(format!("\r\n\x1b[33m[{}]\x1b[0m\r\n", crate::i18n::t("term.ended")).as_bytes());
                 }
             }
         }
@@ -344,7 +345,7 @@ impl TerminalView {
 
     fn open_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.search.is_none() {
-            let field = cx.new(|cx| TextField::new("검색", false, cx));
+            let field = cx.new(|cx| TextField::new(&t("term.searchPh"), false, cx));
             cx.subscribe(&field, |this, _, ev: &TextFieldEvent, cx| match ev {
                 // 입력이 바뀌면 다시 찾아 가장 아래(최근) 일치로, 엔터는 위쪽(이전) 일치로
                 TextFieldEvent::Changed => this.recompute_search(true, cx),

@@ -247,6 +247,7 @@ impl Global for Look {}
 
 impl Look {
     pub fn new(settings: Settings, dark: bool) -> Look {
+        crate::i18n::set_lang(&settings.lang);
         let palette = Palette::from_scheme(&settings.resolve_scheme(dark));
         Look { settings, palette, load_error: None }
     }

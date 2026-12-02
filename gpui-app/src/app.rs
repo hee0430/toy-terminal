@@ -1,4 +1,5 @@
 //! 앱 본체: 탭 바, 프로필 사이드바, 편집 창, 단축키.
+use crate::i18n::{t, t_args};
 use gpui::{AnyView, Context, Entity, Focusable, Window, actions, div, prelude::*, px, rgb, rgba};
 
 use crate::master_form::{MasterEvent, MasterForm};
@@ -141,7 +142,7 @@ impl AppView {
 
     fn persist(&mut self) {
         if !self.profiles_ok {
-            self.status = Some("profiles.json을 읽지 못한 상태라 저장하지 않았습니다".into());
+            self.status = Some(t("app.profilesNotSaved").into());
             return;
         }
         self.status = profiles::save(&self.profiles).err();
@@ -216,9 +217,9 @@ impl AppView {
                 MasterEvent::Submit(master, confirm) => {
                     let result = if setup {
                         if master != confirm {
-                            Err("두 입력이 서로 다릅니다".to_string())
+                            Err(t("master.mismatch").to_string())
                         } else if master.chars().count() < MIN_MASTER_LEN {
-                            Err(format!("마스터 비밀번호는 {MIN_MASTER_LEN}자 이상이어야 합니다"))
+                            Err(t_args("master.tooShort", &[("n", &MIN_MASTER_LEN.to_string())]))
                         } else {
                             this.secrets.setup(master)
                         }
@@ -255,14 +256,14 @@ impl AppView {
             (t.export_text(), format!("{}.txt", crate::buffer::safe_file_name(&t.title)))
         };
         if text.is_empty() {
-            self.status = Some("저장할 내용이 없습니다".into());
+            self.status = Some(t("app.nothingToSave").into());
             return cx.notify();
         }
         let dir = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME")).map(std::path::PathBuf::from).unwrap_or_default();
         let rx = cx.prompt_for_new_path(&dir, Some(&name));
         cx.spawn(async move |this, cx| {
             let Ok(Ok(Some(path))) = rx.await else { return };
-            let result = std::fs::write(&path, text).map_err(|e| format!("저장하지 못했습니다 ({}): {e}", path.display()));
+            let result = std::fs::write(&path, text).map_err(|e| t_args("app.saveFailed", &[("path", &path.display().to_string()), ("error", &e.to_string())]));
             this.update(cx, |this, cx| {
                 this.status = result.err();
                 cx.notify();
@@ -275,7 +276,7 @@ impl AppView {
     /// 지금 탭(SSH)의 서버 파일 창을 연다.
     fn show_sftp(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(rx) = self.tabs.get(self.active).and_then(|t| t.read(cx).request_sftp()) else {
-            self.status = Some("SFTP는 접속된 SSH 탭에서만 쓸 수 있습니다".into());
+            self.status = Some(t("app.sftpNeedsSsh").into());
             return cx.notify();
         };
         let view = cx.new(|cx| SftpView::new(rx, cx));
@@ -330,19 +331,19 @@ impl AppView {
             .px_2()
             .h(px(34.))
             .flex_none()
-            .child(div().text_color(rgb(TEXT_DIM)).text_size(px(12.)).child("프로필"))
+            .child(div().text_color(rgb(TEXT_DIM)).text_size(px(12.)).child(t("common.profile")))
             .child(
                 div()
                     .flex()
                     .flex_row()
                     .gap_1()
-                    .child(button("add-profile", "+ 프로필", false).on_click(cx.listener(|this, _, window, cx| {
+                    .child(button("add-profile", t("sidebar.addProfile"), false).on_click(cx.listener(|this, _, window, cx| {
                         this.show_form(FormTarget::Profile(Profile::new("", "powershell")), "root".into(), window, cx)
                     })))
                     .child(button("open-settings", "⚙", false).on_click(cx.listener(|this, _, window, cx| this.show_settings(window, cx))))
-                    .child(button("add-folder", "+ 폴더", false).on_click(cx.listener(|this, _, window, cx| {
+                    .child(button("add-folder", t("sidebar.addFolder"), false).on_click(cx.listener(|this, _, window, cx| {
                         let id = profiles::new_id();
-                        this.show_form(FormTarget::Folder { id, name: "새 폴더".into() }, "root".into(), window, cx)
+                        this.show_form(FormTarget::Folder { id, name: t("sidebar.newFolder").into() }, "root".into(), window, cx)
                     }))),
             );
 
@@ -388,7 +389,7 @@ impl AppView {
                         .id(("del", i))
                         .px_1()
                         .text_color(rgb(DANGER))
-                        .child(if confirming { "삭제?" } else { "×" })
+                        .child(if confirming { t("sidebar.confirmDelete") } else { "×".to_string() })
                         .hover(|s| s.bg(rgb(0x555555)))
                         .on_click(cx.listener(move |this, _, _, cx| {
                             cx.stop_propagation();
@@ -486,7 +487,7 @@ impl Render for AppView {
                 })),
             )
             .child(div().id("open-sftp").flex().items_center().px_3().child("📁 SFTP").hover(|s| s.bg(rgb(HOVER_BG))).on_click(cx.listener(|this, _, window, cx| this.show_sftp(window, cx))))
-            .child(div().id("export-text").flex().items_center().px_3().child("💾 저장").hover(|s| s.bg(rgb(HOVER_BG))).on_click(cx.listener(|this, _, _, cx| this.export_active(cx))))
+            .child(div().id("export-text").flex().items_center().px_3().child(t("app.export")).hover(|s| s.bg(rgb(HOVER_BG))).on_click(cx.listener(|this, _, _, cx| this.export_active(cx))))
             .when_some(self.status.clone(), |d, s| d.child(div().flex().items_center().px_3().text_size(px(12.)).text_color(rgb(DANGER)).child(s)));
 
         let content = div().flex().flex_row().flex_1().min_h_0().child(div().flex_1().min_w_0().h_full().child(self.tabs[self.active].clone()));

@@ -2058,6 +2058,7 @@ dependencies = [
  "russh-sftp",
  "serde",
  "serde_json",
+ "sys-locale",
  "tokio",
  "zeroize",
 ]

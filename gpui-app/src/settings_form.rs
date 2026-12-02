@@ -1,5 +1,6 @@
 //! 설정 창: 글꼴, 글자 크기, 스크롤백, 연결 유지, 테마, 색상 구성, 키워드 강조 켜기/끄기.
 //! 키워드 단어 목록과 AI 설정은 이 창에서 고치지 않고 settings.json에 그대로 남는다.
+use crate::i18n::t;
 use gpui::{App, Context, Entity, EventEmitter, FocusHandle, Focusable, Window, div, prelude::*, px, rgb};
 
 use crate::settings::{AUTO, Settings, bundled_schemes, clamp_keepalive, clamp_scrollback, clamp_size};
@@ -34,7 +35,7 @@ impl SettingsForm {
         let font_size = mk("14", settings.font_size.to_string(), cx);
         let scrollback = mk("10000", settings.scrollback.to_string(), cx);
         let keepalive = mk("30", settings.keepalive.to_string(), cx);
-        let scheme_search = mk("색상 구성 이름으로 검색", String::new(), cx);
+        let scheme_search = mk(&t("settings.schemeSearch"), String::new(), cx);
         // 검색어가 바뀌면 목록을 다시 그린다
         cx.subscribe(&scheme_search, |_, _, _: &TextFieldEvent, cx| cx.notify()).detach();
         Self { settings, font_family, font_size, scrollback, keepalive, scheme_search, focus_handle: cx.focus_handle() }
@@ -62,22 +63,39 @@ impl Focusable for SettingsForm {
 
 impl Render for SettingsForm {
     fn render(&mut self, _w: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let choice = |id: &'static str, text: &'static str, selected: bool| button(id, text, selected);
+        let choice = |id: &'static str, text: String, selected: bool| button(id, text, selected);
 
         let theme = div()
             .flex()
             .flex_row()
             .gap_1()
-            .child(choice("theme-dark", "어두움", self.settings.theme == "dark").on_click(cx.listener(|this, _, _, cx| {
+            .child(choice("theme-dark", t("settings.dark"), self.settings.theme == "dark").on_click(cx.listener(|this, _, _, cx| {
                 this.settings.theme = "dark".into();
                 cx.notify();
             })))
-            .child(choice("theme-light", "밝음", self.settings.theme == "light").on_click(cx.listener(|this, _, _, cx| {
+            .child(choice("theme-light", t("settings.light"), self.settings.theme == "light").on_click(cx.listener(|this, _, _, cx| {
                 this.settings.theme = "light".into();
                 cx.notify();
             })))
-            .child(choice("theme-system", "시스템", self.settings.theme == "system").on_click(cx.listener(|this, _, _, cx| {
+            .child(choice("theme-system", t("settings.system"), self.settings.theme == "system").on_click(cx.listener(|this, _, _, cx| {
                 this.settings.theme = "system".into();
+                cx.notify();
+            })));
+
+        let lang = div()
+            .flex()
+            .flex_row()
+            .gap_1()
+            .child(choice("lang-system", t("settings.system"), self.settings.lang == "system").on_click(cx.listener(|this, _, _, cx| {
+                this.settings.lang = "system".into();
+                cx.notify();
+            })))
+            .child(choice("lang-ko", "한국어".to_string(), self.settings.lang == "ko").on_click(cx.listener(|this, _, _, cx| {
+                this.settings.lang = "ko".into();
+                cx.notify();
+            })))
+            .child(choice("lang-en", "English".to_string(), self.settings.lang == "en-US").on_click(cx.listener(|this, _, _, cx| {
+                this.settings.lang = "en-US".into();
                 cx.notify();
             })));
 
@@ -85,11 +103,11 @@ impl Render for SettingsForm {
             .flex()
             .flex_row()
             .gap_1()
-            .child(choice("hl-on", "켜기", self.settings.highlight.enabled).on_click(cx.listener(|this, _, _, cx| {
+            .child(choice("hl-on", t("settings.on"), self.settings.highlight.enabled).on_click(cx.listener(|this, _, _, cx| {
                 this.settings.highlight.enabled = true;
                 cx.notify();
             })))
-            .child(choice("hl-off", "끄기", !self.settings.highlight.enabled).on_click(cx.listener(|this, _, _, cx| {
+            .child(choice("hl-off", t("settings.off"), !self.settings.highlight.enabled).on_click(cx.listener(|this, _, _, cx| {
                 this.settings.highlight.enabled = false;
                 cx.notify();
             })));
@@ -101,7 +119,7 @@ impl Render for SettingsForm {
         } else {
             bundled_schemes().iter().filter(|s| s.n.to_lowercase().contains(&query)).take(8).map(|s| s.n.clone()).collect()
         };
-        let current = if self.settings.scheme == AUTO { "자동 (테마에 맞춤)".to_string() } else { self.settings.scheme.clone() };
+        let current = if self.settings.scheme == AUTO { t("settings.schemeAutoLabel").to_string() } else { self.settings.scheme.clone() };
         let scheme = div()
             .flex()
             .flex_col()
@@ -113,7 +131,7 @@ impl Render for SettingsForm {
                     .items_center()
                     .gap_2()
                     .child(div().text_size(px(13.)).text_color(rgb(ACCENT)).child(current))
-                    .child(button("scheme-auto", "자동으로", false).on_click(cx.listener(|this, _, _, cx| {
+                    .child(button("scheme-auto", t("settings.schemeAuto"), false).on_click(cx.listener(|this, _, _, cx| {
                         this.settings.scheme = AUTO.into();
                         cx.notify();
                     }))),
@@ -152,21 +170,22 @@ impl Render for SettingsForm {
             .border_1()
             .border_color(rgb(0x555555))
             .text_color(rgb(TEXT))
-            .child(label("설정").text_size(px(14.)).text_color(rgb(TEXT)))
-            .child(row(field("글꼴", self.font_family.clone()), field("글자 크기 (8~32)", self.font_size.clone())))
-            .child(row(field("스크롤백 줄 수 (1000~50000)", self.scrollback.clone()), field("SSH 연결 유지 간격(초, 0=끔)", self.keepalive.clone())))
-            .child(field("테마", theme))
-            .child(field("색상 구성", scheme))
-            .child(field("키워드 강조", highlight))
-            .child(div().text_size(px(11.)).text_color(rgb(TEXT_DIM)).child("글꼴·색은 이미 열린 탭에도 바로 적용되고, 스크롤백 줄 수는 새로 여는 탭부터 적용됩니다."))
+            .child(label(t("settings.title")).text_size(px(14.)).text_color(rgb(TEXT)))
+            .child(row(field(t("settings.font"), self.font_family.clone()), field(t("settings.fontSize"), self.font_size.clone())))
+            .child(row(field(t("settings.scrollback"), self.scrollback.clone()), field(t("settings.keepalive"), self.keepalive.clone())))
+            .child(field(t("settings.language"), lang))
+            .child(field(t("settings.theme"), theme))
+            .child(field(t("settings.scheme"), scheme))
+            .child(field(t("settings.highlight"), highlight))
+            .child(div().text_size(px(11.)).text_color(rgb(TEXT_DIM)).child(t("settings.note")))
             .child(
                 div()
                     .flex()
                     .flex_row()
                     .justify_end()
                     .gap_2()
-                    .child(button("settings-cancel", "취소", false).on_click(cx.listener(|_, _, _, cx| cx.emit(SettingsEvent::Cancelled))))
-                    .child(button("settings-save", "저장", true).on_click(cx.listener(|this, _, _, cx| this.save(cx)))),
+                    .child(button("settings-cancel", t("common.cancel"), false).on_click(cx.listener(|_, _, _, cx| cx.emit(SettingsEvent::Cancelled))))
+                    .child(button("settings-save", t("common.save"), true).on_click(cx.listener(|this, _, _, cx| this.save(cx)))),
             )
     }
 }

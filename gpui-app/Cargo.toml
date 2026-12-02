@@ -22,6 +22,7 @@ argon2 = "0.6.0"
 base64 = "0.23.1"
 getrandom = "0.4.3"
 zeroize = "1.9.1"
+sys-locale = "0.3.2"
 
 # 마스터 비밀번호 키 유도(Argon2)가 개발 빌드에서 느리지 않도록
 [profile.dev.package.argon2]
