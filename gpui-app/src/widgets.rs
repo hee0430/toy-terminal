@@ -1,30 +1,89 @@
-//! 여러 화면이 같이 쓰는 작은 부품과 색.
+//! 여러 화면이 같이 쓰는 작은 부품과 색. 색은 기존 앱(src/style.css)의 어두운/밝은 테마 값을 그대로 쓴다.
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use gpui::{Div, ElementId, Stateful, div, prelude::*, px, rgb};
 
-pub const PANEL_BG: u32 = 0x252526;
-pub const BAR_BG: u32 = 0x2d2d2d;
-pub const HOVER_BG: u32 = 0x3a3a3a;
-pub const TEXT: u32 = 0xcccccc;
-pub const TEXT_DIM: u32 = 0x8a8a8a;
-pub const ACCENT: u32 = 0x3b82f6;
-pub const DANGER: u32 = 0xf87171;
+static DARK: AtomicBool = AtomicBool::new(true);
 
-pub fn label(text: impl Into<gpui::SharedString>) -> Div {
-    div().text_color(rgb(TEXT_DIM)).text_size(px(12.)).child(text.into())
+/// 어두운 테마인지 정한다 (설정을 적용할 때 부른다)
+pub fn set_dark(dark: bool) {
+    DARK.store(dark, Ordering::Relaxed);
 }
 
-pub fn button(id: impl Into<ElementId>, text: impl Into<gpui::SharedString>, primary: bool) -> Stateful<Div> {
-    div()
-        .id(id)
-        .px_3()
-        .py_1()
-        .rounded_sm()
-        .cursor_pointer()
-        .text_size(px(13.))
-        .text_color(rgb(if primary { 0xffffff } else { TEXT }))
-        .bg(rgb(if primary { ACCENT } else { 0x444444 }))
-        .hover(move |s| s.opacity(0.85))
-        .child(text.into())
+pub fn is_dark() -> bool {
+    DARK.load(Ordering::Relaxed)
+}
+
+fn pick(dark: u32, light: u32) -> u32 {
+    if is_dark() { dark } else { light }
+}
+
+/// 앱 바탕 (--bg)
+pub fn bg() -> u32 {
+    pick(0x1a1d29, 0xf4f5fa)
+}
+/// 탭 줄, 패널, 대화상자 (--panel)
+pub fn panel_bg() -> u32 {
+    pick(0x232738, 0xe8eaf3)
+}
+/// 세로 탭 줄 (--side)
+pub fn side_bg() -> u32 {
+    pick(0x1d2030, 0xdde1ef)
+}
+/// 경계선 (--line)
+pub fn line() -> u32 {
+    pick(0x333950, 0xc9cee0)
+}
+pub fn text() -> u32 {
+    pick(0xd6d9e5, 0x1f2338)
+}
+pub fn text_dim() -> u32 {
+    pick(0x8d92a8, 0x6a7088)
+}
+pub fn accent() -> u32 {
+    pick(0x6ea8fe, 0x2563c9)
+}
+/// 마우스를 올렸을 때
+pub fn hover() -> u32 {
+    pick(0x2f3343, 0xd9dbe3)
+}
+/// 더 진한 hover (--hover2)
+pub fn hover2() -> u32 {
+    pick(0x3d4155, 0xd0d2da)
+}
+pub fn btn() -> u32 {
+    pick(0x2d3350, 0xdfe3f0)
+}
+pub fn btn_hover() -> u32 {
+    pick(0x38406a, 0xcfd5ea)
+}
+/// 선택된 줄 (--sel)
+pub fn selected() -> u32 {
+    pick(0x2c3a5f, 0xc3d3f0)
+}
+pub fn danger() -> u32 {
+    pick(0xff9b9b, 0xc0392b)
+}
+/// 활성 탭 바탕: accent 28%를 앱 바탕에 섞은 색
+pub fn tab_active_bg() -> u32 {
+    pick(0x2d3f6a, 0xc9d9f2)
+}
+pub const BTN_GREEN: u32 = 0x2e7d4f;
+pub const BTN_GRAY: u32 = 0x5b6270;
+pub const BTN_RED: u32 = 0xb3392f;
+
+pub fn label(text: impl Into<gpui::SharedString>) -> Div {
+    div().text_color(rgb(text_dim())).text_size(px(12.)).child(text.into())
+}
+
+/// 기본 버튼. primary면 초록(확인·저장)으로 칠한다.
+pub fn button(id: impl Into<ElementId>, caption: impl Into<gpui::SharedString>, primary: bool) -> Stateful<Div> {
+    let base = div().id(id).px_3().py_1().rounded_sm().cursor_pointer().text_size(px(13.)).border_1().child(caption.into());
+    if primary {
+        base.text_color(rgb(0xffffff)).bg(rgb(BTN_GREEN)).border_color(rgb(BTN_GREEN)).hover(|s| s.opacity(0.85))
+    } else {
+        base.text_color(rgb(text())).bg(rgb(btn())).border_color(rgb(line())).hover(|s| s.bg(rgb(btn_hover())))
+    }
 }
 
 /// 라벨 위, 입력창 아래로 쌓은 한 칸

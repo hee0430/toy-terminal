@@ -21,7 +21,8 @@
     "addFolder": "+ Folder",
     "newFolder": "New folder",
     "confirmDelete": "Delete?",
-    "deleteConfirm": "Delete \"{name}\"?"
+    "deleteConfirm": "Delete \"{name}\"?",
+    "hint": "Double-click to connect"
   },
   "profile": {
     "user": "User",

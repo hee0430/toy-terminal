@@ -4,7 +4,7 @@ use gpui::{Context, Entity, EventEmitter, FocusHandle, Focusable, Window, div, p
 
 use crate::profiles::{Profile, format_forward, parse_forward};
 use crate::text_field::TextField;
-use crate::widgets::{DANGER, PANEL_BG, TEXT, button, field, label};
+use crate::widgets::{danger, panel_bg, text, button, field, label, line};
 
 pub enum FormTarget {
     Profile(Profile),
@@ -184,7 +184,7 @@ impl Render for ProfileForm {
         }
 
         if let Some(e) = &self.error {
-            body = body.child(div().text_color(rgb(DANGER)).text_size(px(12.)).child(e.clone()));
+            body = body.child(div().text_color(rgb(danger())).text_size(px(12.)).child(e.clone()));
         }
 
         let buttons = div()
@@ -203,11 +203,11 @@ impl Render for ProfileForm {
             .flex_col()
             .gap_3()
             .rounded_md()
-            .bg(rgb(PANEL_BG))
+            .bg(rgb(panel_bg()))
             .border_1()
-            .border_color(rgb(0x555555))
-            .text_color(rgb(TEXT))
-            .child(label(if is_folder { t("common.folder") } else { t("common.profile") }).text_size(px(14.)).text_color(rgb(TEXT)))
+            .border_color(rgb(line()))
+            .text_color(rgb(text()))
+            .child(label(if is_folder { t("common.folder") } else { t("common.profile") }).text_size(px(14.)).text_color(rgb(text())))
             .child(body)
             .child(buttons)
     }

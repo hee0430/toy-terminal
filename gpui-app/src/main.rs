@@ -68,7 +68,7 @@ fn main() {
             WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
                 window_min_size: Some(size(px(600.), px(400.))),
-                titlebar: Some(gpui::TitlebarOptions { title: Some("ToyTerm".into()), ..Default::default() }),
+                titlebar: Some(gpui::TitlebarOptions { title: Some("ToyTerm".into()), appears_transparent: true, ..Default::default() }),
                 ..Default::default()
             },
             |window, cx| cx.new(|cx| AppView::new(initial_ssh, window, cx)),

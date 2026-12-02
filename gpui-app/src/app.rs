@@ -12,7 +12,7 @@ use crate::settings::{self, Look};
 use crate::settings_form::{SettingsEvent, SettingsForm};
 use crate::sftp_view::{SftpEvent, SftpView};
 use crate::terminal::{TerminalEvent, TerminalView};
-use crate::widgets::{BAR_BG, DANGER, HOVER_BG, PANEL_BG, TEXT, TEXT_DIM, button};
+use crate::widgets::{accent, danger, hover, hover2, line, panel_bg, side_bg, tab_active_bg, text, text_dim};
 
 actions!(app, [NewTab, CloseTab, NextTab, PrevTab, ToggleSidebar, OpenSettings]);
 
@@ -58,6 +58,8 @@ pub struct AppView {
     /// profiles.json을 읽지 못했으면 false. 이때 저장하면 깨진 파일을 덮어쓰므로 저장을 막는다.
     profiles_ok: bool,
     sidebar_open: bool,
+    sidebar_w: f32,
+    resizing: bool,
     modal: Option<AnyView>,
     /// 삭제 확인을 기다리는 항목 id (한 번 더 누르면 지운다)
 
@@ -71,6 +73,7 @@ impl AppView {
             Err(e) => (profiles::default_tree(), false, Some(e)),
         };
         let status = status.or_else(|| cx.global::<Look>().load_error.clone());
+        let sidebar_w0 = cx.global::<Look>().settings.sidebar_width as f32;
         // 파일 편집 감시가 보내는 메시지(올릴지 묻기, 결과)를 받아 화면에 보인다
         let (edit_tx, edit_rx) = std::sync::mpsc::channel::<crate::edit::EditEvent>();
         let edit_poll = cx.spawn_in(window, async move |this, cx| {
@@ -93,6 +96,8 @@ impl AppView {
             profiles,
             profiles_ok,
             sidebar_open: true,
+            sidebar_w: sidebar_w0,
+            resizing: false,
             modal: None,
 
             status,
@@ -532,111 +537,89 @@ impl AppView {
 
     fn sidebar(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
         let rows: Vec<(usize, Node)> = self.profiles.visible_rows().into_iter().map(|(d, n)| (d, n.clone())).collect();
-        let header = div()
-            .flex()
-            .flex_row()
-            .items_center()
-            .justify_between()
-            .px_2()
-            .h(px(34.))
+        // 왼쪽 세로 줄: 세션 목록, SFTP
+        let side_tab = |id: &'static str, icon: &'static str, on: bool| {
+            div()
+                .id(id)
+                .flex()
+                .items_center()
+                .justify_center()
+                .h(px(40.))
+                .w_full()
+                .cursor_pointer()
+                .text_size(px(16.))
+                .border_l_2()
+                .border_color(if on { rgb(accent()) } else { rgb(side_bg()) })
+                .bg(if on { rgb(panel_bg()) } else { rgb(side_bg()) })
+                .hover(|s| s.bg(rgb(hover())))
+                .child(icon)
+        };
+        let side = div()
             .flex_none()
-            .child(div().text_color(rgb(TEXT_DIM)).text_size(px(12.)).child(t("common.profile")))
-            .child(
+            .w(px(36.))
+            .h_full()
+            .flex()
+            .flex_col()
+            .bg(rgb(side_bg()))
+            .border_r_1()
+            .border_color(rgb(line()))
+            .child(side_tab("side-sessions", "💻", true))
+            .child(side_tab("side-sftp", "📁", false).on_click(cx.listener(|this, _, window, cx| this.show_sftp(window, cx))));
+
+        let list = div()
+            .id("profile-list")
+            .flex_1()
+            .min_h_0()
+            .overflow_y_scroll()
+            .on_mouse_down(gpui::MouseButton::Right, cx.listener(|this, ev: &gpui::MouseDownEvent, _, cx| {
+                let items = vec![(t("menu.addProfile"), MenuAction::AddProfile("root".into())), (t("menu.addFolder"), MenuAction::AddFolder("root".into()))];
+                this.open_menu(ev.position, items, cx);
+            }))
+            .children(rows.into_iter().enumerate().map(|(i, (depth, node))| {
+                let (id, title, open) = match &node {
+                    Node::Folder(f) => (f.id.clone(), f.name.clone(), f.open),
+                    Node::Profile(p) => (p.id.clone(), p.name.clone(), false),
+                };
+                let icon = match &node {
+                    Node::Folder(_) => if open { "▾" } else { "▸" },
+                    Node::Profile(p) if p.is_ssh() => "🔐",
+                    Node::Profile(_) => "💻",
+                };
+                let open_id = id.clone();
+                let open_node = node.clone();
+                let menu_items: Vec<(String, MenuAction)> = match &node {
+                    Node::Folder(f) => vec![
+                        (t("menu.addProfile"), MenuAction::AddProfile(f.id.clone())),
+                        (t("menu.addFolder"), MenuAction::AddFolder(f.id.clone())),
+                        (t("menu.edit"), MenuAction::EditNode(node.clone())),
+                        (t("menu.delete"), MenuAction::DeleteNode(f.id.clone())),
+                    ],
+                    Node::Profile(p) => vec![
+                        (t("menu.connect"), MenuAction::Connect(p.clone())),
+                        (t("menu.edit"), MenuAction::EditNode(node.clone())),
+                        (t("menu.delete"), MenuAction::DeleteNode(p.id.clone())),
+                    ],
+                };
                 div()
+                    .id(("row", i))
                     .flex()
                     .flex_row()
-                    .gap_1()
-                    .child(button("add-profile", t("sidebar.addProfile"), false).on_click(cx.listener(|this, _, window, cx| {
-                        this.show_form(FormTarget::Profile(Profile::new("", "powershell")), "root".into(), window, cx)
-                    })))
-                    .child(button("open-settings", "⚙", false).on_click(cx.listener(|this, _, window, cx| this.show_settings(window, cx))))
-                    .child(button("add-folder", t("sidebar.addFolder"), false).on_click(cx.listener(|this, _, window, cx| {
-                        let id = profiles::new_id();
-                        this.show_form(FormTarget::Folder { id, name: t("sidebar.newFolder").into() }, "root".into(), window, cx)
-                    }))),
-            );
-
-        let list = div().id("profile-list").flex_1().overflow_y_scroll().children(rows.into_iter().enumerate().map(|(i, (depth, node))| {
-            let (id, title, is_folder, open) = match &node {
-                Node::Folder(f) => (f.id.clone(), f.name.clone(), true, f.open),
-                Node::Profile(p) => (p.id.clone(), p.name.clone(), false, false),
-            };
-            let icon = match &node {
-                Node::Folder(_) => if open { "▾" } else { "▸" },
-                Node::Profile(p) if p.is_ssh() => "🔐",
-                Node::Profile(_) => "💻",
-            };
-            let group = gpui::SharedString::from(format!("row-{i}"));
-            let (open_id, del_id, add_id) = (id.clone(), id.clone(), id.clone());
-            let edit_node = node.clone();
-            let open_node = node.clone();
-
-            let actions = div()
-                .flex()
-                .flex_row()
-                .gap_1()
-                .invisible()
-                .group_hover(group.clone(), |s| s.visible())
-                .when(is_folder, |d| {
-                    d.child(div().id(("add", i)).px_1().child("＋").hover(|s| s.bg(rgb(0x555555))).on_click(cx.listener(move |this, _, window, cx| {
+                    .items_center()
+                    .gap_1p5()
+                    .py(px(3.))
+                    .pl(px(8. + 14. * depth as f32))
+                    .pr(px(8.))
+                    .cursor_pointer()
+                    .text_size(px(13.))
+                    .text_color(rgb(text()))
+                    .hover(|s| s.bg(rgb(hover())))
+                    .child(div().flex_none().child(icon))
+                    .child(div().overflow_hidden().whitespace_nowrap().child(title))
+                    .on_mouse_down(gpui::MouseButton::Right, cx.listener(move |this, ev: &gpui::MouseDownEvent, _, cx| {
                         cx.stop_propagation();
-                        this.show_form(FormTarget::Profile(Profile::new("", "powershell")), add_id.clone(), window, cx);
-                    })))
-                })
-                .child(div().id(("edit", i)).px_1().child("✎").hover(|s| s.bg(rgb(0x555555))).on_click(cx.listener(move |this, _, window, cx| {
-                    cx.stop_propagation();
-                    let target = match &edit_node {
-                        Node::Profile(p) => FormTarget::Profile(p.clone()),
-                        Node::Folder(f) => FormTarget::Folder { id: f.id.clone(), name: f.name.clone() },
-                    };
-                    this.show_form(target, "root".into(), window, cx);
-                })))
-                .child(
-                    div()
-                        .id(("del", i))
-                        .px_1()
-                        .text_color(rgb(DANGER))
-                        .child("×")
-                        .hover(|s| s.bg(rgb(0x555555)))
-                        .on_click(cx.listener(move |this, _, window, cx| {
-                            cx.stop_propagation();
-                            this.run_menu(MenuAction::DeleteNode(del_id.clone()), window, cx);
-                        })),
-                );
-            let menu_items: Vec<(String, MenuAction)> = match &node {
-                Node::Folder(f) => vec![
-                    (t("menu.addProfile"), MenuAction::AddProfile(f.id.clone())),
-                    (t("menu.addFolder"), MenuAction::AddFolder(f.id.clone())),
-                    (t("menu.edit"), MenuAction::EditNode(node.clone())),
-                    (t("menu.delete"), MenuAction::DeleteNode(f.id.clone())),
-                ],
-                Node::Profile(p) => vec![
-                    (t("menu.connect"), MenuAction::Connect(p.clone())),
-                    (t("menu.edit"), MenuAction::EditNode(node.clone())),
-                    (t("menu.delete"), MenuAction::DeleteNode(p.id.clone())),
-                ],
-            };
-
-            div()
-                .id(("row", i))
-                .group(group)
-                .flex()
-                .flex_row()
-                .items_center()
-                .justify_between()
-                .h(px(28.))
-                .pl(px(8. + 14. * depth as f32))
-                .pr_2()
-                .gap_1()
-                .cursor_pointer()
-                .text_size(px(13.))
-                .text_color(rgb(TEXT))
-                .hover(|s| s.bg(rgb(HOVER_BG)))
-                .child(div().flex().flex_row().gap_2().overflow_hidden().child(icon).child(title))
-                .child(actions)
-                .on_mouse_down(gpui::MouseButton::Right, cx.listener(move |this, ev: &gpui::MouseDownEvent, _, cx| this.open_menu(ev.position, menu_items.clone(), cx)))
-                .on_click(cx.listener(move |this, _, window, cx| {
-                    match &open_node {
+                        this.open_menu(ev.position, menu_items.clone(), cx)
+                    }))
+                    .on_click(cx.listener(move |this, ev: &gpui::ClickEvent, window, cx| match &open_node {
                         Node::Folder(_) => {
                             if let Some(f) = this.profiles.find_folder_mut(&open_id) {
                                 f.open = !f.open;
@@ -644,73 +627,153 @@ impl AppView {
                             this.persist();
                             cx.notify();
                         }
-                        Node::Profile(p) => this.open_profile(p, window, cx),
-                    }
-                }))
-        }));
+                        Node::Profile(p) => {
+                            if ev.click_count() >= 2 {
+                                this.open_profile(p, window, cx)
+                            }
+                        }
+                    }))
+            }));
 
-        div().w(px(240.)).flex_none().h_full().flex().flex_col().bg(rgb(PANEL_BG)).child(header).child(list)
+        let status = div()
+            .flex_none()
+            .px_2()
+            .py_1()
+            .border_t_1()
+            .border_color(rgb(line()))
+            .text_size(px(12.))
+            .text_color(rgb(if self.status.is_some() { danger() } else { text_dim() }))
+            .child(self.status.clone().unwrap_or_else(|| t("sidebar.hint")));
+
+        let pane = div().w(px(self.sidebar_w)).flex_none().h_full().flex().flex_col().bg(rgb(panel_bg())).child(list).child(status);
+        let splitter = div()
+            .id("sidebar-splitter")
+            .flex_none()
+            .w(px(5.))
+            .h_full()
+            .cursor_col_resize()
+            .hover(|s| s.bg(rgb(accent())))
+            .on_mouse_down(gpui::MouseButton::Left, cx.listener(|this, ev: &gpui::MouseDownEvent, _, cx| {
+                if ev.click_count >= 2 {
+                    this.sidebar_w = 260.;
+                    this.save_sidebar_width(cx);
+                } else {
+                    this.resizing = true;
+                }
+                cx.notify();
+            }));
+        div().flex().flex_row().h_full().flex_none().child(side).child(pane).child(splitter)
+    }
+
+    fn save_sidebar_width(&mut self, cx: &mut Context<Self>) {
+        let mut s = cx.global::<Look>().settings.clone();
+        s.sidebar_width = self.sidebar_w.round() as u32;
+        self.status = settings::save(&s).err();
+        let dark = crate::widgets::is_dark();
+        cx.set_global(Look::new(s, dark));
     }
 }
 
 impl Render for AppView {
     fn render(&mut self, _w: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let term_bg = cx.global::<Look>().palette.bg;
+        let win_btn = |id: &'static str, glyph: &'static str, area: gpui::WindowControlArea, close: bool| {
+            div()
+                .id(id)
+                .flex()
+                .items_center()
+                .justify_center()
+                .w(px(46.))
+                .h_full()
+                .flex_none()
+                .text_size(px(12.))
+                .window_control_area(area)
+                .hover(move |s| if close { s.bg(rgb(0xe81123)).text_color(rgb(0xffffff)) } else { s.bg(rgb(hover2())) })
+                .child(glyph)
+        };
         let tab_bar = div()
             .flex()
             .flex_row()
-            .h(px(34.))
+            .h(px(36.))
             .flex_none()
-            .bg(rgb(BAR_BG))
-            .text_color(rgb(TEXT))
+            .bg(rgb(panel_bg()))
+            .border_b_1()
+            .border_color(rgb(line()))
+            .text_color(rgb(text()))
             .child(
-                div().id("toggle-sidebar").flex().items_center().px_3().child("☰").hover(|s| s.bg(rgb(HOVER_BG))).on_click(cx.listener(|this, _, _, cx| {
-                    this.sidebar_open = !this.sidebar_open;
-                    cx.notify();
-                })),
-            )
-            .children(self.tabs.iter().enumerate().map(|(i, tab)| {
-                let active = i == self.active;
                 div()
-                    .id(("tab", i))
                     .flex()
                     .flex_row()
-                    .items_center()
-                    .gap_2()
-                    .px_3()
-                    .bg(if active { rgb(term_bg) } else { rgb(BAR_BG) })
-                    .child(div().when(tab.read(cx).is_dead(), |d| d.text_color(rgb(TEXT_DIM))).child(tab.read(cx).title.clone()))
-                    .child(div().id(("close", i)).px_1().child("×").hover(|s| s.bg(rgb(0x555555))).on_click({
-                        let tab = tab.clone();
-                        cx.listener(move |this, _, window, cx| {
-                            cx.stop_propagation();
-                            this.request_close(tab.clone(), window, cx);
-                        })
-                    }))
-                    .on_mouse_down(gpui::MouseButton::Right, {
-                        let tab = tab.clone();
-                        let dead = tab.read(cx).is_dead() && tab.read(cx).profile.is_some();
-                        cx.listener(move |this, ev: &gpui::MouseDownEvent, _, cx| {
-                            let mut items = vec![(t("tabs.rename"), MenuAction::RenameTab(tab.clone()))];
-                            if dead {
-                                items.push((t("tabs.reconnect"), MenuAction::Reconnect(tab.clone())));
-                            }
-                            items.push((t("tabs.export"), MenuAction::ExportTab(tab.clone())));
-                            items.push((t("tabs.close"), MenuAction::CloseTab(tab.clone())));
-                            items.push((t("tabs.closeAll"), MenuAction::CloseAll));
-                            this.open_menu(ev.position, items, cx);
-                        })
-                    })
-                    .on_click(cx.listener(move |this, _, window, cx| this.select(i, window, cx)))
-            }))
+                    .h_full()
+                    .min_w_0()
+                    .overflow_hidden()
+                    .children(self.tabs.iter().enumerate().map(|(i, tab)| {
+                        let active = i == self.active;
+                        let dead = tab.read(cx).is_dead();
+                        div()
+                            .id(("tab", i))
+                            .flex()
+                            .flex_row()
+                            .items_center()
+                            .gap_2()
+                            .px(px(12.))
+                            .w(px(170.))
+                            .flex_none()
+                            .border_r_1()
+                            .border_color(rgb(line()))
+                            .border_b_2()
+                            .border_color(if active { rgb(accent()) } else { rgb(panel_bg()) })
+                            .bg(if active { rgb(tab_active_bg()) } else { rgb(panel_bg()) })
+                            .cursor_pointer()
+                            .hover(|s| if active { s } else { s.bg(rgb(hover())) })
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .overflow_hidden()
+                                    .whitespace_nowrap()
+                                    .text_size(px(13.))
+                                    .when(active, |d| d.font_weight(gpui::FontWeight::BOLD))
+                                    .when(!active, |d| d.opacity(0.7))
+                                    .when(dead, |d| d.line_through())
+                                    .child(tab.read(cx).title.clone()),
+                            )
+                            .child(div().id(("close", i)).px_1().opacity(0.6).child("×").hover(|s| s.bg(rgb(hover2())).opacity(1.)).on_click({
+                                let tab = tab.clone();
+                                cx.listener(move |this, _, window, cx| {
+                                    cx.stop_propagation();
+                                    this.request_close(tab.clone(), window, cx);
+                                })
+                            }))
+                            .on_mouse_down(gpui::MouseButton::Right, {
+                                let tab = tab.clone();
+                                let dead = dead && tab.read(cx).profile.is_some();
+                                cx.listener(move |this, ev: &gpui::MouseDownEvent, _, cx| {
+                                    let mut items = vec![(t("tabs.rename"), MenuAction::RenameTab(tab.clone()))];
+                                    if dead {
+                                        items.push((t("tabs.reconnect"), MenuAction::Reconnect(tab.clone())));
+                                    }
+                                    items.push((t("tabs.export"), MenuAction::ExportTab(tab.clone())));
+                                    items.push((t("tabs.close"), MenuAction::CloseTab(tab.clone())));
+                                    items.push((t("tabs.closeAll"), MenuAction::CloseAll));
+                                    this.open_menu(ev.position, items, cx);
+                                })
+                            })
+                            .on_click(cx.listener(move |this, _, window, cx| this.select(i, window, cx)))
+                    })),
+            )
             .child(
-                div().id("new-tab").flex().items_center().px_3().child("+").hover(|s| s.bg(rgb(HOVER_BG))).on_click(cx.listener(|this, _, window, cx| {
+                div().id("new-tab").flex().items_center().px_3().flex_none().cursor_pointer().child("+").hover(|s| s.bg(rgb(hover()))).on_click(cx.listener(|this, _, window, cx| {
                     this.open_profile(&Profile::new("Windows PowerShell", "powershell"), window, cx)
                 })),
             )
-            .child(div().id("open-sftp").flex().items_center().px_3().child("📁 SFTP").hover(|s| s.bg(rgb(HOVER_BG))).on_click(cx.listener(|this, _, window, cx| this.show_sftp(window, cx))))
-            .child(div().id("export-text").flex().items_center().px_3().child(t("app.export")).hover(|s| s.bg(rgb(HOVER_BG))).on_click(cx.listener(|this, _, _, cx| this.export_active(cx))))
-            .when_some(self.status.clone(), |d, s| d.child(div().flex().items_center().px_3().text_size(px(12.)).text_color(rgb(DANGER)).child(s)));
+            // 남는 자리는 창을 끄는 영역
+            .child(div().flex_1().h_full().window_control_area(gpui::WindowControlArea::Drag))
+            .child(
+                div().id("open-settings").flex().items_center().px_3().flex_none().cursor_pointer().child("⚙").hover(|s| s.bg(rgb(hover()))).on_click(cx.listener(|this, _, window, cx| this.show_settings(window, cx))),
+            )
+            .child(win_btn("win-min", "—", gpui::WindowControlArea::Min, false))
+            .child(win_btn("win-max", "☐", gpui::WindowControlArea::Max, false))
+            .child(win_btn("win-close", "✕", gpui::WindowControlArea::Close, true));
 
         let content = div().flex().flex_row().flex_1().min_h_0().child(div().flex_1().min_w_0().h_full().child(self.tabs[self.active].clone()));
         let content = if self.sidebar_open { div().flex().flex_row().flex_1().min_h_0().child(self.sidebar(cx)).child(content) } else { content };
@@ -740,6 +803,20 @@ impl Render for AppView {
                 this.sidebar_open = !this.sidebar_open;
                 cx.notify();
             }))
+            .on_mouse_move(cx.listener(|this, ev: &gpui::MouseMoveEvent, _, cx| {
+                if this.resizing {
+                    let max = (f32::from(ev.position.x) - 36.).max(160.);
+                    this.sidebar_w = max.clamp(160., 700.);
+                    cx.notify();
+                }
+            }))
+            .on_mouse_up(gpui::MouseButton::Left, cx.listener(|this, _, _, cx| {
+                if this.resizing {
+                    this.resizing = false;
+                    this.save_sidebar_width(cx);
+                    cx.notify();
+                }
+            }))
             .child(tab_bar)
             .child(content)
             .when_some(self.menu.as_ref().map(|m| (m.pos, m.items.clone())), |d, (pos, items)| {
@@ -767,18 +844,18 @@ impl Render for AppView {
                                 .min_w(px(150.))
                                 .py_1()
                                 .rounded_md()
-                                .bg(rgb(PANEL_BG))
+                                .bg(rgb(panel_bg()))
                                 .border_1()
-                                .border_color(rgb(0x555555))
+                                .border_color(rgb(line()))
                                 .text_size(px(13.))
-                                .text_color(rgb(TEXT))
+                                .text_color(rgb(text()))
                                 .children(items.into_iter().enumerate().map(|(i, (label, action))| {
                                     div()
                                         .id(("menu-item", i))
                                         .px_3()
                                         .py_1()
                                         .cursor_pointer()
-                                        .hover(|s| s.bg(rgb(HOVER_BG)))
+                                        .hover(|s| s.bg(rgb(hover())))
                                         .child(label)
                                         .on_click(cx.listener(move |this, _, window, cx| this.run_menu(action.clone(), window, cx)))
                                 })),

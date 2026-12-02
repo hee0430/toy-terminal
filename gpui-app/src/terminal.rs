@@ -1015,10 +1015,10 @@ impl Render for TerminalView {
                 .gap_1()
                 .p_1()
                 .rounded_md()
-                .bg(rgb(0x252526))
+                .bg(rgb(crate::widgets::panel_bg()))
                 .border_1()
-                .border_color(rgb(0x555555))
-                .text_color(rgb(0xcccccc))
+                .border_color(rgb(crate::widgets::line()))
+                .text_color(rgb(crate::widgets::text()))
                 .child(div().w(px(200.)).child(s.field.clone()))
                 .child(div().text_size(px(12.)).w(px(48.)).child(count))
                 .child(crate::widgets::button("search-case", "Aa", case).on_click(cx.listener(|this, _, _, cx| {

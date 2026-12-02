@@ -12,7 +12,7 @@ use russh_sftp::client::SftpSession;
 use crate::sftp::{self, DownloadPlan, Entry, RemoteItem, UploadPlan};
 use crate::ssh;
 use crate::text_field::{TextField, TextFieldEvent};
-use crate::widgets::{ACCENT, DANGER, HOVER_BG, PANEL_BG, TEXT, TEXT_DIM, button, label};
+use crate::widgets::{hover2, accent, danger, hover, panel_bg, text, text_dim, button, label, line};
 
 /// 파일 편집(더블클릭)에 필요한 것: 감시 결과를 보낼 곳, 탭 키, 이 탭의 감시 깃발 목록
 pub struct EditCtx {
@@ -377,7 +377,7 @@ impl Render for SftpView {
             })))
             .child(
                 button("sftp-delete", if self.confirm_delete { t("sftp.confirmDelete") } else { t("common.delete") }, false)
-                    .text_color(rgb(DANGER))
+                    .text_color(rgb(danger()))
                     .when(!(idle && has_sel), |b| b.opacity(0.4))
                     .on_click(cx.listener(|this, _, _, cx| {
                         if this.busy.is_none() && !this.selected.is_empty() {
@@ -402,9 +402,9 @@ impl Render for SftpView {
                 .gap_2()
                 .cursor_pointer()
                 .text_size(px(13.))
-                .text_color(rgb(TEXT))
+                .text_color(rgb(text()))
                 .when(selected, |d| d.bg(rgb(0x2a4a7a)))
-                .when(!selected, |d| d.hover(|s| s.bg(rgb(HOVER_BG))))
+                .when(!selected, |d| d.hover(|s| s.bg(rgb(hover()))))
                 .child(div().flex().flex_row().gap_2().overflow_hidden().child(if is_dir { "📁" } else { "📄" }).child(e.name.clone()))
                 .child(
                     div()
@@ -413,7 +413,7 @@ impl Render for SftpView {
                         .items_center()
                         .gap_2()
                         .when(is_dir, |d| {
-                            d.child(div().id(("sftp-open", i)).px_2().text_color(rgb(ACCENT)).hover(|s| s.bg(rgb(0x444444))).child(t("sftp.open")).on_click(cx.listener(move |this, _, _, cx| {
+                            d.child(div().id(("sftp-open", i)).px_2().text_color(rgb(accent())).hover(|s| s.bg(rgb(hover2()))).child(t("sftp.open")).on_click(cx.listener(move |this, _, _, cx| {
                                 cx.stop_propagation();
                                 if this.busy.is_none() {
                                     let p = sftp::join(&this.path, &open_name);
@@ -421,7 +421,7 @@ impl Render for SftpView {
                                 }
                             })))
                         })
-                        .when(!is_dir, |d| d.child(div().text_color(rgb(TEXT_DIM)).child(human(e.size)))),
+                        .when(!is_dir, |d| d.child(div().text_color(rgb(text_dim())).child(human(e.size)))),
                 )
                 .on_click(cx.listener(move |this, ev: &gpui::ClickEvent, _, cx| {
                     this.confirm_delete = false;
@@ -452,14 +452,14 @@ impl Render for SftpView {
             .flex_col()
             .gap_2()
             .rounded_md()
-            .bg(rgb(PANEL_BG))
+            .bg(rgb(panel_bg()))
             .border_1()
-            .border_color(rgb(0x555555))
-            .text_color(rgb(TEXT))
-            .child(label(t("sftp.title")).text_size(px(14.)).text_color(rgb(TEXT)))
+            .border_color(rgb(line()))
+            .text_color(rgb(text()))
+            .child(label(t("sftp.title")).text_size(px(14.)).text_color(rgb(text())))
             .child(self.path_field.clone())
             .child(toolbar)
-            .child(div().id("sftp-list").flex_1().min_h_0().overflow_y_scroll().border_1().border_color(rgb(0x3a3a3a)).children(rows))
+            .child(div().id("sftp-list").flex_1().min_h_0().overflow_y_scroll().border_1().border_color(rgb(line())).children(rows))
             .child(
                 div()
                     .flex()
@@ -479,14 +479,14 @@ impl Render for SftpView {
                         .flex_row()
                         .items_center()
                         .gap_2()
-                        .child(div().text_size(px(12.)).text_color(rgb(DANGER)).child(text))
+                        .child(div().text_size(px(12.)).text_color(rgb(danger())).child(text))
                         .child(button("sftp-ow-yes", t("sftp.overwrite"), true).on_click(cx.listener(|this, _, _, cx| this.confirm_pending(true, cx))))
                         .child(button("sftp-ow-no", t("common.cancel"), false).on_click(cx.listener(|this, _, _, cx| this.confirm_pending(false, cx)))),
                 )
             })
-            .when_some(self.busy.clone(), |d, t| d.child(div().text_size(px(12.)).text_color(rgb(ACCENT)).child(t)))
-            .when_some(self.message.clone(), |d, t| d.child(div().text_size(px(12.)).text_color(rgb(TEXT_DIM)).child(t)))
-            .when_some(self.error.clone(), |d, t| d.child(div().text_size(px(12.)).text_color(rgb(DANGER)).child(t)))
+            .when_some(self.busy.clone(), |d, t| d.child(div().text_size(px(12.)).text_color(rgb(accent())).child(t)))
+            .when_some(self.message.clone(), |d, t| d.child(div().text_size(px(12.)).text_color(rgb(text_dim())).child(t)))
+            .when_some(self.error.clone(), |d, t| d.child(div().text_size(px(12.)).text_color(rgb(danger())).child(t)))
             .child(div().flex().flex_row().justify_end().child(button("sftp-close", t("common.close"), false).on_click(cx.listener(|_, _, _, cx| cx.emit(SftpEvent::Close)))))
     }
 }

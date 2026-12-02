@@ -5,7 +5,7 @@ use gpui::{App, Context, Entity, EventEmitter, FocusHandle, Focusable, Window, d
 
 use crate::secrets::MIN_MASTER_LEN;
 use crate::text_field::{TextField, TextFieldEvent};
-use crate::widgets::{DANGER, PANEL_BG, TEXT, TEXT_DIM, button, field, label};
+use crate::widgets::{danger, panel_bg, text, text_dim, button, field, label, line};
 
 pub enum MasterEvent {
     /// (마스터 비밀번호, 확인 입력). 잠금 해제일 때 확인 입력은 빈 문자열
@@ -72,12 +72,12 @@ impl Render for MasterForm {
         } else {
             t("master.hintUnlock")
         };
-        let mut body = div().flex().flex_col().gap_3().child(div().text_size(px(12.)).text_color(rgb(TEXT_DIM)).child(hint)).child(field(t("master.title"), self.master.clone()));
+        let mut body = div().flex().flex_col().gap_3().child(div().text_size(px(12.)).text_color(rgb(text_dim())).child(hint)).child(field(t("master.title"), self.master.clone()));
         if self.setup {
             body = body.child(field(t("master.confirmLabel"), self.confirm.clone()));
         }
         if let Some(e) = &self.error {
-            body = body.child(div().text_color(rgb(DANGER)).text_size(px(12.)).child(e.clone()));
+            body = body.child(div().text_color(rgb(danger())).text_size(px(12.)).child(e.clone()));
         }
         div()
             .track_focus(&self.focus_handle)
@@ -87,11 +87,11 @@ impl Render for MasterForm {
             .flex_col()
             .gap_3()
             .rounded_md()
-            .bg(rgb(PANEL_BG))
+            .bg(rgb(panel_bg()))
             .border_1()
-            .border_color(rgb(0x555555))
-            .text_color(rgb(TEXT))
-            .child(label(if self.setup { t("master.titleSetup") } else { t("master.title") }).text_size(px(14.)).text_color(rgb(TEXT)))
+            .border_color(rgb(line()))
+            .text_color(rgb(text()))
+            .child(label(if self.setup { t("master.titleSetup") } else { t("master.title") }).text_size(px(14.)).text_color(rgb(text())))
             .child(body)
             .child(
                 div()

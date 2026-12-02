@@ -3,7 +3,7 @@ use gpui::{App, Context, Entity, EventEmitter, FocusHandle, Focusable, Window, d
 
 use crate::i18n::t;
 use crate::text_field::{TextField, TextFieldEvent};
-use crate::widgets::{DANGER, PANEL_BG, TEXT, button};
+use crate::widgets::{danger, panel_bg, text, button, line};
 
 pub enum ConfirmEvent {
     Yes,
@@ -40,11 +40,11 @@ impl Render for ConfirmView {
             .flex_col()
             .gap_3()
             .rounded_md()
-            .bg(rgb(PANEL_BG))
+            .bg(rgb(panel_bg()))
             .border_1()
-            .border_color(rgb(0x555555))
-            .text_color(rgb(TEXT))
-            .child(div().text_size(px(13.)).text_color(rgb(if self.ok_label == t("common.delete") { DANGER } else { TEXT })).child(self.message.clone()))
+            .border_color(rgb(line()))
+            .text_color(rgb(text()))
+            .child(div().text_size(px(13.)).text_color(rgb(if self.ok_label == t("common.delete") { danger() } else { text() })).child(self.message.clone()))
             .child(
                 div()
                     .flex()
@@ -105,10 +105,10 @@ impl Render for PromptView {
             .flex_col()
             .gap_3()
             .rounded_md()
-            .bg(rgb(PANEL_BG))
+            .bg(rgb(panel_bg()))
             .border_1()
-            .border_color(rgb(0x555555))
-            .text_color(rgb(TEXT))
+            .border_color(rgb(line()))
+            .text_color(rgb(text()))
             .child(div().text_size(px(13.)).child(self.title.clone()))
             .child(self.field.clone())
             .child(

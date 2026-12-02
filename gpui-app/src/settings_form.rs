@@ -6,7 +6,7 @@ use gpui::{App, Context, Entity, EventEmitter, FocusHandle, Focusable, Window, d
 
 use crate::settings::{AUTO, Settings, bundled_schemes, clamp_keepalive, clamp_scrollback, clamp_size};
 use crate::text_field::{TextField, TextFieldEvent};
-use crate::widgets::{ACCENT, HOVER_BG, PANEL_BG, TEXT, TEXT_DIM, button, field, label};
+use crate::widgets::{accent, hover, panel_bg, text, text_dim, button, field, label, line};
 
 pub enum SettingsEvent {
     Saved(Box<Settings>),
@@ -182,7 +182,7 @@ impl Render for SettingsForm {
                     .flex_row()
                     .items_center()
                     .gap_2()
-                    .child(div().text_size(px(13.)).text_color(rgb(ACCENT)).child(current))
+                    .child(div().text_size(px(13.)).text_color(rgb(accent())).child(current))
                     .child(button("scheme-auto", t("settings.schemeAuto"), false).on_click(cx.listener(|this, _, _, cx| {
                         this.settings.scheme = AUTO.into();
                         cx.notify();
@@ -196,9 +196,9 @@ impl Render for SettingsForm {
                     .px_2()
                     .py_1()
                     .text_size(px(13.))
-                    .text_color(rgb(TEXT))
+                    .text_color(rgb(text()))
                     .cursor_pointer()
-                    .hover(|s| s.bg(rgb(HOVER_BG)))
+                    .hover(|s| s.bg(rgb(hover())))
                     .child(name)
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.settings.scheme = n.clone();
@@ -251,7 +251,7 @@ impl Render for SettingsForm {
                     })))
             }))
             .child(
-                div().flex().flex_row().items_center().gap_2().child(div().text_size(px(11.)).text_color(rgb(TEXT_DIM)).child(t("settings.wordsHelp"))).child(
+                div().flex().flex_row().items_center().gap_2().child(div().text_size(px(11.)).text_color(rgb(text_dim())).child(t("settings.wordsHelp"))).child(
                     button("word-add", t("settings.addWord"), false).on_click(cx.listener(|this, _, _, cx| {
                         if this.words.len() < MAX_WORDS {
                             let row = Self::word_row("", "#ffffff", "#c62828", true, cx);
@@ -276,11 +276,11 @@ impl Render for SettingsForm {
             .flex_col()
             .gap_3()
             .rounded_md()
-            .bg(rgb(PANEL_BG))
+            .bg(rgb(panel_bg()))
             .border_1()
-            .border_color(rgb(0x555555))
-            .text_color(rgb(TEXT))
-            .child(label(t("settings.title")).text_size(px(14.)).text_color(rgb(TEXT)))
+            .border_color(rgb(line()))
+            .text_color(rgb(text()))
+            .child(label(t("settings.title")).text_size(px(14.)).text_color(rgb(text())))
             .child(row(field(t("settings.font"), self.font_family.clone()), field(t("settings.fontSize"), self.font_size.clone())))
             .child(row(field(t("settings.scrollback"), self.scrollback.clone()), field(t("settings.keepalive"), self.keepalive.clone())))
             .child(field(t("settings.language"), lang))
@@ -290,8 +290,8 @@ impl Render for SettingsForm {
             .child(field(t("settings.words"), words))
             .child(field(t("settings.editor"), self.editor.clone()))
             .child(field(t("settings.dblclick"), dblclick))
-            .child(div().text_size(px(11.)).text_color(rgb(TEXT_DIM)).child(t("settings.note")))
-            .when_some(self.error.clone(), |d, e| d.child(div().text_size(px(12.)).text_color(rgb(crate::widgets::DANGER)).child(e)))
+            .child(div().text_size(px(11.)).text_color(rgb(text_dim())).child(t("settings.note")))
+            .when_some(self.error.clone(), |d, e| d.child(div().text_size(px(12.)).text_color(rgb(crate::widgets::danger())).child(e)))
             .child(
                 div()
                     .flex()

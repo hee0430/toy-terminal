@@ -21,7 +21,8 @@
     "addFolder": "+ 폴더",
     "newFolder": "새 폴더",
     "confirmDelete": "삭제?",
-    "deleteConfirm": "‘{name}’을(를) 삭제할까요?"
+    "deleteConfirm": "‘{name}’을(를) 삭제할까요?",
+    "hint": "더블클릭하여 접속"
   },
   "profile": {
     "user": "사용자",

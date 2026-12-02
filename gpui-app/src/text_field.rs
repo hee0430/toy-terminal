@@ -505,7 +505,7 @@ impl Element for TextElement {
                 None,
                 Some(fill(
                     Bounds::new(point(bounds.left() + cursor_pos, bounds.top()), size(px(1.5), bounds.bottom() - bounds.top())),
-                    rgb(0xd4d4d4),
+                    rgb(crate::widgets::text()),
                 )),
             )
         } else {
@@ -582,11 +582,11 @@ impl Render for TextField {
             .px_2()
             .flex()
             .items_center()
-            .bg(rgb(0x1e1e1e))
+            .bg(rgb(crate::widgets::bg()))
             .border_1()
-            .border_color(if focused { rgb(0x3b82f6) } else { rgb(0x555555) })
+            .border_color(if focused { rgb(crate::widgets::accent()) } else { rgb(crate::widgets::line()) })
             .rounded_sm()
-            .text_color(rgb(0xd4d4d4))
+            .text_color(rgb(crate::widgets::text()))
             .line_height(px(20.))
             .text_size(px(14.))
             .child(div().w_full().child(TextElement { input: cx.entity() }))
