@@ -6,6 +6,7 @@ mod paths;
 mod profile_form;
 mod profiles;
 mod settings;
+mod settings_form;
 mod ssh;
 mod terminal;
 mod text_field;
@@ -14,7 +15,7 @@ mod widgets;
 use gpui::{App, AppContext, Bounds, KeyBinding, WindowBounds, WindowOptions, px, size};
 use gpui_platform::application;
 
-use app::{AppView, CloseTab, NewTab, NextTab, PrevTab, ToggleSidebar};
+use app::{AppView, CloseTab, NewTab, NextTab, OpenSettings, PrevTab, ToggleSidebar};
 use ssh::SshParams;
 
 /// 개발·시험용 명령줄: `gpui-app --ssh 사용자@호스트[:포트] [--key 키파일]`
@@ -50,6 +51,7 @@ fn main() {
             KeyBinding::new("ctrl-tab", NextTab, None),
             KeyBinding::new("ctrl-shift-tab", PrevTab, None),
             KeyBinding::new("ctrl-b", ToggleSidebar, None),
+            KeyBinding::new("ctrl-,", OpenSettings, None),
         ]);
         let bounds = Bounds::centered(None, size(px(1250.), px(740.)), cx);
         cx.open_window(

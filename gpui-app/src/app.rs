@@ -1,14 +1,15 @@
 //! 앱 본체: 탭 바, 프로필 사이드바, 편집 창, 단축키.
-use gpui::{Context, Entity, Focusable, Window, actions, div, prelude::*, px, rgb, rgba};
+use gpui::{AnyView, Context, Entity, Focusable, Window, actions, div, prelude::*, px, rgb, rgba};
 
 use crate::profile_form::{FormEvent, FormTarget, ProfileForm};
 use crate::profiles::{self, Folder, Node, Profile};
 use crate::ssh::SshParams;
-use crate::settings::Look;
+use crate::settings::{self, Look};
+use crate::settings_form::{SettingsEvent, SettingsForm};
 use crate::terminal::{TerminalEvent, TerminalView};
 use crate::widgets::{BAR_BG, DANGER, HOVER_BG, PANEL_BG, TEXT, TEXT_DIM, button};
 
-actions!(app, [NewTab, CloseTab, NextTab, PrevTab, ToggleSidebar]);
+actions!(app, [NewTab, CloseTab, NextTab, PrevTab, ToggleSidebar, OpenSettings]);
 
 pub struct AppView {
     tabs: Vec<Entity<TerminalView>>,
@@ -17,7 +18,7 @@ pub struct AppView {
     /// profiles.json을 읽지 못했으면 false. 이때 저장하면 깨진 파일을 덮어쓰므로 저장을 막는다.
     profiles_ok: bool,
     sidebar_open: bool,
-    modal: Option<Entity<ProfileForm>>,
+    modal: Option<AnyView>,
     /// 삭제 확인을 기다리는 항목 id (한 번 더 누르면 지운다)
     confirm_delete: Option<String>,
     status: Option<String>,
@@ -143,7 +144,34 @@ impl AppView {
         })
         .detach();
         window.focus(&form.focus_handle(cx), cx);
-        self.modal = Some(form);
+        self.modal = Some(form.into());
+        cx.notify();
+    }
+
+    fn show_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let current = cx.global::<Look>().settings.clone();
+        let form = cx.new(|cx| SettingsForm::new(current, cx));
+        cx.subscribe_in(&form, window, |this, _, ev: &SettingsEvent, window, cx| {
+            if let SettingsEvent::Saved(s) = ev {
+                this.apply_settings((**s).clone(), cx);
+            }
+            this.close_modal(window, cx);
+        })
+        .detach();
+        window.focus(&form.focus_handle(cx), cx);
+        self.modal = Some(form.into());
+        cx.notify();
+    }
+
+    /// 설정을 적용(색·글꼴은 열린 탭에 바로)하고 파일에 저장한다.
+    fn apply_settings(&mut self, s: settings::Settings, cx: &mut Context<Self>) {
+        let dark = match s.theme.as_str() {
+            "dark" => true,
+            "light" => false,
+            _ => !matches!(cx.window_appearance(), gpui::WindowAppearance::Light | gpui::WindowAppearance::VibrantLight),
+        };
+        self.status = settings::save(&s).err();
+        cx.set_global(Look::new(s, dark));
         cx.notify();
     }
 
@@ -174,6 +202,7 @@ impl AppView {
                     .child(button("add-profile", "+ 프로필", false).on_click(cx.listener(|this, _, window, cx| {
                         this.show_form(FormTarget::Profile(Profile::new("", "powershell")), "root".into(), window, cx)
                     })))
+                    .child(button("open-settings", "⚙", false).on_click(cx.listener(|this, _, window, cx| this.show_settings(window, cx))))
                     .child(button("add-folder", "+ 폴더", false).on_click(cx.listener(|this, _, window, cx| {
                         let id = profiles::new_id();
                         this.show_form(FormTarget::Folder { id, name: "새 폴더".into() }, "root".into(), window, cx)
@@ -331,6 +360,7 @@ impl Render for AppView {
                 let n = (this.active + this.tabs.len() - 1) % this.tabs.len();
                 this.select(n, w, cx)
             }))
+            .on_action(cx.listener(|this, _: &OpenSettings, w, cx| this.show_settings(w, cx)))
             .on_action(cx.listener(|this, _: &ToggleSidebar, _, cx| {
                 this.sidebar_open = !this.sidebar_open;
                 cx.notify();

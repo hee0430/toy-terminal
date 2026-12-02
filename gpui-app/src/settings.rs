@@ -20,14 +20,14 @@ pub const DEFAULT_KEEPALIVE: u32 = 30;
 pub const MIN_KEEPALIVE: u32 = 10;
 pub const MAX_KEEPALIVE: u32 = 600;
 
-fn clamp_size(n: f64) -> u32 {
+pub fn clamp_size(n: f64) -> u32 {
     if !n.is_finite() { DEFAULT_SIZE } else { (n.round() as i64).clamp(MIN_SIZE as i64, MAX_SIZE as i64) as u32 }
 }
-fn clamp_scrollback(n: f64) -> u32 {
+pub fn clamp_scrollback(n: f64) -> u32 {
     if !n.is_finite() { DEFAULT_SCROLLBACK } else { (n.round() as i64).clamp(MIN_SCROLLBACK as i64, MAX_SCROLLBACK as i64) as u32 }
 }
 /// 0 이하는 사용 안 함(0), 그 밖에는 범위 안으로
-fn clamp_keepalive(n: f64) -> u32 {
+pub fn clamp_keepalive(n: f64) -> u32 {
     if !n.is_finite() {
         DEFAULT_KEEPALIVE
     } else if n <= 0.0 {
