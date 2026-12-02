@@ -1,3 +1,4 @@
+#![cfg_attr(windows, windows_subsystem = "windows")]
 //! ToyTerm GPUI 앱: 시작 지점.
 mod app;
 mod buffer;
