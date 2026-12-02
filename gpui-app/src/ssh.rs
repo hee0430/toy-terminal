@@ -34,6 +34,14 @@ pub async fn ask(ui: &Ui, text: String, secret: bool) -> Option<String> {
 pub enum Input {
     Data(Vec<u8>),
     Resize(u16, u16),
+    /// 이 접속 위에 SFTP 채널을 열어 달라는 요청
+    Sftp(oneshot::Sender<Result<Arc<russh_sftp::client::SftpSession>, String>>),
+}
+
+async fn open_sftp(handle: &Handle<Client>) -> Result<Arc<russh_sftp::client::SftpSession>, String> {
+    let channel = handle.channel_open_session().await.map_err(|e| e.to_string())?;
+    channel.request_subsystem(true, "sftp").await.map_err(|e| e.to_string())?;
+    Ok(Arc::new(russh_sftp::client::SftpSession::new(channel.into_stream()).await.map_err(|e| e.to_string())?))
 }
 
 /// 비동기 작업을 돌리는 공용 런타임 (GPUI 실행기와 별개)
@@ -203,6 +211,10 @@ async fn run_inner(params: &SshParams, ui: &Ui, rx: &mut UnboundedReceiver<Input
             input = rx.recv() => match input {
                 Some(Input::Data(d)) => { if channel.data_bytes(d).await.is_err() { break; } }
                 Some(Input::Resize(c, r)) => { let _ = channel.window_change(c as u32, r as u32, 0, 0).await; }
+                Some(Input::Sftp(reply)) => {
+                    let handle = handle.clone();
+                    tokio::spawn(async move { let _ = reply.send(open_sftp(&handle).await); });
+                }
                 // 탭이 닫혀서 보내는 쪽이 사라졌다.
                 None => { let _ = channel.close().await; break; }
             },

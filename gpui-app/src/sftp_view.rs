@@ -1,0 +1,451 @@
+//! SFTP 파일 창: 서버 폴더를 보고, 올리고, 내려받고, 폴더를 만들고, 지운다.
+//! 목록의 줄을 누르면 선택이 켜지고 꺼지며, 폴더는 `열기`로 들어간다.
+use std::collections::BTreeSet;
+use std::future::Future;
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use gpui::{App, Context, Entity, EventEmitter, FocusHandle, Focusable, PathPromptOptions, Window, div, prelude::*, px, rgb};
+use russh_sftp::client::SftpSession;
+
+use crate::sftp::{self, DownloadPlan, Entry, RemoteItem, UploadPlan};
+use crate::ssh;
+use crate::text_field::{TextField, TextFieldEvent};
+use crate::widgets::{ACCENT, DANGER, HOVER_BG, PANEL_BG, TEXT, TEXT_DIM, button, label};
+
+pub enum SftpEvent {
+    Close,
+}
+
+/// 같은 이름의 파일을 덮어써도 되는지 사용자 확인을 기다리는 전송
+enum Pending {
+    Download(DownloadPlan),
+    Upload(UploadPlan),
+}
+
+pub struct SftpView {
+    sftp: Option<Arc<SftpSession>>,
+    path: String,
+    entries: Vec<Entry>,
+    selected: BTreeSet<String>,
+    path_field: Entity<TextField>,
+    new_folder: Entity<TextField>,
+    /// 진행 중인 일 설명 (있으면 버튼이 잠긴다)
+    busy: Option<String>,
+    message: Option<String>,
+    error: Option<String>,
+    pending: Option<Pending>,
+    confirm_delete: bool,
+    focus_handle: FocusHandle,
+}
+
+impl EventEmitter<SftpEvent> for SftpView {}
+
+fn human(n: u64) -> String {
+    const U: [&str; 4] = ["B", "KB", "MB", "GB"];
+    let (mut v, mut i) = (n as f64, 0);
+    while v >= 1024.0 && i < U.len() - 1 {
+        v /= 1024.0;
+        i += 1;
+    }
+    if i == 0 { format!("{n} B") } else { format!("{v:.1} {}", U[i]) }
+}
+
+impl SftpView {
+    /// `rx`는 SSH 접속이 열어 주는 SFTP 채널을 기다리는 쪽
+    pub fn new(rx: tokio::sync::oneshot::Receiver<Result<Arc<SftpSession>, String>>, cx: &mut Context<Self>) -> Self {
+        let path_field = cx.new(|cx| TextField::new("/", false, cx));
+        let new_folder = cx.new(|cx| TextField::new("새 폴더 이름", false, cx));
+        cx.subscribe(&path_field, |this, field, ev: &TextFieldEvent, cx| {
+            if matches!(ev, TextFieldEvent::Enter) {
+                let p = field.read(cx).text().trim().to_string();
+                this.refresh(p, cx);
+            }
+        })
+        .detach();
+        cx.subscribe(&new_folder, |this, _, ev: &TextFieldEvent, cx| {
+            if matches!(ev, TextFieldEvent::Enter) {
+                this.make_folder(cx);
+            }
+        })
+        .detach();
+        cx.spawn(async move |this, cx| {
+            let res = rx.await.unwrap_or_else(|_| Err("SSH 연결이 이미 끝났습니다".into()));
+            this.update(cx, |this, cx| match res {
+                Ok(s) => {
+                    this.sftp = Some(s);
+                    this.refresh(String::new(), cx);
+                }
+                Err(e) => {
+                    this.error = Some(format!("SFTP를 열 수 없습니다: {e}"));
+                    cx.notify();
+                }
+            })
+            .ok();
+        })
+        .detach();
+        Self {
+            sftp: None,
+            path: String::new(),
+            entries: Vec::new(),
+            selected: BTreeSet::new(),
+            path_field,
+            new_folder,
+            busy: Some("SFTP를 여는 중...".into()),
+            message: None,
+            error: None,
+            pending: None,
+            confirm_delete: false,
+            focus_handle: cx.focus_handle(),
+        }
+    }
+
+    /// 접속 작업(비동기)을 돌리고 끝나면 화면 쪽에서 `done`을 실행한다.
+    fn run<T: Send + 'static>(
+        &mut self,
+        what: &str,
+        fut: impl Future<Output = Result<T, String>> + Send + 'static,
+        cx: &mut Context<Self>,
+        done: impl FnOnce(&mut Self, T, &mut Context<Self>) + 'static,
+    ) {
+        self.busy = Some(what.to_string());
+        self.error = None;
+        self.message = None;
+        let task = ssh::runtime().spawn(fut);
+        cx.spawn(async move |this, cx| {
+            let res = task.await.unwrap_or_else(|e| Err(e.to_string()));
+            this.update(cx, |this, cx| {
+                this.busy = None;
+                match res {
+                    Ok(v) => done(this, v, cx),
+                    Err(e) => this.error = Some(e),
+                }
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+        cx.notify();
+    }
+
+    fn refresh(&mut self, path: String, cx: &mut Context<Self>) {
+        let Some(s) = self.sftp.clone() else { return };
+        self.pending = None;
+        self.confirm_delete = false;
+        self.run("불러오는 중...", async move { sftp::list(&s, &path).await }, cx, |this, l, cx| {
+            this.path = l.path.clone();
+            this.entries = l.entries;
+            this.selected.clear();
+            this.path_field.update(cx, |f, cx| f.set_text(&l.path, cx));
+        });
+    }
+
+    fn reload(&mut self, cx: &mut Context<Self>) {
+        self.refresh(self.path.clone(), cx);
+    }
+
+    fn go_up(&mut self, cx: &mut Context<Self>) {
+        self.refresh(sftp::normalize(&format!("{}/..", self.path)), cx);
+    }
+
+    fn make_folder(&mut self, cx: &mut Context<Self>) {
+        let name = self.new_folder.read(cx).text().trim().to_string();
+        if name.is_empty() || !sftp::safe_name(&name) {
+            self.error = Some("폴더 이름이 올바르지 않습니다".into());
+            return cx.notify();
+        }
+        let Some(s) = self.sftp.clone() else { return };
+        let full = sftp::join(&self.path, &name);
+        self.run("폴더를 만드는 중...", async move { sftp::mkdirs(&s, &[full]).await }, cx, |this, _, cx| {
+            this.new_folder.update(cx, |f, cx| f.set_text("", cx));
+            this.reload(cx);
+        });
+    }
+
+    fn delete_selected(&mut self, cx: &mut Context<Self>) {
+        if !self.confirm_delete {
+            self.confirm_delete = true;
+            return cx.notify();
+        }
+        self.confirm_delete = false;
+        let Some(s) = self.sftp.clone() else { return };
+        let items: Vec<(String, bool)> = self.entries.iter().filter(|e| self.selected.contains(&e.name)).map(|e| (sftp::join(&self.path, &e.name), e.is_dir)).collect();
+        self.run(
+            "지우는 중...",
+            async move {
+                for (p, is_dir) in &items {
+                    sftp::remove(&s, p, *is_dir).await?;
+                }
+                Ok(items.len())
+            },
+            cx,
+            |this, n, cx| {
+                this.reload(cx);
+                this.message = Some(format!("{n}개를 지웠습니다"));
+            },
+        );
+    }
+
+    // ---------- 내려받기 ----------
+
+    fn start_download(&mut self, cx: &mut Context<Self>) {
+        let items: Vec<RemoteItem> =
+            self.entries.iter().filter(|e| self.selected.contains(&e.name)).map(|e| RemoteItem { path: sftp::join(&self.path, &e.name), name: e.name.clone(), is_dir: e.is_dir }).collect();
+        if items.is_empty() {
+            return;
+        }
+        let rx = cx.prompt_for_paths(PathPromptOptions { files: false, directories: true, multiple: false, prompt: Some("저장할 폴더 선택".into()) });
+        cx.spawn(async move |this, cx| {
+            let Ok(Ok(Some(dirs))) = rx.await else { return };
+            let Some(dest) = dirs.into_iter().next() else { return };
+            this.update(cx, |this, cx| {
+                let Some(s) = this.sftp.clone() else { return };
+                this.run("내려받을 목록을 만드는 중...", async move { sftp::plan_download(&s, items, &dest).await }, cx, |this, plan, cx| {
+                    let overwrite = plan.files.iter().any(|f| f.exists);
+                    if overwrite {
+                        this.pending = Some(Pending::Download(plan));
+                    } else {
+                        this.do_download(plan, cx);
+                    }
+                });
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    fn do_download(&mut self, plan: DownloadPlan, cx: &mut Context<Self>) {
+        let Some(s) = self.sftp.clone() else { return };
+        let skipped = plan.skipped;
+        self.run(
+            "내려받는 중...",
+            async move {
+                sftp::local_mkdirs(&plan.dirs).await?;
+                for f in &plan.files {
+                    sftp::download(&s, &f.remote, &f.local).await?;
+                }
+                Ok(plan.files.len())
+            },
+            cx,
+            move |this, n, _| {
+                this.message = Some(if skipped > 0 { format!("파일 {n}개를 내려받았습니다 (안전하지 않은 이름 {skipped}개 제외)") } else { format!("파일 {n}개를 내려받았습니다") });
+            },
+        );
+    }
+
+    // ---------- 올리기 ----------
+
+    fn start_upload(&mut self, directories: bool, cx: &mut Context<Self>) {
+        let rx = cx.prompt_for_paths(PathPromptOptions { files: !directories, directories, multiple: !directories, prompt: Some("올릴 항목 선택".into()) });
+        cx.spawn(async move |this, cx| {
+            let Ok(Ok(Some(paths))) = rx.await else { return };
+            this.update(cx, |this, cx| {
+                let Some(s) = this.sftp.clone() else { return };
+                let dest = this.path.clone();
+                let paths: Vec<PathBuf> = paths;
+                this.run("올릴 목록을 만드는 중...", async move { sftp::plan_upload(&s, paths, &dest).await }, cx, |this, plan, cx| {
+                    if plan.existing > 0 {
+                        this.pending = Some(Pending::Upload(plan));
+                    } else {
+                        this.do_upload(plan, cx);
+                    }
+                });
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    fn do_upload(&mut self, plan: UploadPlan, cx: &mut Context<Self>) {
+        let Some(s) = self.sftp.clone() else { return };
+        let skipped = plan.skipped;
+        self.run(
+            "올리는 중...",
+            async move {
+                sftp::mkdirs(&s, &plan.dirs).await?;
+                for (l, r) in &plan.files {
+                    sftp::upload(&s, l, r).await?;
+                }
+                Ok(plan.files.len())
+            },
+            cx,
+            move |this, n, cx| {
+                this.reload(cx);
+                this.message = Some(if skipped > 0 { format!("파일 {n}개를 올렸습니다 (링크 등 {skipped}개 제외)") } else { format!("파일 {n}개를 올렸습니다") });
+            },
+        );
+    }
+
+    fn confirm_pending(&mut self, ok: bool, cx: &mut Context<Self>) {
+        match (self.pending.take(), ok) {
+            (Some(Pending::Download(p)), true) => self.do_download(p, cx),
+            (Some(Pending::Upload(p)), true) => self.do_upload(p, cx),
+            _ => cx.notify(),
+        }
+    }
+}
+
+impl Focusable for SftpView {
+    fn focus_handle(&self, _: &App) -> FocusHandle {
+        self.focus_handle.clone()
+    }
+}
+
+impl Render for SftpView {
+    fn render(&mut self, _w: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let idle = self.busy.is_none() && self.sftp.is_some();
+        let has_sel = !self.selected.is_empty();
+        // 잠긴 버튼은 눌러도 반응하지 않게 흐리게만 보이고, 핸들러는 idle일 때만 일한다.
+        let btn = |id: &'static str, text: &'static str, enabled: bool| button(id, text, false).when(!enabled, |b| b.opacity(0.4));
+
+        let toolbar = div()
+            .flex()
+            .flex_row()
+            .flex_wrap()
+            .gap_1()
+            .child(btn("sftp-up", "↑ 위로", idle).on_click(cx.listener(|this, _, _, cx| {
+                if this.busy.is_none() {
+                    this.go_up(cx)
+                }
+            })))
+            .child(btn("sftp-reload", "새로고침", idle).on_click(cx.listener(|this, _, _, cx| {
+                if this.busy.is_none() {
+                    this.reload(cx)
+                }
+            })))
+            .child(btn("sftp-upload", "파일 올리기", idle).on_click(cx.listener(|this, _, _, cx| {
+                if this.busy.is_none() && this.sftp.is_some() {
+                    this.start_upload(false, cx)
+                }
+            })))
+            .child(btn("sftp-upload-dir", "폴더 올리기", idle).on_click(cx.listener(|this, _, _, cx| {
+                if this.busy.is_none() && this.sftp.is_some() {
+                    this.start_upload(true, cx)
+                }
+            })))
+            .child(btn("sftp-download", "내려받기", idle && has_sel).on_click(cx.listener(|this, _, _, cx| {
+                if this.busy.is_none() {
+                    this.start_download(cx)
+                }
+            })))
+            .child(
+                button("sftp-delete", if self.confirm_delete { "정말 지우기?" } else { "삭제" }, false)
+                    .text_color(rgb(DANGER))
+                    .when(!(idle && has_sel), |b| b.opacity(0.4))
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        if this.busy.is_none() && !this.selected.is_empty() {
+                            this.delete_selected(cx)
+                        }
+                    })),
+            );
+
+        let rows = self.entries.iter().enumerate().map(|(i, e)| {
+            let selected = self.selected.contains(&e.name);
+            let (name, is_dir) = (e.name.clone(), e.is_dir);
+            let open_name = e.name.clone();
+            div()
+                .id(("sftp-row", i))
+                .flex()
+                .flex_row()
+                .items_center()
+                .justify_between()
+                .h(px(26.))
+                .px_2()
+                .gap_2()
+                .cursor_pointer()
+                .text_size(px(13.))
+                .text_color(rgb(TEXT))
+                .when(selected, |d| d.bg(rgb(0x2a4a7a)))
+                .when(!selected, |d| d.hover(|s| s.bg(rgb(HOVER_BG))))
+                .child(div().flex().flex_row().gap_2().overflow_hidden().child(if is_dir { "📁" } else { "📄" }).child(e.name.clone()))
+                .child(
+                    div()
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .gap_2()
+                        .when(is_dir, |d| {
+                            d.child(div().id(("sftp-open", i)).px_2().text_color(rgb(ACCENT)).hover(|s| s.bg(rgb(0x444444))).child("열기").on_click(cx.listener(move |this, _, _, cx| {
+                                cx.stop_propagation();
+                                if this.busy.is_none() {
+                                    let p = sftp::join(&this.path, &open_name);
+                                    this.refresh(p, cx);
+                                }
+                            })))
+                        })
+                        .when(!is_dir, |d| d.child(div().text_color(rgb(TEXT_DIM)).child(human(e.size)))),
+                )
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.confirm_delete = false;
+                    if !this.selected.remove(&name) {
+                        this.selected.insert(name.clone());
+                    }
+                    cx.notify();
+                }))
+        });
+
+        let pending = self.pending.as_ref().map(|p| match p {
+            Pending::Download(plan) => format!("저장할 곳에 같은 이름의 파일 {}개가 이미 있습니다. 덮어쓸까요?", plan.files.iter().filter(|f| f.exists).count()),
+            Pending::Upload(plan) => format!("서버에 같은 이름의 항목 {}개가 이미 있습니다. 덮어쓸까요?", plan.existing),
+        });
+
+        div()
+            .track_focus(&self.focus_handle)
+            .w(px(720.))
+            .h(px(520.))
+            .p_4()
+            .flex()
+            .flex_col()
+            .gap_2()
+            .rounded_md()
+            .bg(rgb(PANEL_BG))
+            .border_1()
+            .border_color(rgb(0x555555))
+            .text_color(rgb(TEXT))
+            .child(label("SFTP 파일").text_size(px(14.)).text_color(rgb(TEXT)))
+            .child(self.path_field.clone())
+            .child(toolbar)
+            .child(div().id("sftp-list").flex_1().min_h_0().overflow_y_scroll().border_1().border_color(rgb(0x3a3a3a)).children(rows))
+            .child(
+                div()
+                    .flex()
+                    .flex_row()
+                    .gap_2()
+                    .child(div().flex_1().child(self.new_folder.clone()))
+                    .child(btn("sftp-mkdir", "폴더 만들기", idle).on_click(cx.listener(|this, _, _, cx| {
+                        if this.busy.is_none() && this.sftp.is_some() {
+                            this.make_folder(cx)
+                        }
+                    }))),
+            )
+            .when_some(pending, |d, text| {
+                d.child(
+                    div()
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .gap_2()
+                        .child(div().text_size(px(12.)).text_color(rgb(DANGER)).child(text))
+                        .child(button("sftp-ow-yes", "덮어쓰기", true).on_click(cx.listener(|this, _, _, cx| this.confirm_pending(true, cx))))
+                        .child(button("sftp-ow-no", "취소", false).on_click(cx.listener(|this, _, _, cx| this.confirm_pending(false, cx)))),
+                )
+            })
+            .when_some(self.busy.clone(), |d, t| d.child(div().text_size(px(12.)).text_color(rgb(ACCENT)).child(t)))
+            .when_some(self.message.clone(), |d, t| d.child(div().text_size(px(12.)).text_color(rgb(TEXT_DIM)).child(t)))
+            .when_some(self.error.clone(), |d, t| d.child(div().text_size(px(12.)).text_color(rgb(DANGER)).child(t)))
+            .child(div().flex().flex_row().justify_end().child(button("sftp-close", "닫기", false).on_click(cx.listener(|_, _, _, cx| cx.emit(SftpEvent::Close)))))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::human;
+
+    #[test]
+    fn human_sizes() {
+        assert_eq!(human(0), "0 B");
+        assert_eq!(human(1023), "1023 B");
+        assert_eq!(human(1536), "1.5 KB");
+        assert_eq!(human(5 * 1024 * 1024), "5.0 MB");
+    }
+}

@@ -8,6 +8,7 @@ use crate::secrets::{MIN_MASTER_LEN, Secrets};
 use crate::ssh::SshParams;
 use crate::settings::{self, Look};
 use crate::settings_form::{SettingsEvent, SettingsForm};
+use crate::sftp_view::{SftpEvent, SftpView};
 use crate::terminal::{TerminalEvent, TerminalView};
 use crate::widgets::{BAR_BG, DANGER, HOVER_BG, PANEL_BG, TEXT, TEXT_DIM, button};
 
@@ -246,6 +247,19 @@ impl AppView {
         cx.notify();
     }
 
+    /// 지금 탭(SSH)의 서버 파일 창을 연다.
+    fn show_sftp(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(rx) = self.tabs.get(self.active).and_then(|t| t.read(cx).request_sftp()) else {
+            self.status = Some("SFTP는 접속된 SSH 탭에서만 쓸 수 있습니다".into());
+            return cx.notify();
+        };
+        let view = cx.new(|cx| SftpView::new(rx, cx));
+        cx.subscribe_in(&view, window, |this, _, _: &SftpEvent, window, cx| this.close_modal(window, cx)).detach();
+        window.focus(&view.focus_handle(cx), cx);
+        self.modal = Some(view.into());
+        cx.notify();
+    }
+
     fn show_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let current = cx.global::<Look>().settings.clone();
         let form = cx.new(|cx| SettingsForm::new(current, cx));
@@ -446,6 +460,7 @@ impl Render for AppView {
                     this.open_profile(&Profile::new("Windows PowerShell", "powershell"), window, cx)
                 })),
             )
+            .child(div().id("open-sftp").flex().items_center().px_3().child("📁 SFTP").hover(|s| s.bg(rgb(HOVER_BG))).on_click(cx.listener(|this, _, window, cx| this.show_sftp(window, cx))))
             .when_some(self.status.clone(), |d, s| d.child(div().flex().items_center().px_3().text_size(px(12.)).text_color(rgb(DANGER)).child(s)));
 
         let content = div().flex().flex_row().flex_1().min_h_0().child(div().flex_1().min_w_0().h_full().child(self.tabs[self.active].clone()));

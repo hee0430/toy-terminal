@@ -186,6 +186,14 @@ impl TerminalView {
         Self::build(title, term, rx, Transport::Ssh(input_tx), Some(ui_rx), cx)
     }
 
+    /// SSH 탭이면 이 접속 위에 SFTP 채널을 열어 달라고 요청하고 결과를 기다리는 쪽을 돌려준다.
+    pub fn request_sftp(&self) -> Option<tokio::sync::oneshot::Receiver<Result<std::sync::Arc<russh_sftp::client::SftpSession>, String>>> {
+        let Transport::Ssh(tx) = &self.transport else { return None };
+        let (reply, rx) = tokio::sync::oneshot::channel();
+        tx.send(ssh::Input::Sftp(reply)).ok()?;
+        Some(rx)
+    }
+
     fn transport_write(&self, bytes: Vec<u8>) {
         match &self.transport {
             Transport::Local(tx) => {

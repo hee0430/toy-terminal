@@ -8,6 +8,8 @@ mod profile_form;
 mod profiles;
 mod secrets;
 mod settings;
+mod sftp;
+mod sftp_view;
 mod settings_form;
 mod ssh;
 mod terminal;
