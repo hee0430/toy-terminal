@@ -25,7 +25,9 @@ use gpui::{
 };
 use tokio::sync::oneshot;
 
-use crate::highlight::find_matches;
+use crate::buffer;
+use crate::highlight::{HighlightWord, find_matches};
+use crate::text_field::{TextField, TextFieldEvent};
 use crate::settings::{Look, Palette, hex_u32};
 use crate::ssh::{self, SshParams, UiMsg};
 
@@ -87,7 +89,16 @@ struct Prompt {
     reply: Option<oneshot::Sender<Option<String>>>,
 }
 
+/// 검색줄 상태. 일치 위치는 (줄 번호, 시작 칸, 칸 수)
+struct Search {
+    field: Entity<TextField>,
+    case_sensitive: bool,
+    matches: Vec<(i32, usize, usize)>,
+    current: Option<usize>,
+}
+
 pub(crate) struct TerminalView {
+    search: Option<Search>,
     pub(crate) title: String,
     focus_handle: FocusHandle,
     term: Arc<FairMutex<Term<Listener>>>,
@@ -126,6 +137,7 @@ impl TerminalView {
             }
         });
         Self {
+            search: None,
             title,
             focus_handle: cx.focus_handle(),
             term,
@@ -323,6 +335,101 @@ impl TerminalView {
         self.transport_write(bytes);
     }
 
+    /// 버퍼 전체(스크롤백 포함)를 텍스트로
+    pub fn export_text(&self) -> String {
+        buffer::text(&*self.term.lock())
+    }
+
+    // ---------- 검색 ----------
+
+    fn open_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.search.is_none() {
+            let field = cx.new(|cx| TextField::new("검색", false, cx));
+            cx.subscribe(&field, |this, _, ev: &TextFieldEvent, cx| match ev {
+                // 입력이 바뀌면 다시 찾아 가장 아래(최근) 일치로, 엔터는 위쪽(이전) 일치로
+                TextFieldEvent::Changed => this.recompute_search(true, cx),
+                TextFieldEvent::Enter => this.step_search(-1, cx),
+            })
+            .detach();
+            self.search = Some(Search { field, case_sensitive: false, matches: Vec::new(), current: None });
+        }
+        if let Some(s) = &self.search {
+            window.focus(&s.field.focus_handle(cx), cx);
+        }
+        cx.notify();
+    }
+
+    fn close_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.search = None;
+        window.focus(&self.focus_handle, cx);
+        cx.notify();
+    }
+
+    fn recompute_search(&mut self, jump_to_last: bool, cx: &mut Context<Self>) {
+        let Some(s) = &self.search else { return };
+        let query = s.field.read(cx).text().to_string();
+        let word = HighlightWord { text: query.clone(), color: String::new(), bg: String::new(), case_sensitive: s.case_sensitive };
+        let mut found = Vec::new();
+        if !query.is_empty() {
+            for row in buffer::rows(&*self.term.lock()) {
+                let text: String = row.cells.iter().map(|c| c.1).collect();
+                for m in find_matches(&text, std::slice::from_ref(&word)) {
+                    found.push((row.line, row.cells[m.start].0, m.len));
+                }
+            }
+        }
+        let keep = if jump_to_last { None } else { s.current.filter(|i| *i < found.len()) };
+        let cur = keep.or(found.len().checked_sub(1));
+        if let Some(s) = self.search.as_mut() {
+            s.matches = found;
+            s.current = cur;
+        }
+        self.scroll_to_current();
+        cx.notify();
+    }
+
+    /// delta=1은 아래(최근), -1은 위(이전)쪽 일치. 끝에서는 반대쪽 끝으로 돈다.
+    fn step_search(&mut self, delta: i32, cx: &mut Context<Self>) {
+        self.recompute_search(false, cx);
+        let Some(s) = self.search.as_mut() else { return };
+        let n = s.matches.len() as i32;
+        if n == 0 {
+            return;
+        }
+        let cur = s.current.map_or(if delta > 0 { -1 } else { n }, |c| c as i32);
+        s.current = Some((cur + delta).rem_euclid(n) as usize);
+        self.scroll_to_current();
+        cx.notify();
+    }
+
+    /// 현재 일치가 화면 가운데쯤 오도록 스크롤한다.
+    fn scroll_to_current(&mut self) {
+        let Some(&(line, _, _)) = self.search.as_ref().and_then(|s| s.current.and_then(|i| s.matches.get(i))) else { return };
+        let screen = self.metrics.map_or(LINES, |m| m.dims.lines) as i32;
+        let mut term = self.term.lock();
+        let offset = term.grid().display_offset() as i32;
+        // 이미 보이는 줄이면 그대로 둔다
+        if line >= -offset && line < -offset + screen {
+            return;
+        }
+        term.scroll_display(Scroll::Bottom);
+        term.scroll_display(Scroll::Delta((screen / 2 - line).max(0)));
+    }
+
+    /// 화면에 보이는 일치 칸 → 현재 일치인가
+    fn search_cells(&self, display_offset: i32, lines: usize) -> std::collections::HashMap<(i32, usize), bool> {
+        let mut out = std::collections::HashMap::new();
+        let Some(s) = &self.search else { return out };
+        for (i, (line, col, len)) in s.matches.iter().enumerate() {
+            if *line >= -display_offset && *line < -display_offset + lines as i32 {
+                for c in *col..*col + *len {
+                    out.insert((*line, c), s.current == Some(i));
+                }
+            }
+        }
+        out
+    }
+
     fn copy_selection(&mut self, cx: &mut Context<Self>) -> bool {
         let text = self.term.lock().selection_to_string();
         match text {
@@ -411,9 +518,21 @@ impl TerminalView {
 
     // 문자로 표현되지 않는 키(엔터, 화살표, Ctrl+글자 등)만 여기서 보낸다.
     // 일반 글자는 IME 핸들러(replace_text_in_range)로 들어온다.
-    fn on_key_down(&mut self, ev: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
+    fn on_key_down(&mut self, ev: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let k = &ev.keystroke;
         let m = &k.modifiers;
+        if m.control && m.shift && k.key == "f" {
+            return self.open_search(window, cx);
+        }
+        // 검색 입력칸에 포커스가 있으면 키는 그쪽 것이다 (셸로 보내지 않는다). Esc로 닫는다.
+        if let Some(s) = &self.search {
+            if s.field.focus_handle(cx).is_focused(window) {
+                if k.key == "escape" {
+                    self.close_search(window, cx);
+                }
+                return;
+            }
+        }
         // 복사: Ctrl+Shift+C, 또는 선택이 있을 때 Ctrl+C. 붙여넣기: Ctrl+V, Ctrl+Shift+V
         if m.control && k.key == "c" {
             let has_selection = self.term.lock().selection.is_some();
@@ -691,6 +810,7 @@ impl gpui::Element for TerminalElement {
         let cursor_point = content.cursor.point;
         let display_offset = content.display_offset as i32;
         let selection = content.selection;
+        let search_cells = self.view.read(cx).search_cells(display_offset, dims.lines);
 
         // 키워드 강조: 줄마다 글자를 이어 붙여 단어를 찾고, 해당 칸의 색을 바꾼다
         let mut overrides: std::collections::HashMap<(i32, usize), (Option<Hsla>, Option<Hsla>)> = std::collections::HashMap::new();
@@ -731,6 +851,9 @@ impl gpui::Element for TerminalElement {
             if let Some((f, b)) = overrides.get(&(indexed.point.line.0, col)) {
                 fg = f.unwrap_or(fg);
                 bg = b.unwrap_or(bg);
+            }
+            if let Some(current) = search_cells.get(&(indexed.point.line.0, col)) {
+                (bg, fg) = if *current { (rgb(0xf59e0b).into(), rgb(0x000000).into()) } else { (rgb(0x6b5b1a).into(), rgb(0xffffff).into()) };
             }
             if selection.is_some_and(|s| s.contains(indexed.point)) {
                 bg = rgb(palette.selection).into();
@@ -806,7 +929,40 @@ impl gpui::Element for TerminalElement {
 
 impl Render for TerminalView {
     fn render(&mut self, _w: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let bar = self.search.as_ref().map(|s| {
+            let count = match s.current {
+                Some(i) => format!("{}/{}", i + 1, s.matches.len()),
+                None => "0".to_string(),
+            };
+            let case = s.case_sensitive;
+            div()
+                .absolute()
+                .top(px(8.))
+                .right(px(24.))
+                .flex()
+                .flex_row()
+                .items_center()
+                .gap_1()
+                .p_1()
+                .rounded_md()
+                .bg(rgb(0x252526))
+                .border_1()
+                .border_color(rgb(0x555555))
+                .text_color(rgb(0xcccccc))
+                .child(div().w(px(200.)).child(s.field.clone()))
+                .child(div().text_size(px(12.)).w(px(48.)).child(count))
+                .child(crate::widgets::button("search-case", "Aa", case).on_click(cx.listener(|this, _, _, cx| {
+                    if let Some(s) = this.search.as_mut() {
+                        s.case_sensitive = !s.case_sensitive;
+                    }
+                    this.recompute_search(true, cx);
+                })))
+                .child(crate::widgets::button("search-prev", "▲", false).on_click(cx.listener(|this, _, _, cx| this.step_search(-1, cx))))
+                .child(crate::widgets::button("search-next", "▼", false).on_click(cx.listener(|this, _, _, cx| this.step_search(1, cx))))
+                .child(crate::widgets::button("search-close", "×", false).on_click(cx.listener(|this, _, window, cx| this.close_search(window, cx))))
+        });
         div()
+            .relative()
             .size_full()
             .bg(rgb(cx.global::<Look>().palette.bg))
             .track_focus(&self.focus_handle)
@@ -817,6 +973,7 @@ impl Render for TerminalView {
             .on_mouse_up_out(MouseButton::Left, cx.listener(Self::mouse_up))
             .on_scroll(cx.listener(Self::scroll))
             .child(TerminalElement { view: cx.entity() })
+            .children(bar)
     }
 }
 

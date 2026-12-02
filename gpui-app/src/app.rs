@@ -247,6 +247,31 @@ impl AppView {
         cx.notify();
     }
 
+    /// 지금 탭의 터미널 내용(스크롤백 포함)을 텍스트 파일로 저장한다.
+    fn export_active(&mut self, cx: &mut Context<Self>) {
+        let Some(tab) = self.tabs.get(self.active) else { return };
+        let (text, name) = {
+            let t = tab.read(cx);
+            (t.export_text(), format!("{}.txt", crate::buffer::safe_file_name(&t.title)))
+        };
+        if text.is_empty() {
+            self.status = Some("저장할 내용이 없습니다".into());
+            return cx.notify();
+        }
+        let dir = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME")).map(std::path::PathBuf::from).unwrap_or_default();
+        let rx = cx.prompt_for_new_path(&dir, Some(&name));
+        cx.spawn(async move |this, cx| {
+            let Ok(Ok(Some(path))) = rx.await else { return };
+            let result = std::fs::write(&path, text).map_err(|e| format!("저장하지 못했습니다 ({}): {e}", path.display()));
+            this.update(cx, |this, cx| {
+                this.status = result.err();
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
     /// 지금 탭(SSH)의 서버 파일 창을 연다.
     fn show_sftp(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(rx) = self.tabs.get(self.active).and_then(|t| t.read(cx).request_sftp()) else {
@@ -461,6 +486,7 @@ impl Render for AppView {
                 })),
             )
             .child(div().id("open-sftp").flex().items_center().px_3().child("📁 SFTP").hover(|s| s.bg(rgb(HOVER_BG))).on_click(cx.listener(|this, _, window, cx| this.show_sftp(window, cx))))
+            .child(div().id("export-text").flex().items_center().px_3().child("💾 저장").hover(|s| s.bg(rgb(HOVER_BG))).on_click(cx.listener(|this, _, _, cx| this.export_active(cx))))
             .when_some(self.status.clone(), |d, s| d.child(div().flex().items_center().px_3().text_size(px(12.)).text_color(rgb(DANGER)).child(s)));
 
         let content = div().flex().flex_row().flex_1().min_h_0().child(div().flex_1().min_w_0().h_full().child(self.tabs[self.active].clone()));

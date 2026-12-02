@@ -1,5 +1,6 @@
 //! ToyTerm GPUI 앱: 시작 지점.
 mod app;
+mod buffer;
 mod highlight;
 mod hostkeys;
 mod master_form;
