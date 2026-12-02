@@ -2,6 +2,7 @@
 mod app;
 mod buffer;
 mod dialogs;
+mod edit;
 mod highlight;
 mod i18n;
 mod hostkeys;
@@ -40,6 +41,7 @@ fn parse_cli(args: &[String]) -> Option<SshParams> {
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     let initial_ssh = parse_cli(&args);
+    edit::cleanup_stale();
     application().run(move |cx: &mut App| {
         let (settings, load_error) = match settings::load() {
             Ok(s) => (s, None),

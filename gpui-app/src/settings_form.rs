@@ -30,6 +30,7 @@ pub struct SettingsForm {
     scrollback: Entity<TextField>,
     keepalive: Entity<TextField>,
     scheme_search: Entity<TextField>,
+    editor: Entity<TextField>,
     focus_handle: FocusHandle,
 }
 
@@ -46,6 +47,7 @@ impl SettingsForm {
         let font_size = mk("14", settings.font_size.to_string(), cx);
         let scrollback = mk("10000", settings.scrollback.to_string(), cx);
         let keepalive = mk("30", settings.keepalive.to_string(), cx);
+        let editor = mk(&t("settings.editorPh"), settings.editor.clone(), cx);
         let scheme_search = mk(&t("settings.schemeSearch"), String::new(), cx);
         // 검색어가 바뀌면 목록을 다시 그린다
         cx.subscribe(&scheme_search, |_, _, _: &TextFieldEvent, cx| cx.notify()).detach();
@@ -53,7 +55,7 @@ impl SettingsForm {
         for w in settings.highlight.words.clone() {
             words.push(Self::word_row(&w.text, &w.color, &w.bg, w.case_sensitive, cx));
         }
-        Self { words, error: None, settings, font_family, font_size, scrollback, keepalive, scheme_search, focus_handle: cx.focus_handle() }
+        Self { words, error: None, settings, font_family, font_size, scrollback, keepalive, scheme_search, editor, focus_handle: cx.focus_handle() }
     }
 
     fn word_row(text: &str, color: &str, bg: &str, case_sensitive: bool, cx: &mut Context<Self>) -> WordRow {
@@ -75,6 +77,7 @@ impl SettingsForm {
         s.font_size = clamp_size(Self::num(&self.font_size, cx));
         s.scrollback = clamp_scrollback(Self::num(&self.scrollback, cx));
         s.keepalive = clamp_keepalive(Self::num(&self.keepalive, cx));
+        s.editor = self.editor.read(cx).text().trim().to_string();
         let mut words = Vec::new();
         for r in &self.words {
             let text = r.text.read(cx).text().trim().to_string();
@@ -203,6 +206,24 @@ impl Render for SettingsForm {
                     }))
             }));
 
+        let dbl = |id: &'static str, text: String, mode: &'static str, cur: &str| choice(id, text, cur == mode);
+        let dblclick = div()
+            .flex()
+            .flex_row()
+            .gap_1()
+            .child(dbl("dbl-ed", t("settings.dblEditDownload"), "edit-download", &self.settings.dblclick).on_click(cx.listener(|this, _, _, cx| {
+                this.settings.dblclick = "edit-download".into();
+                cx.notify();
+            })))
+            .child(dbl("dbl-e", t("settings.dblEdit"), "edit", &self.settings.dblclick).on_click(cx.listener(|this, _, _, cx| {
+                this.settings.dblclick = "edit".into();
+                cx.notify();
+            })))
+            .child(dbl("dbl-n", t("settings.dblNone"), "none", &self.settings.dblclick).on_click(cx.listener(|this, _, _, cx| {
+                this.settings.dblclick = "none".into();
+                cx.notify();
+            })));
+
         let words = div()
             .flex()
             .flex_col()
@@ -267,6 +288,8 @@ impl Render for SettingsForm {
             .child(field(t("settings.scheme"), scheme))
             .child(field(t("settings.highlight"), highlight))
             .child(field(t("settings.words"), words))
+            .child(field(t("settings.editor"), self.editor.clone()))
+            .child(field(t("settings.dblclick"), dblclick))
             .child(div().text_size(px(11.)).text_color(rgb(TEXT_DIM)).child(t("settings.note")))
             .when_some(self.error.clone(), |d, e| d.child(div().text_size(px(12.)).text_color(rgb(crate::widgets::DANGER)).child(e)))
             .child(

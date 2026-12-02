@@ -128,6 +128,9 @@ pub(crate) struct TerminalView {
     selecting: bool,
     scroll_acc: f32,
     _poll: gpui::Task<()>,
+    /// SFTP 편집용 임시 폴더 이름과, 이 탭에서 시작한 편집 감시를 멈추는 깃발들
+    pub(crate) edit_key: String,
+    pub(crate) edit_cancels: Arc<std::sync::Mutex<Vec<Arc<std::sync::atomic::AtomicBool>>>>,
 }
 
 impl TerminalView {
@@ -165,6 +168,8 @@ impl TerminalView {
             selecting: false,
             scroll_acc: 0.0,
             _poll: poll,
+            edit_key: format!("t{}", crate::profiles::new_id().replace(|c: char| !c.is_ascii_alphanumeric(), "")),
+            edit_cancels: Arc::new(std::sync::Mutex::new(Vec::new())),
         }
     }
 
@@ -740,6 +745,18 @@ impl EntityInputHandler for TerminalView {
 }
 
 impl EventEmitter<TerminalEvent> for TerminalView {}
+
+impl Drop for TerminalView {
+    fn drop(&mut self) {
+        // 탭이 닫히면 이 탭의 파일 편집 감시를 멈추고 임시 파일을 지운다
+        for c in self.edit_cancels.lock().unwrap().iter() {
+            c.store(true, std::sync::atomic::Ordering::SeqCst);
+        }
+        crate::edit::remove_tab_dir(&self.edit_key);
+    }
+}
+
+
 
 impl Focusable for TerminalView {
     fn focus_handle(&self, _: &App) -> FocusHandle {

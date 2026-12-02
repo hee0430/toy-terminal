@@ -66,7 +66,13 @@
     "addWord": "Add word",
     "wordPh": "Word",
     "errColor": "Color must be #RRGGBB: {value}",
-    "errWordLen": "A word must be at most {n} characters"
+    "errWordLen": "A word must be at most {n} characters",
+    "editor": "External editor path (empty = Windows default editor)",
+    "editorPh": "e.g. C:\\Program Files\\Notepad++\\notepad++.exe",
+    "dblclick": "Double-click on SFTP files",
+    "dblEditDownload": "Edit + download",
+    "dblEdit": "Edit only",
+    "dblNone": "None"
   },
   "master": {
     "title": "Master password",
@@ -109,7 +115,15 @@
     "mkdir": "New folder",
     "overwrite": "Overwrite",
     "overwriteDown": "{n} files with the same name already exist at the destination. Overwrite?",
-    "overwriteUp": "{n} items with the same name already exist on the server. Overwrite?"
+    "overwriteUp": "{n} items with the same name already exist on the server. Overwrite?",
+    "editOpening": "Downloading \"{name}\" and opening the editor...",
+    "editOpened": "Editor opened. You will be asked whether to upload when you save",
+    "tooBig": "\"{name}\" is too large to edit ({size}, max {max} MB)",
+    "editFailed": "Failed to upload \"{name}\": {error}",
+    "editUploaded": "Uploaded \"{name}\" to the server",
+    "editConflict": "\"{name}\" changed on the server after you downloaded it. Overwrite?",
+    "editConfirm": "\"{name}\" was saved. Upload it to the server?",
+    "upload": "Upload"
   },
   "term": {
     "ended": "The session has ended. Close the tab, or right-click the tab to reconnect",

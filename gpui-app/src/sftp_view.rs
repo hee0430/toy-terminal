@@ -14,6 +14,13 @@ use crate::ssh;
 use crate::text_field::{TextField, TextFieldEvent};
 use crate::widgets::{ACCENT, DANGER, HOVER_BG, PANEL_BG, TEXT, TEXT_DIM, button, label};
 
+/// 파일 편집(더블클릭)에 필요한 것: 감시 결과를 보낼 곳, 탭 키, 이 탭의 감시 깃발 목록
+pub struct EditCtx {
+    pub tx: crate::edit::EditTx,
+    pub key: String,
+    pub cancels: Arc<std::sync::Mutex<Vec<Arc<std::sync::atomic::AtomicBool>>>>,
+}
+
 pub enum SftpEvent {
     Close,
 }
@@ -25,6 +32,7 @@ enum Pending {
 }
 
 pub struct SftpView {
+    edit: EditCtx,
     sftp: Option<Arc<SftpSession>>,
     path: String,
     entries: Vec<Entry>,
@@ -54,7 +62,7 @@ fn human(n: u64) -> String {
 
 impl SftpView {
     /// `rx`는 SSH 접속이 열어 주는 SFTP 채널을 기다리는 쪽
-    pub fn new(rx: tokio::sync::oneshot::Receiver<Result<Arc<SftpSession>, String>>, cx: &mut Context<Self>) -> Self {
+    pub fn new(rx: tokio::sync::oneshot::Receiver<Result<Arc<SftpSession>, String>>, edit: EditCtx, cx: &mut Context<Self>) -> Self {
         let path_field = cx.new(|cx| TextField::new("/", false, cx));
         let new_folder = cx.new(|cx| TextField::new(&t("sftp.newFolderPh"), false, cx));
         cx.subscribe(&path_field, |this, field, ev: &TextFieldEvent, cx| {
@@ -86,6 +94,7 @@ impl SftpView {
         })
         .detach();
         Self {
+            edit,
             sftp: None,
             path: String::new(),
             entries: Vec::new(),
@@ -277,6 +286,43 @@ impl SftpView {
         );
     }
 
+    /// 서버 파일을 내려받아 편집기로 연다. 저장하면 올릴지 묻는다.
+    fn edit_remote(&mut self, name: String, cx: &mut Context<Self>) {
+        let Some(s) = self.sftp.clone() else { return };
+        let remote = sftp::join(&self.path, &name);
+        let editor = Some(cx.global::<crate::settings::Look>().settings.editor.clone()).filter(|e| !e.is_empty());
+        let (tx, key) = (self.edit.tx.clone(), self.edit.key.clone());
+        let cancel = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        self.edit.cancels.lock().unwrap().push(cancel.clone());
+        let what = t_args("sftp.editOpening", &[("name", &name)]);
+        self.run(what, async move { crate::edit::start(s, &key, &remote, editor, tx, cancel).await }, cx, |this, _, _| {
+            this.message = Some(t("sftp.editOpened"));
+        });
+    }
+
+    /// 줄을 두 번 눌렀을 때: 폴더는 열고, 파일은 설정의 "더블클릭 동작"을 따른다.
+    fn double_click(&mut self, e: Entry, cx: &mut Context<Self>) {
+        if e.is_dir {
+            let p = sftp::join(&self.path, &e.name);
+            return self.refresh(p, cx);
+        }
+        let mode = cx.global::<crate::settings::Look>().settings.dblclick.clone();
+        if mode == "none" {
+            return;
+        }
+        if crate::edit::is_editable(&e.name, e.size) {
+            return self.edit_remote(e.name, cx);
+        }
+        if e.size > crate::edit::MAX_EDIT_BYTES && crate::edit::has_text_name(&e.name) {
+            self.message = Some(t_args("sftp.tooBig", &[("name", &e.name), ("size", &human(e.size)), ("max", &(crate::edit::MAX_EDIT_BYTES / 1024 / 1024).to_string())]));
+        }
+        if mode == "edit-download" {
+            self.selected.clear();
+            self.selected.insert(e.name);
+            self.start_download(cx);
+        }
+    }
+
     fn confirm_pending(&mut self, ok: bool, cx: &mut Context<Self>) {
         match (self.pending.take(), ok) {
             (Some(Pending::Download(p)), true) => self.do_download(p, cx),
@@ -344,6 +390,7 @@ impl Render for SftpView {
             let selected = self.selected.contains(&e.name);
             let (name, is_dir) = (e.name.clone(), e.is_dir);
             let open_name = e.name.clone();
+            let entry = e.clone();
             div()
                 .id(("sftp-row", i))
                 .flex()
@@ -376,8 +423,14 @@ impl Render for SftpView {
                         })
                         .when(!is_dir, |d| d.child(div().text_color(rgb(TEXT_DIM)).child(human(e.size)))),
                 )
-                .on_click(cx.listener(move |this, _, _, cx| {
+                .on_click(cx.listener(move |this, ev: &gpui::ClickEvent, _, cx| {
                     this.confirm_delete = false;
+                    if ev.click_count() >= 2 {
+                        if this.busy.is_none() {
+                            this.double_click(entry.clone(), cx);
+                        }
+                        return;
+                    }
                     if !this.selected.remove(&name) {
                         this.selected.insert(name.clone());
                     }

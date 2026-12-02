@@ -48,6 +48,8 @@ struct MenuState {
 }
 
 pub struct AppView {
+    edit_tx: std::sync::mpsc::Sender<crate::edit::EditEvent>,
+    _edit_poll: gpui::Task<()>,
     menu: Option<MenuState>,
     secrets: Secrets,
     tabs: Vec<Entity<TerminalView>>,
@@ -69,7 +71,21 @@ impl AppView {
             Err(e) => (profiles::default_tree(), false, Some(e)),
         };
         let status = status.or_else(|| cx.global::<Look>().load_error.clone());
+        // 파일 편집 감시가 보내는 메시지(올릴지 묻기, 결과)를 받아 화면에 보인다
+        let (edit_tx, edit_rx) = std::sync::mpsc::channel::<crate::edit::EditEvent>();
+        let edit_poll = cx.spawn_in(window, async move |this, cx| {
+            loop {
+                cx.background_executor().timer(std::time::Duration::from_millis(250)).await;
+                while let Ok(ev) = edit_rx.try_recv() {
+                    if this.update_in(cx, |this, window, cx| this.on_edit_event(ev, window, cx)).is_err() {
+                        return;
+                    }
+                }
+            }
+        });
         let mut view = Self {
+            edit_tx,
+            _edit_poll: edit_poll,
             menu: None,
             secrets: Secrets::default(),
             tabs: Vec::new(),
@@ -417,6 +433,29 @@ impl AppView {
         cx.notify();
     }
 
+    fn on_edit_event(&mut self, ev: crate::edit::EditEvent, window: &mut Window, cx: &mut Context<Self>) {
+        match ev {
+            crate::edit::EditEvent::Status { name, error } => {
+                self.status = Some(match error {
+                    Some(e) => t_args("sftp.editFailed", &[("name", &name), ("error", &e)]),
+                    None => t_args("sftp.editUploaded", &[("name", &name)]),
+                });
+                cx.notify();
+            }
+            crate::edit::EditEvent::Confirm { name, conflict, reply } => {
+                let (msg, ok) = if conflict {
+                    (t_args("sftp.editConflict", &[("name", &name)]), t("sftp.overwrite"))
+                } else {
+                    (t_args("sftp.editConfirm", &[("name", &name)]), t("sftp.upload"))
+                };
+                // 아니오(또는 창이 닫힘)면 reply가 버려져 올리지 않는다
+                self.confirm(msg, ok, Box::new(move |_, _, _| {
+                    let _ = reply.send(true);
+                }), window, cx);
+            }
+        }
+    }
+
     /// 지금 탭의 터미널 내용(스크롤백 포함)을 텍스트 파일로 저장한다.
     fn export_active(&mut self, cx: &mut Context<Self>) {
         let Some(tab) = self.tabs.get(self.active) else { return };
@@ -448,7 +487,8 @@ impl AppView {
             self.status = Some(t("app.sftpNeedsSsh").into());
             return cx.notify();
         };
-        let view = cx.new(|cx| SftpView::new(rx, cx));
+        let edit = crate::sftp_view::EditCtx { tx: self.edit_tx.clone(), key: self.tabs[self.active].read(cx).edit_key.clone(), cancels: self.tabs[self.active].read(cx).edit_cancels.clone() };
+        let view = cx.new(|cx| SftpView::new(rx, edit, cx));
         cx.subscribe_in(&view, window, |this, _, _: &SftpEvent, window, cx| this.close_modal(window, cx)).detach();
         window.focus(&view.focus_handle(cx), cx);
         self.modal = Some(view.into());

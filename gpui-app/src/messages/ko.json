@@ -66,7 +66,13 @@
     "addWord": "단어 추가",
     "wordPh": "단어",
     "errColor": "색은 #RRGGBB 형식이어야 합니다: {value}",
-    "errWordLen": "단어는 {n}자 이하여야 합니다"
+    "errWordLen": "단어는 {n}자 이하여야 합니다",
+    "editor": "외부 편집기 경로 (비우면 Windows 기본 편집 프로그램)",
+    "editorPh": "예: C:\\Program Files\\Notepad++\\notepad++.exe",
+    "dblclick": "SFTP 파일 더블클릭",
+    "dblEditDownload": "편집 + 다운로드",
+    "dblEdit": "편집만",
+    "dblNone": "없음"
   },
   "master": {
     "title": "마스터 비밀번호",
@@ -109,7 +115,15 @@
     "mkdir": "폴더 만들기",
     "overwrite": "덮어쓰기",
     "overwriteDown": "저장할 곳에 같은 이름의 파일 {n}개가 이미 있습니다. 덮어쓸까요?",
-    "overwriteUp": "서버에 같은 이름의 항목 {n}개가 이미 있습니다. 덮어쓸까요?"
+    "overwriteUp": "서버에 같은 이름의 항목 {n}개가 이미 있습니다. 덮어쓸까요?",
+    "editOpening": "‘{name}’을(를) 내려받아 편집기를 여는 중...",
+    "editOpened": "편집기를 열었습니다. 저장하면 서버에 올릴지 묻습니다",
+    "tooBig": "‘{name}’은(는) 편집하기에 너무 큽니다 ({size}, 최대 {max}MB)",
+    "editFailed": "‘{name}’ 올리기 실패: {error}",
+    "editUploaded": "‘{name}’을(를) 서버에 올렸습니다",
+    "editConflict": "‘{name}’을(를) 내려받은 뒤 서버의 파일이 바뀌었습니다. 덮어쓸까요?",
+    "editConfirm": "‘{name}’이(가) 저장되었습니다. 서버에 올릴까요?",
+    "upload": "올리기"
   },
   "term": {
     "ended": "세션이 종료되었습니다. 탭을 닫거나 탭을 우클릭해 다시 연결하세요",
