@@ -1,8 +1,10 @@
 //! 앱 본체: 탭 바, 프로필 사이드바, 편집 창, 단축키.
 use gpui::{AnyView, Context, Entity, Focusable, Window, actions, div, prelude::*, px, rgb, rgba};
 
+use crate::master_form::{MasterEvent, MasterForm};
 use crate::profile_form::{FormEvent, FormTarget, ProfileForm};
 use crate::profiles::{self, Folder, Node, Profile};
+use crate::secrets::{MIN_MASTER_LEN, Secrets};
 use crate::ssh::SshParams;
 use crate::settings::{self, Look};
 use crate::settings_form::{SettingsEvent, SettingsForm};
@@ -11,7 +13,19 @@ use crate::widgets::{BAR_BG, DANGER, HOVER_BG, PANEL_BG, TEXT, TEXT_DIM, button}
 
 actions!(app, [NewTab, CloseTab, NextTab, PrevTab, ToggleSidebar, OpenSettings]);
 
+/// 마스터 비밀번호 창이 닫힌 뒤(풀렸든 건너뛰었든) 이어서 할 일
+type After = Box<dyn FnOnce(&mut AppView, &mut Window, &mut Context<AppView>)>;
+
+/// 프로필(와 그 아래 폴더)에 든 모든 프로필 id
+fn profile_ids(node: &Node, out: &mut Vec<String>) {
+    match node {
+        Node::Profile(p) => out.push(p.id.clone()),
+        Node::Folder(f) => f.children.iter().for_each(|c| profile_ids(c, out)),
+    }
+}
+
 pub struct AppView {
+    secrets: Secrets,
     tabs: Vec<Entity<TerminalView>>,
     active: usize,
     profiles: Folder,
@@ -32,6 +46,7 @@ impl AppView {
         };
         let status = status.or_else(|| cx.global::<Look>().load_error.clone());
         let mut view = Self {
+            secrets: Secrets::default(),
             tabs: Vec::new(),
             active: 0,
             profiles,
@@ -59,7 +74,22 @@ impl AppView {
                 keepalive_secs: cx.global::<Look>().settings.keepalive as u64,
                 ..Default::default()
             };
-            self.open_ssh(p.name.clone(), params, window, cx);
+            let (title, id) = (p.name.clone(), p.id.clone());
+            let has_saved = !p.uses_key() && self.secrets.ids().contains(&id);
+            if has_saved {
+                // 저장된 비밀번호가 있으면 잠금을 풀고 쓴다. 풀지 못하면 접속 화면에서 직접 묻는다.
+                self.with_unlock(
+                    window,
+                    cx,
+                    Box::new(move |this, window, cx| {
+                        let mut params = params;
+                        params.password = this.secrets.get(&id).ok().flatten();
+                        this.open_ssh(title, params, window, cx);
+                    }),
+                );
+            } else {
+                self.open_ssh(title, params, window, cx);
+            }
         } else {
             let (program, args) = p.local_command();
             let title = p.name.clone();
@@ -121,7 +151,7 @@ impl AppView {
         cx.subscribe_in(&form, window, move |this, _, ev: &FormEvent, window, cx| {
             match ev {
                 FormEvent::Cancelled => {}
-                FormEvent::SavedProfile(p) => {
+                FormEvent::SavedProfile(p, password) => {
                     if !this.profiles.replace_profile(p) {
                         if let Some(f) = this.profiles.find_folder_mut(&parent) {
                             f.open = true;
@@ -129,6 +159,22 @@ impl AppView {
                         }
                     }
                     this.persist();
+                    if let Some(pw) = password.clone() {
+                        let id = p.id.clone();
+                        // 이 창을 닫은 뒤 마스터 비밀번호 창이 뜨도록 close_modal 다음에 예약한다
+                        this.close_modal(window, cx);
+                        this.with_unlock(
+                            window,
+                            cx,
+                            Box::new(move |this, _, cx| {
+                                if let Err(e) = this.secrets.save(&id, &pw) {
+                                    this.status = Some(e);
+                                }
+                                cx.notify();
+                            }),
+                        );
+                        return;
+                    }
                 }
                 FormEvent::SavedFolder { id, name } => {
                     if let Some(f) = this.profiles.find_folder_mut(id) {
@@ -144,6 +190,58 @@ impl AppView {
         })
         .detach();
         window.focus(&form.focus_handle(cx), cx);
+        self.modal = Some(form.into());
+        cx.notify();
+    }
+
+    /// 잠금이 풀려 있으면 바로, 아니면 마스터 비밀번호 창을 띄운 뒤(취소해도) `then`을 실행한다.
+    fn with_unlock(&mut self, window: &mut Window, cx: &mut Context<Self>, then: After) {
+        if self.secrets.is_unlocked() {
+            return then(self, window, cx);
+        }
+        let setup = match self.secrets.exists() {
+            Ok(exists) => !exists,
+            Err(e) => {
+                self.status = Some(e);
+                return then(self, window, cx);
+            }
+        };
+        let form = cx.new(|cx| MasterForm::new(setup, cx));
+        let mut then = Some(then);
+        let form_handle = form.clone();
+        cx.subscribe_in(&form, window, move |this, _, ev: &MasterEvent, window, cx| {
+            let done = match ev {
+                MasterEvent::Cancelled => true,
+                MasterEvent::Submit(master, confirm) => {
+                    let result = if setup {
+                        if master != confirm {
+                            Err("두 입력이 서로 다릅니다".to_string())
+                        } else if master.chars().count() < MIN_MASTER_LEN {
+                            Err(format!("마스터 비밀번호는 {MIN_MASTER_LEN}자 이상이어야 합니다"))
+                        } else {
+                            this.secrets.setup(master)
+                        }
+                    } else {
+                        this.secrets.unlock(master)
+                    };
+                    match result {
+                        Ok(()) => true,
+                        Err(e) => {
+                            form_handle.update(cx, |f, cx| f.set_error(e, cx));
+                            false
+                        }
+                    }
+                }
+            };
+            if done {
+                this.close_modal(window, cx);
+                if let Some(then) = then.take() {
+                    then(this, window, cx);
+                }
+            }
+        })
+        .detach();
+        window.focus(&form.read(cx).first_focus(cx), cx);
         self.modal = Some(form.into());
         cx.notify();
     }
@@ -224,6 +322,7 @@ impl AppView {
 
             let (open_id, del_id, add_id) = (id.clone(), id.clone(), id.clone());
             let edit_node = node.clone();
+            let del_node = node.clone();
             let open_node = node.clone();
 
             let actions = div()
@@ -258,6 +357,14 @@ impl AppView {
                                 this.confirm_delete = None;
                                 this.profiles.remove(&del_id);
                                 this.persist();
+                                // 지운 프로필에 저장된 비밀번호도 함께 지운다 (마스터 비밀번호 없이 가능)
+                                let mut ids = Vec::new();
+                                profile_ids(&del_node, &mut ids);
+                                for id in ids {
+                                    if let Err(e) = this.secrets.delete(&id) {
+                                        this.status = Some(e);
+                                    }
+                                }
                             } else {
                                 this.confirm_delete = Some(del_id.clone());
                             }

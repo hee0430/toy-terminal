@@ -11,7 +11,8 @@ pub enum FormTarget {
 }
 
 pub enum FormEvent {
-    SavedProfile(Profile),
+    /// 프로필과, 새로 입력한 SSH 비밀번호 (비워 두면 None)
+    SavedProfile(Profile, Option<String>),
     SavedFolder { id: String, name: String },
     Cancelled,
 }
@@ -25,6 +26,7 @@ pub struct ProfileForm {
     key_path: Entity<TextField>,
     distro: Entity<TextField>,
     forwards: Entity<TextField>,
+    password: Entity<TextField>,
     kind: String,
     use_key: bool,
     error: Option<String>,
@@ -41,6 +43,7 @@ impl ProfileForm {
         let mk = |ph: &str, cx: &mut Context<Self>| cx.new(|cx| TextField::new(ph, false, cx));
         let (name, host, port, user, key_path, distro, forwards) =
             (mk("이름", cx), mk("example.com", cx), mk("22", cx), mk("사용자", cx), mk("~/.ssh/id_ed25519", cx), mk("비워 두면 기본 배포판", cx), mk("-L 8080:localhost:80; -R 9000:localhost:3000", cx));
+        let password = cx.new(|cx| TextField::new("비워 두면 접속할 때 묻거나 저장된 값을 씁니다", true, cx));
         let (mut kind, mut use_key) = ("powershell".to_string(), false);
         match &target {
             FormTarget::Folder { name: n, .. } => name.update(cx, |f, cx| f.set_text(n, cx)),
@@ -59,7 +62,7 @@ impl ProfileForm {
                 forwards.update(cx, |f, cx| f.set_text(&fw.join("; "), cx));
             }
         }
-        Self { target, name, host, port, user, key_path, distro, forwards, kind, use_key, error: None, focus_handle: cx.focus_handle() }
+        Self { target, name, host, port, user, key_path, distro, forwards, password, kind, use_key, error: None, focus_handle: cx.focus_handle() }
     }
 
     fn text(entity: &Entity<TextField>, cx: &Context<Self>) -> String {
@@ -118,7 +121,9 @@ impl ProfileForm {
             "wsl" => p.distro = opt(Self::text(&self.distro, cx)),
             _ => {}
         }
-        cx.emit(FormEvent::SavedProfile(p));
+        let pw = self.password.read(cx).text().to_string();
+        let new_pw = if self.kind == "ssh" && !self.use_key && !pw.is_empty() { Some(pw) } else { None };
+        cx.emit(FormEvent::SavedProfile(p, new_pw));
     }
 }
 
@@ -167,6 +172,8 @@ impl Render for ProfileForm {
                         .child(field("인증", auth));
                     if self.use_key {
                         body = body.child(field("키 파일 경로", self.key_path.clone()));
+                    } else {
+                        body = body.child(field("비밀번호 저장 (마스터 비밀번호로 암호화)", self.password.clone()));
                     }
                     body = body.child(field("포트 포워딩 (; 로 구분)", self.forwards.clone()));
                 }

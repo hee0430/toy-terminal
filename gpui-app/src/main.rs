@@ -2,9 +2,11 @@
 mod app;
 mod highlight;
 mod hostkeys;
+mod master_form;
 mod paths;
 mod profile_form;
 mod profiles;
+mod secrets;
 mod settings;
 mod settings_form;
 mod ssh;
