@@ -1,9 +1,11 @@
 //! ToyTerm GPUI 앱: 시작 지점.
 mod app;
+mod highlight;
 mod hostkeys;
 mod paths;
 mod profile_form;
 mod profiles;
+mod settings;
 mod ssh;
 mod terminal;
 mod text_field;
@@ -31,6 +33,16 @@ fn main() {
     let args: Vec<String> = std::env::args().collect();
     let initial_ssh = parse_cli(&args);
     application().run(move |cx: &mut App| {
+        let (settings, load_error) = match settings::load() {
+            Ok(s) => (s, None),
+            Err(e) => (settings::Settings::default(), Some(e)),
+        };
+        let dark = match settings.theme.as_str() {
+            "dark" => true,
+            "light" => false,
+            _ => !matches!(cx.window_appearance(), gpui::WindowAppearance::Light | gpui::WindowAppearance::VibrantLight),
+        };
+        cx.set_global(settings::Look { load_error, ..settings::Look::new(settings, dark) });
         text_field::bind_keys(cx);
         cx.bind_keys([
             KeyBinding::new("ctrl-shift-t", NewTab, None),

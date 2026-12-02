@@ -4,7 +4,8 @@ use gpui::{Context, Entity, Focusable, Window, actions, div, prelude::*, px, rgb
 use crate::profile_form::{FormEvent, FormTarget, ProfileForm};
 use crate::profiles::{self, Folder, Node, Profile};
 use crate::ssh::SshParams;
-use crate::terminal::{DEFAULT_BG, TerminalEvent, TerminalView};
+use crate::settings::Look;
+use crate::terminal::{TerminalEvent, TerminalView};
 use crate::widgets::{BAR_BG, DANGER, HOVER_BG, PANEL_BG, TEXT, TEXT_DIM, button};
 
 actions!(app, [NewTab, CloseTab, NextTab, PrevTab, ToggleSidebar]);
@@ -28,6 +29,7 @@ impl AppView {
             Ok(p) => (p, true, None),
             Err(e) => (profiles::default_tree(), false, Some(e)),
         };
+        let status = status.or_else(|| cx.global::<Look>().load_error.clone());
         let mut view = Self {
             tabs: Vec::new(),
             active: 0,
@@ -53,7 +55,7 @@ impl AppView {
                 user: p.user.clone().unwrap_or_default(),
                 key_path: if p.uses_key() { p.key_path.clone() } else { None },
                 forwards: p.parsed_forwards(),
-                keepalive_secs: 30,
+                keepalive_secs: cx.global::<Look>().settings.keepalive as u64,
                 ..Default::default()
             };
             self.open_ssh(p.name.clone(), params, window, cx);
@@ -272,6 +274,7 @@ impl AppView {
 
 impl Render for AppView {
     fn render(&mut self, _w: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let term_bg = cx.global::<Look>().palette.bg;
         let tab_bar = div()
             .flex()
             .flex_row()
@@ -294,7 +297,7 @@ impl Render for AppView {
                     .items_center()
                     .gap_2()
                     .px_3()
-                    .bg(if active { rgb(DEFAULT_BG) } else { rgb(BAR_BG) })
+                    .bg(if active { rgb(term_bg) } else { rgb(BAR_BG) })
                     .child(tab.read(cx).title.clone())
                     .child(div().id(("close", i)).px_1().child("×").hover(|s| s.bg(rgb(0x555555))).on_click(cx.listener(move |this, _, window, cx| {
                         cx.stop_propagation();
@@ -317,7 +320,7 @@ impl Render for AppView {
             .size_full()
             .flex()
             .flex_col()
-            .bg(rgb(DEFAULT_BG))
+            .bg(rgb(term_bg))
             .on_action(cx.listener(|this, _: &NewTab, w, cx| this.open_profile(&Profile::new("Windows PowerShell", "powershell"), w, cx)))
             .on_action(cx.listener(|this, _: &CloseTab, w, cx| this.close_at(this.active, w, cx)))
             .on_action(cx.listener(|this, _: &NextTab, w, cx| {

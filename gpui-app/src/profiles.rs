@@ -333,4 +333,15 @@ mod tests {
         w.distro = Some("Ubuntu".into());
         assert_eq!(w.local_command().1, ["-d", "Ubuntu", "--cd", "~"]);
     }
+
+    /// 실제 데이터 폴더(TOYTERM_REAL_DATA)가 주어졌을 때만: 기존 앱이 저장한 파일을 읽을 수 있는지 확인한다.
+    #[test]
+    fn 실제_profiles_파일을_읽는다() {
+        let Some(dir) = std::env::var_os("TOYTERM_REAL_DATA") else { return };
+        // SAFETY: 이 테스트 파일에서 환경변수를 바꾸는 테스트는 이것뿐이다
+        unsafe { std::env::set_var("TOYTERM_DATA", dir) };
+        let r = crate::profiles::load().map(|r| r.children.len());
+        assert!(r.is_ok(), "{r:?}");
+        println!("profiles.json: {r:?}");
+    }
 }

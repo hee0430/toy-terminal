@@ -25,6 +25,8 @@ use gpui::{
 };
 use tokio::sync::oneshot;
 
+use crate::highlight::find_matches;
+use crate::settings::{Look, Palette, hex_u32};
 use crate::ssh::{self, SshParams, UiMsg};
 
 pub(crate) enum TerminalEvent {
@@ -33,8 +35,7 @@ pub(crate) enum TerminalEvent {
 
 const COLS: usize = 100;
 const LINES: usize = 30;
-const FONT_SIZE: f32 = 16.0;
-const LINE_HEIGHT: f32 = 22.0;
+const DEFAULT_LINE_HEIGHT: f32 = 22.0;
 
 #[derive(Clone)]
 struct Listener(Sender<TermEvent>);
@@ -67,6 +68,7 @@ impl Dimensions for Dims {
 struct Metrics {
     origin: gpui::Point<Pixels>,
     cell_w: Pixels,
+    line_h: Pixels,
     dims: Dims,
 }
 
@@ -141,11 +143,11 @@ impl TerminalView {
         }
     }
 
-    fn new_term() -> (Arc<FairMutex<Term<Listener>>>, Listener, Receiver<TermEvent>) {
+    fn new_term(scrollback: usize) -> (Arc<FairMutex<Term<Listener>>>, Listener, Receiver<TermEvent>) {
         let (tx, rx): (Sender<TermEvent>, Receiver<TermEvent>) = channel();
         let listener = Listener(tx);
         let term = Arc::new(FairMutex::new(Term::new(
-            Config::default(),
+            Config { scrolling_history: scrollback, ..Config::default() },
             &Dims { cols: COLS, lines: LINES },
             listener.clone(),
         )));
@@ -154,7 +156,7 @@ impl TerminalView {
 
     /// 이 PC의 셸을 연다.
     pub(crate) fn new_local(title: String, program: String, args: Vec<String>, cx: &mut Context<Self>) -> Self {
-        let (term, listener, rx) = Self::new_term();
+        let (term, listener, rx) = Self::new_term(cx.global::<Look>().settings.scrollback as usize);
         let options = tty::Options {
             shell: Some(tty::Shell::new(program, args)),
             ..Default::default()
@@ -163,7 +165,7 @@ impl TerminalView {
             num_lines: LINES as u16,
             num_cols: COLS as u16,
             cell_width: 10,
-            cell_height: LINE_HEIGHT as u16,
+            cell_height: DEFAULT_LINE_HEIGHT as u16,
         };
         let pty = tty::new(&options, window_size, 0).expect("pty 생성 실패");
         let event_loop =
@@ -175,7 +177,7 @@ impl TerminalView {
 
     /// SSH 서버에 접속한다. 접속은 비동기로 진행되고, 진행 상황과 질문이 이 화면에 나온다.
     pub(crate) fn new_ssh(title: String, mut params: SshParams, cx: &mut Context<Self>) -> Self {
-        let (term, _listener, rx) = Self::new_term();
+        let (term, _listener, rx) = Self::new_term(cx.global::<Look>().settings.scrollback as usize);
         params.cols = COLS as u16;
         params.rows = LINES as u16;
         let (ui_tx, ui_rx) = channel::<UiMsg>();
@@ -196,14 +198,14 @@ impl TerminalView {
         }
     }
 
-    fn transport_resize(&self, dims: Dims, cell_w: Pixels) {
+    fn transport_resize(&self, dims: Dims, cell_w: Pixels, line_h: Pixels) {
         match &self.transport {
             Transport::Local(tx) => {
                 tx.send(Msg::Resize(WindowSize {
                     num_lines: dims.lines as u16,
                     num_cols: dims.cols as u16,
                     cell_width: f32::from(cell_w) as u16,
-                    cell_height: LINE_HEIGHT as u16,
+                    cell_height: f32::from(line_h) as u16,
                 }))
                 .ok();
             }
@@ -343,7 +345,7 @@ impl TerminalView {
     fn cell_at(&self, pos: gpui::Point<Pixels>) -> Option<(TPoint, Side)> {
         let m = self.metrics?;
         let fx = f32::from(pos.x - m.origin.x) / f32::from(m.cell_w);
-        let fy = f32::from(pos.y - m.origin.y) / LINE_HEIGHT;
+        let fy = f32::from(pos.y - m.origin.y) / f32::from(m.line_h);
         let col = (fx.floor().max(0.) as usize).min(m.dims.cols - 1);
         let row = (fy.floor().max(0.) as usize).min(m.dims.lines - 1);
         let side = if fx - fx.floor() < 0.5 { Side::Left } else { Side::Right };
@@ -388,7 +390,8 @@ impl TerminalView {
     }
 
     fn scroll(&mut self, ev: &ScrollEvent, _w: &mut Window, cx: &mut Context<Self>) {
-        let dy = f32::from(ev.delta.pixel_delta(px(LINE_HEIGHT)).y) / LINE_HEIGHT;
+        let line_h = self.metrics.map_or(DEFAULT_LINE_HEIGHT, |m| f32::from(m.line_h));
+        let dy = f32::from(ev.delta.pixel_delta(px(line_h)).y) / line_h;
         self.scroll_acc += dy;
         let lines = self.scroll_acc.trunc() as i32;
         if lines != 0 {
@@ -524,12 +527,13 @@ impl EntityInputHandler for TerminalView {
         let term = self.term.lock();
         let cur = term.grid().cursor.point;
         let cell_w = self.metrics.map_or(bounds.size.width / COLS as f32, |m| m.cell_w);
+        let line_h = self.metrics.map_or(px(DEFAULT_LINE_HEIGHT), |m| m.line_h);
         Some(Bounds::new(
             point(
                 bounds.left() + cell_w * cur.column.0 as f32,
-                bounds.top() + px(LINE_HEIGHT) * cur.line.0 as f32,
+                bounds.top() + line_h * cur.line.0 as f32,
             ),
-            size(cell_w, px(LINE_HEIGHT)),
+            size(cell_w, line_h),
         ))
     }
 
@@ -563,45 +567,26 @@ impl Focusable for TerminalView {
     }
 }
 
-fn ansi(i: usize) -> Rgb {
-    const T: [u32; 16] = [
-        0x1e1e1e, 0xcd3131, 0x0dbc79, 0xe5e510, 0x2472c8, 0xbc3fbc, 0x11a8cd, 0xe5e5e5, 0x666666,
-        0xf14c4c, 0x23d18b, 0xf5f543, 0x3b8eea, 0xd670d6, 0x29b8db, 0xffffff,
-    ];
-    let v = T[i];
-    Rgb {
-        r: (v >> 16) as u8,
-        g: (v >> 8) as u8,
-        b: v as u8,
-    }
-}
-
-const DEFAULT_FG: u32 = 0xd4d4d4;
-pub(crate) const DEFAULT_BG: u32 = 0x1e1e1e;
-
-fn resolve(color: TermColor, is_fg: bool) -> Hsla {
-    let rgb_to_hsla = |c: Rgb| rgb(((c.r as u32) << 16) | ((c.g as u32) << 8) | c.b as u32).into();
+fn resolve(color: TermColor, is_fg: bool, pal: &Palette) -> Hsla {
+    let hs = |v: u32| -> Hsla { rgb(v).into() };
+    let rgb_u32 = |c: Rgb| ((c.r as u32) << 16) | ((c.g as u32) << 8) | c.b as u32;
     match color {
-        TermColor::Spec(c) => rgb_to_hsla(c),
-        TermColor::Named(NamedColor::Foreground) => rgb(DEFAULT_FG).into(),
-        TermColor::Named(NamedColor::Background) => rgb(DEFAULT_BG).into(),
-        TermColor::Named(n) if (n as usize) < 16 => rgb_to_hsla(ansi(n as usize)),
-        TermColor::Named(_) => rgb(if is_fg { DEFAULT_FG } else { DEFAULT_BG }).into(),
+        TermColor::Spec(c) => hs(rgb_u32(c)),
+        TermColor::Named(NamedColor::Foreground) => hs(pal.fg),
+        TermColor::Named(NamedColor::Background) => hs(pal.bg),
+        TermColor::Named(n) if (n as usize) < 16 => hs(pal.ansi[n as usize]),
+        TermColor::Named(_) => hs(if is_fg { pal.fg } else { pal.bg }),
         TermColor::Indexed(i) => {
             let i = i as usize;
             if i < 16 {
-                rgb_to_hsla(ansi(i))
+                hs(pal.ansi[i])
             } else if i < 232 {
                 let n = i - 16;
                 let step = |v: usize| if v == 0 { 0 } else { (55 + v * 40) as u8 };
-                rgb_to_hsla(Rgb {
-                    r: step(n / 36),
-                    g: step((n / 6) % 6),
-                    b: step(n % 6),
-                })
+                hs(rgb_u32(Rgb { r: step(n / 36), g: step((n / 6) % 6), b: step(n % 6) }))
             } else {
                 let g = (8 + (i - 232) * 10) as u8;
-                rgb_to_hsla(Rgb { r: g, g, b: g })
+                hs(rgb_u32(Rgb { r: g, g, b: g }))
             }
         }
     }
@@ -664,9 +649,13 @@ impl gpui::Element for TerminalElement {
             cx,
         );
 
-        let font_size = px(FONT_SIZE);
-        let line_h = px(LINE_HEIGHT);
-        let base_font: Font = font("Cascadia Mono");
+        let (family, size_pt, palette, highlight) = {
+            let look = cx.global::<Look>();
+            (look.settings.font_family.clone(), look.settings.font_size as f32, look.palette.clone(), look.settings.highlight.clone())
+        };
+        let font_size = px(size_pt);
+        let line_h = px((size_pt * 1.4).round());
+        let base_font: Font = font(if family.is_empty() { "Cascadia Mono".to_string() } else { family });
         let font_id = window.text_system().resolve_font(&base_font);
         let cell_w = window
             .text_system()
@@ -679,13 +668,13 @@ impl gpui::Element for TerminalElement {
             cols: ((f32::from(bounds.size.width) / f32::from(cell_w)).floor() as usize).max(2),
             lines: ((f32::from(bounds.size.height) / f32::from(line_h)).floor() as usize).max(1),
         };
-        let metrics = Metrics { origin: bounds.origin, cell_w, dims };
+        let metrics = Metrics { origin: bounds.origin, cell_w, line_h, dims };
         let (term_arc, preedit) = self.view.update(cx, |v, _| {
             let changed = v.metrics.is_none_or(|m| m.dims != dims);
             v.metrics = Some(metrics);
             if changed {
                 v.term.lock().resize(dims);
-                v.transport_resize(dims, cell_w);
+                v.transport_resize(dims, cell_w, line_h);
             }
             (v.term.clone(), v.preedit.clone())
         });
@@ -694,6 +683,27 @@ impl gpui::Element for TerminalElement {
         let cursor_point = content.cursor.point;
         let display_offset = content.display_offset as i32;
         let selection = content.selection;
+
+        // 키워드 강조: 줄마다 글자를 이어 붙여 단어를 찾고, 해당 칸의 색을 바꾼다
+        let mut overrides: std::collections::HashMap<(i32, usize), (Option<Hsla>, Option<Hsla>)> = std::collections::HashMap::new();
+        if highlight.enabled && !highlight.words.is_empty() {
+            let mut rows: std::collections::BTreeMap<i32, Vec<(usize, char)>> = std::collections::BTreeMap::new();
+            for indexed in term.renderable_content().display_iter {
+                if indexed.cell.flags.contains(Flags::WIDE_CHAR_SPACER) {
+                    continue;
+                }
+                rows.entry(indexed.point.line.0).or_default().push((indexed.point.column.0, indexed.cell.c));
+            }
+            let color = |hex: &str| if hex.is_empty() { None } else { Some(Hsla::from(rgb(hex_u32(hex)))) };
+            for (row, cells) in rows {
+                let text: String = cells.iter().map(|c| c.1).collect();
+                for m in find_matches(&text, &highlight.words) {
+                    for (col, _) in &cells[m.start..m.start + m.len] {
+                        overrides.insert((row, *col), (color(&m.word.color), color(&m.word.bg)));
+                    }
+                }
+            }
+        }
 
         for indexed in content.display_iter {
             let cell = &*indexed;
@@ -706,19 +716,23 @@ impl gpui::Element for TerminalElement {
                 bounds.left() + cell_w * col as f32,
                 bounds.top() + line_h * row as f32,
             );
-            let (mut fg, mut bg) = (resolve(cell.fg, true), resolve(cell.bg, false));
+            let (mut fg, mut bg) = (resolve(cell.fg, true, &palette), resolve(cell.bg, false, &palette));
             if cell.flags.contains(Flags::INVERSE) {
                 std::mem::swap(&mut fg, &mut bg);
             }
+            if let Some((f, b)) = overrides.get(&(indexed.point.line.0, col)) {
+                fg = f.unwrap_or(fg);
+                bg = b.unwrap_or(bg);
+            }
             if selection.is_some_and(|s| s.contains(indexed.point)) {
-                bg = rgb(0x264f78).into();
+                bg = rgb(palette.selection).into();
             }
             let width = if cell.flags.contains(Flags::WIDE_CHAR) {
                 cell_w * 2.
             } else {
                 cell_w
             };
-            if bg != resolve(TermColor::Named(NamedColor::Background), false) {
+            if bg != resolve(TermColor::Named(NamedColor::Background), false, &palette) {
                 window.paint_quad(fill(Bounds::new(origin, size(width, line_h)), bg));
             }
             if cell.c != ' ' && !cell.flags.contains(Flags::HIDDEN) {
@@ -755,7 +769,7 @@ impl gpui::Element for TerminalElement {
         if display_offset == 0 {
             window.paint_quad(fill(
                 Bounds::new(cur_origin, size(cell_w, line_h)),
-                gpui::hsla(0., 0., 1., 0.5),
+                Hsla { a: 0.6, ..Hsla::from(rgb(palette.cursor)) },
             ));
         }
 
@@ -766,7 +780,7 @@ impl gpui::Element for TerminalElement {
                 len: text.len(),
                 font: base_font,
                 color: rgb(0xffffff).into(),
-                background_color: Some(rgb(0x264f78).into()),
+                background_color: Some(rgb(palette.selection).into()),
                 underline: Some(gpui::UnderlineStyle {
                     color: Some(rgb(0xffffff).into()),
                     thickness: px(1.),
@@ -786,7 +800,7 @@ impl Render for TerminalView {
     fn render(&mut self, _w: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         div()
             .size_full()
-            .bg(rgb(DEFAULT_BG))
+            .bg(rgb(cx.global::<Look>().palette.bg))
             .track_focus(&self.focus_handle)
             .on_key_down(cx.listener(Self::on_key_down))
             .on_mouse_down(MouseButton::Left, cx.listener(Self::mouse_down))
