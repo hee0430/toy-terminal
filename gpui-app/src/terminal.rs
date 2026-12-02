@@ -153,10 +153,10 @@ impl TerminalView {
     }
 
     /// 이 PC의 셸을 연다.
-    pub(crate) fn new_local(title: String, program: String, cx: &mut Context<Self>) -> Self {
+    pub(crate) fn new_local(title: String, program: String, args: Vec<String>, cx: &mut Context<Self>) -> Self {
         let (term, listener, rx) = Self::new_term();
         let options = tty::Options {
-            shell: Some(tty::Shell::new(program, vec![])),
+            shell: Some(tty::Shell::new(program, args)),
             ..Default::default()
         };
         let window_size = WindowSize {
