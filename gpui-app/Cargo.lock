@@ -1607,7 +1607,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "gpui-proto"
+name = "gpui-app"
 version = "0.0.0"
 dependencies = [
  "alacritty_terminal",
