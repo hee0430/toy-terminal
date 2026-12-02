@@ -1,0 +1,13 @@
+[package]
+name = "gpui-proto"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[dependencies]
+gpui = { git = "https://github.com/zed-industries/zed", rev = "2a1fed50ce8dc9e662fd0035ec577481f90fba25" }
+gpui_platform = { git = "https://github.com/zed-industries/zed", rev = "2a1fed50ce8dc9e662fd0035ec577481f90fba25", features = ["font-kit"] }
+unicode-segmentation = "1"
+alacritty_terminal = { git = "https://github.com/zed-industries/alacritty", rev = "4c129667ce56611becdc82de6e28218c80e2e88f" }
