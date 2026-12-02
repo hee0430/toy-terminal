@@ -1,6 +1,7 @@
 //! ToyTerm GPUI 앱: 시작 지점.
 mod app;
 mod buffer;
+mod dialogs;
 mod highlight;
 mod i18n;
 mod hostkeys;
@@ -59,9 +60,14 @@ fn main() {
             KeyBinding::new("ctrl-b", ToggleSidebar, None),
             KeyBinding::new("ctrl-,", OpenSettings, None),
         ]);
-        let bounds = Bounds::centered(None, size(px(1250.), px(740.)), cx);
+        let bounds = Bounds::centered(None, size(px(1100.), px(700.)), cx);
         cx.open_window(
-            WindowOptions { window_bounds: Some(WindowBounds::Windowed(bounds)), ..Default::default() },
+            WindowOptions {
+                window_bounds: Some(WindowBounds::Windowed(bounds)),
+                window_min_size: Some(size(px(600.), px(400.))),
+                titlebar: Some(gpui::TitlebarOptions { title: Some("ToyTerm".into()), ..Default::default() }),
+                ..Default::default()
+            },
             |window, cx| cx.new(|cx| AppView::new(initial_ssh, window, cx)),
         )
         .unwrap();

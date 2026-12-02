@@ -33,7 +33,16 @@ use crate::settings::{Look, Palette, hex_u32};
 use crate::ssh::{self, SshParams, UiMsg};
 
 pub(crate) enum TerminalEvent {
-    Exited,
+    /// 줄바꿈이 든 붙여넣기: 확인을 받은 뒤 `paste_confirmed`로 보낸다
+    ConfirmPaste(String),
+    /// Ctrl+휠: 글자 크기를 이만큼 바꾸자는 요청
+    Zoom(i32),
+}
+
+/// 붙여넣을 글에서 제어 문자를 지운다 (탭, 줄바꿈은 남긴다). 글 안의 ESC로 붙여넣기 감싸기를 빠져나가
+/// 뒤의 글을 직접 친 것처럼 실행시키는 공격(pastejacking)을 막는다. C0/C1 제어 문자와 DEL을 모두 지운다.
+pub(crate) fn sanitize_paste(text: &str) -> String {
+    text.chars().filter(|c| !matches!(*c, '\u{0}'..='\u{8}' | '\u{b}' | '\u{c}' | '\u{e}'..='\u{1f}' | '\u{7f}'..='\u{9f}')).collect()
 }
 
 const COLS: usize = 100;
@@ -99,6 +108,8 @@ struct Search {
 }
 
 pub(crate) struct TerminalView {
+    /// 이 탭을 연 프로필 (다시 연결할 때 쓴다)
+    pub(crate) profile: Option<crate::profiles::Profile>,
     search: Option<Search>,
     pub(crate) title: String,
     focus_handle: FocusHandle,
@@ -138,6 +149,7 @@ impl TerminalView {
             }
         });
         Self {
+            profile: None,
             search: None,
             title,
             focus_handle: cx.focus_handle(),
@@ -251,8 +263,10 @@ impl TerminalView {
                 TermEvent::Wakeup => dirty = true,
                 TermEvent::PtyWrite(s) => self.transport_write(s.into_bytes()),
                 TermEvent::Exit | TermEvent::ChildExit(_) if matches!(self.transport, Transport::Local(_)) => {
-                    cx.emit(TerminalEvent::Exited);
-                    return;
+                    self.transport = Transport::None;
+                    self.closed = true;
+                    self.feed(format!("\r\n\x1b[33m[{}]\x1b[0m\r\n", crate::i18n::t("term.ended")).as_bytes());
+                    dirty = true;
                 }
                 _ => {}
             }
@@ -320,7 +334,6 @@ impl TerminalView {
 
     fn send(&mut self, bytes: Vec<u8>, cx: &mut Context<Self>) {
         if self.closed {
-            cx.emit(TerminalEvent::Exited);
             return;
         }
         if self.prompt.is_some() {
@@ -334,6 +347,11 @@ impl TerminalView {
             term.scroll_display(Scroll::Bottom);
         }
         self.transport_write(bytes);
+    }
+
+    /// 세션이 끝났는가
+    pub fn is_dead(&self) -> bool {
+        self.closed
     }
 
     /// 버퍼 전체(스크롤백 포함)를 텍스트로
@@ -448,7 +466,22 @@ impl TerminalView {
         let Some(text) = cx.read_from_clipboard().and_then(|i| i.text()) else {
             return;
         };
+        let text = sanitize_paste(&text);
+        if text.is_empty() {
+            return;
+        }
+        // 줄바꿈이 있으면 줄마다 명령이 실행될 수 있으므로 앱이 먼저 확인한다
+        if text.contains(['\r', '\n']) {
+            cx.emit(TerminalEvent::ConfirmPaste(text));
+        } else {
+            self.paste_confirmed(&text, cx);
+        }
+    }
+
+    /// 확인을 마친(또는 한 줄짜리) 글을 셸로 보낸다.
+    pub fn paste_confirmed(&mut self, text: &str, cx: &mut Context<Self>) {
         let text = text.replace("\r\n", "\r").replace('\n', "\r");
+        self.term.lock().selection = None;
         let bracketed = self.term.lock().mode().contains(TermMode::BRACKETED_PASTE);
         if bracketed {
             self.send(format!("\x1b[200~{text}\x1b[201~").into_bytes(), cx);
@@ -499,15 +532,34 @@ impl TerminalView {
         self.selecting = false;
         // 클릭만 하고 끌지 않았으면 빈 선택이므로 지운다
         let mut term = self.term.lock();
-        if term.selection_to_string().is_none_or(|t| t.is_empty()) {
-            term.selection = None;
+        match term.selection_to_string() {
+            Some(t) if !t.is_empty() => cx.write_to_clipboard(ClipboardItem::new_string(t)), // 드래그로 고르면 바로 복사
+            _ => term.selection = None,
         }
+        cx.notify();
+    }
+
+    /// 우클릭: 선택이 있으면 복사해 두고 선택을 풀고, 바로 붙여넣는다.
+    fn right_click(&mut self, _ev: &MouseDownEvent, _w: &mut Window, cx: &mut Context<Self>) {
+        let selected = self.term.lock().selection_to_string().filter(|t| !t.is_empty());
+        if let Some(t) = selected {
+            cx.write_to_clipboard(ClipboardItem::new_string(t));
+            self.term.lock().selection = None;
+        }
+        self.paste(cx);
         cx.notify();
     }
 
     fn scroll(&mut self, ev: &ScrollEvent, _w: &mut Window, cx: &mut Context<Self>) {
         let line_h = self.metrics.map_or(DEFAULT_LINE_HEIGHT, |m| f32::from(m.line_h));
         let dy = f32::from(ev.delta.pixel_delta(px(line_h)).y) / line_h;
+        if ev.modifiers.control {
+            // Ctrl+휠: 글자 크기 (위로 돌리면 키운다)
+            if dy != 0.0 {
+                cx.emit(TerminalEvent::Zoom(if dy > 0.0 { 1 } else { -1 }));
+            }
+            return;
+        }
         self.scroll_acc += dy;
         let lines = self.scroll_acc.trunc() as i32;
         if lines != 0 {
@@ -969,6 +1021,7 @@ impl Render for TerminalView {
             .track_focus(&self.focus_handle)
             .on_key_down(cx.listener(Self::on_key_down))
             .on_mouse_down(MouseButton::Left, cx.listener(Self::mouse_down))
+            .on_mouse_down(MouseButton::Right, cx.listener(Self::right_click))
             .on_mouse_move(cx.listener(Self::mouse_move))
             .on_mouse_up(MouseButton::Left, cx.listener(Self::mouse_up))
             .on_mouse_up_out(MouseButton::Left, cx.listener(Self::mouse_up))
@@ -978,3 +1031,14 @@ impl Render for TerminalView {
     }
 }
 
+
+#[cfg(test)]
+mod tests {
+    use super::sanitize_paste;
+
+    #[test]
+    fn 붙여넣기에서_제어문자는_지우고_줄바꿈과_탭은_남긴다() {
+        assert_eq!(sanitize_paste("a\x1b[201~b\tc\r\nd\x7f\u{85}e\0"), "a[201~b\tc\r\nde");
+        assert_eq!(sanitize_paste("한글 abc"), "한글 abc");
+    }
+}

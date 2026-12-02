@@ -20,7 +20,8 @@
     "addProfile": "+ 프로필",
     "addFolder": "+ 폴더",
     "newFolder": "새 폴더",
-    "confirmDelete": "삭제?"
+    "confirmDelete": "삭제?",
+    "deleteConfirm": "‘{name}’을(를) 삭제할까요?"
   },
   "profile": {
     "user": "사용자",
@@ -105,7 +106,26 @@
     "overwriteUp": "서버에 같은 이름의 항목 {n}개가 이미 있습니다. 덮어쓸까요?"
   },
   "term": {
-    "ended": "세션이 종료되었습니다. 아무 키나 누르면 탭이 닫힙니다",
-    "searchPh": "검색"
+    "ended": "세션이 종료되었습니다. 탭을 닫거나 탭을 우클릭해 다시 연결하세요",
+    "searchPh": "검색",
+    "pasteMultiline": "{n}줄을 붙여넣을까요? 줄마다 명령이 실행될 수 있습니다.",
+    "paste": "붙여넣기"
+  },
+  "tabs": {
+    "closeConfirm": "실행 중인 세션입니다. 탭을 닫을까요?",
+    "close": "탭 닫기",
+    "rename": "이름 변경",
+    "renameTitle": "탭 이름",
+    "reconnect": "다시 연결",
+    "closeAll": "모두 닫기",
+    "closeAllConfirm": "모든 탭을 닫을까요?",
+    "export": "내용을 파일로 저장"
+  },
+  "menu": {
+    "connect": "연결",
+    "edit": "편집",
+    "delete": "삭제",
+    "addProfile": "세션 추가",
+    "addFolder": "폴더 추가"
   }
 }

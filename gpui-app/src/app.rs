@@ -2,6 +2,7 @@
 use crate::i18n::{t, t_args};
 use gpui::{AnyView, Context, Entity, Focusable, Window, actions, div, prelude::*, px, rgb, rgba};
 
+use crate::dialogs::{ConfirmEvent, ConfirmView, PromptEvent, PromptView};
 use crate::master_form::{MasterEvent, MasterForm};
 use crate::profile_form::{FormEvent, FormTarget, ProfileForm};
 use crate::profiles::{self, Folder, Node, Profile};
@@ -26,7 +27,28 @@ fn profile_ids(node: &Node, out: &mut Vec<String>) {
     }
 }
 
+/// 우클릭 메뉴 항목이 하는 일
+#[derive(Clone)]
+enum MenuAction {
+    RenameTab(Entity<TerminalView>),
+    Reconnect(Entity<TerminalView>),
+    CloseTab(Entity<TerminalView>),
+    CloseAll,
+    ExportTab(Entity<TerminalView>),
+    Connect(Profile),
+    EditNode(Node),
+    DeleteNode(String),
+    AddProfile(String),
+    AddFolder(String),
+}
+
+struct MenuState {
+    pos: gpui::Point<gpui::Pixels>,
+    items: Vec<(String, MenuAction)>,
+}
+
 pub struct AppView {
+    menu: Option<MenuState>,
     secrets: Secrets,
     tabs: Vec<Entity<TerminalView>>,
     active: usize,
@@ -36,7 +58,7 @@ pub struct AppView {
     sidebar_open: bool,
     modal: Option<AnyView>,
     /// 삭제 확인을 기다리는 항목 id (한 번 더 누르면 지운다)
-    confirm_delete: Option<String>,
+
     status: Option<String>,
 }
 
@@ -48,6 +70,7 @@ impl AppView {
         };
         let status = status.or_else(|| cx.global::<Look>().load_error.clone());
         let mut view = Self {
+            menu: None,
             secrets: Secrets::default(),
             tabs: Vec::new(),
             active: 0,
@@ -55,11 +78,11 @@ impl AppView {
             profiles_ok,
             sidebar_open: true,
             modal: None,
-            confirm_delete: None,
+
             status,
         };
         match initial_ssh {
-            Some(params) => view.open_ssh(params.host.clone(), params, window, cx),
+            Some(params) => view.open_ssh(params.host.clone(), params, None, window, cx),
             None => view.open_profile(&Profile::new("Windows PowerShell", "powershell"), window, cx),
         }
         view
@@ -78,6 +101,7 @@ impl AppView {
             };
             let (title, id) = (p.name.clone(), p.id.clone());
             let has_saved = !p.uses_key() && self.secrets.ids().contains(&id);
+            let profile = Some(p.clone());
             if has_saved {
                 // 저장된 비밀번호가 있으면 잠금을 풀고 쓴다. 풀지 못하면 접속 화면에서 직접 묻는다.
                 self.with_unlock(
@@ -86,35 +110,180 @@ impl AppView {
                     Box::new(move |this, window, cx| {
                         let mut params = params;
                         params.password = this.secrets.get(&id).ok().flatten();
-                        this.open_ssh(title, params, window, cx);
+                        this.open_ssh(title, params, profile, window, cx);
                     }),
                 );
             } else {
-                self.open_ssh(title, params, window, cx);
+                self.open_ssh(title, params, profile, window, cx);
             }
         } else {
             let (program, args) = p.local_command();
             let title = p.name.clone();
             let tab = cx.new(|cx| TerminalView::new_local(title, program, args, cx));
-            self.add_tab(tab, window, cx);
+            self.add_tab(tab, Some(p.clone()), window, cx);
         }
     }
 
-    fn open_ssh(&mut self, title: String, params: SshParams, window: &mut Window, cx: &mut Context<Self>) {
+    fn open_ssh(&mut self, title: String, params: SshParams, profile: Option<Profile>, window: &mut Window, cx: &mut Context<Self>) {
         let title = if title.is_empty() { format!("{}@{}", params.user, params.host) } else { title };
         let tab = cx.new(|cx| TerminalView::new_ssh(title, params, cx));
-        self.add_tab(tab, window, cx);
+        self.add_tab(tab, profile, window, cx);
     }
 
-    fn add_tab(&mut self, tab: Entity<TerminalView>, window: &mut Window, cx: &mut Context<Self>) {
-        cx.subscribe_in(&tab, window, |this, tab, _: &TerminalEvent, window, cx| {
-            if let Some(ix) = this.tabs.iter().position(|t| t == tab) {
-                this.close_at(ix, window, cx);
+    fn add_tab(&mut self, tab: Entity<TerminalView>, profile: Option<Profile>, window: &mut Window, cx: &mut Context<Self>) {
+        tab.update(cx, |t, _| t.profile = profile);
+        cx.subscribe_in(&tab, window, |this, _, ev: &TerminalEvent, window, cx| match ev {
+            TerminalEvent::Zoom(d) => {
+                let mut s = cx.global::<Look>().settings.clone();
+                let next = settings::clamp_size(s.font_size as f64 + *d as f64);
+                if next != s.font_size {
+                    s.font_size = next;
+                    this.apply_settings(s, cx);
+                }
+            }
+            TerminalEvent::ConfirmPaste(text) => {
+                let lines = text.trim_end_matches(['\r', '\n']).split(['\r', '\n']).count();
+                let (text, tab) = (text.clone(), this.tabs.get(this.active).cloned());
+                this.confirm(
+                    t_args("term.pasteMultiline", &[("n", &lines.to_string())]),
+                    t("term.paste"),
+                    Box::new(move |_, _, cx| {
+                        if let Some(tab) = tab {
+                            tab.update(cx, |tv, cx| tv.paste_confirmed(&text, cx));
+                        }
+                    }),
+                    window,
+                    cx,
+                );
             }
         })
         .detach();
         self.tabs.push(tab);
         self.select(self.tabs.len() - 1, window, cx);
+    }
+
+    /// 예/아니오를 묻고, 예일 때만 `then`을 실행한다.
+    fn confirm(&mut self, message: String, ok_label: String, then: After, window: &mut Window, cx: &mut Context<Self>) {
+        let view = cx.new(|cx| ConfirmView::new(message, ok_label, cx));
+        let mut then = Some(then);
+        cx.subscribe_in(&view, window, move |this, _, ev: &ConfirmEvent, window, cx| {
+            this.close_modal(window, cx);
+            if matches!(ev, ConfirmEvent::Yes) {
+                if let Some(then) = then.take() {
+                    then(this, window, cx);
+                }
+            }
+        })
+        .detach();
+        window.focus(&view.focus_handle(cx), cx);
+        self.modal = Some(view.into());
+        cx.notify();
+    }
+
+    /// 탭을 닫는다. 아직 실행 중인 세션이면 먼저 확인한다.
+    fn request_close(&mut self, tab: Entity<TerminalView>, window: &mut Window, cx: &mut Context<Self>) {
+        let dead = tab.read(cx).is_dead();
+        let close = move |this: &mut AppView, window: &mut Window, cx: &mut Context<AppView>| {
+            if let Some(ix) = this.tabs.iter().position(|t| *t == tab) {
+                this.close_at(ix, window, cx);
+            }
+        };
+        if dead {
+            close(self, window, cx);
+        } else {
+            self.confirm(t("tabs.closeConfirm"), t("tabs.close"), Box::new(close), window, cx);
+        }
+    }
+
+    fn rename_tab(&mut self, tab: Entity<TerminalView>, window: &mut Window, cx: &mut Context<Self>) {
+        let current = tab.read(cx).title.clone();
+        let view = cx.new(|cx| PromptView::new(t("tabs.renameTitle"), &current, cx));
+        cx.subscribe_in(&view, window, move |this, _, ev: &PromptEvent, window, cx| {
+            if let PromptEvent::Submit(name) = ev {
+                if !name.is_empty() {
+                    tab.update(cx, |t, _| t.title = name.clone());
+                }
+            }
+            this.close_modal(window, cx);
+        })
+        .detach();
+        window.focus(&view.read(cx).first_focus(cx), cx);
+        self.modal = Some(view.into());
+        cx.notify();
+    }
+
+    /// 끊긴 탭의 프로필을 다시 열고, 끊긴 탭은 닫는다.
+    fn reconnect(&mut self, tab: Entity<TerminalView>, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(p) = tab.read(cx).profile.clone() else { return };
+        self.open_profile(&p, window, cx);
+        if let Some(ix) = self.tabs.iter().position(|t| *t == tab) {
+            self.close_at(ix, window, cx);
+        }
+    }
+
+    fn open_menu(&mut self, pos: gpui::Point<gpui::Pixels>, items: Vec<(String, MenuAction)>, cx: &mut Context<Self>) {
+        self.menu = Some(MenuState { pos, items });
+        cx.notify();
+    }
+
+    fn run_menu(&mut self, action: MenuAction, window: &mut Window, cx: &mut Context<Self>) {
+        self.menu = None;
+        match action {
+            MenuAction::RenameTab(tab) => self.rename_tab(tab, window, cx),
+            MenuAction::Reconnect(tab) => self.reconnect(tab, window, cx),
+            MenuAction::CloseTab(tab) => self.request_close(tab, window, cx),
+            MenuAction::CloseAll => self.confirm(t("tabs.closeAllConfirm"), t("tabs.close"), Box::new(|_, _, cx| cx.quit()), window, cx),
+            MenuAction::ExportTab(tab) => {
+                if let Some(ix) = self.tabs.iter().position(|t| *t == tab) {
+                    self.active = ix;
+                    self.export_active(cx);
+                }
+            }
+            MenuAction::Connect(p) => self.open_profile(&p, window, cx),
+            MenuAction::EditNode(node) => {
+                let target = match &node {
+                    Node::Profile(p) => FormTarget::Profile(p.clone()),
+                    Node::Folder(f) => FormTarget::Folder { id: f.id.clone(), name: f.name.clone() },
+                };
+                self.show_form(target, "root".into(), window, cx);
+            }
+            MenuAction::DeleteNode(id) => {
+                let name = self.profiles.visible_rows().into_iter().find_map(|(_, n)| match n {
+                    Node::Profile(p) if p.id == id => Some(p.name.clone()),
+                    Node::Folder(f) if f.id == id => Some(f.name.clone()),
+                    _ => None,
+                });
+                let msg = t_args("sidebar.deleteConfirm", &[("name", &name.unwrap_or_default())]);
+                self.confirm(msg, t("common.delete"), Box::new(move |this, _, cx| this.delete_node(&id, cx)), window, cx);
+            }
+            MenuAction::AddProfile(parent) => self.show_form(FormTarget::Profile(Profile::new("", "powershell")), parent, window, cx),
+            MenuAction::AddFolder(parent) => {
+                let id = profiles::new_id();
+                self.show_form(FormTarget::Folder { id, name: t("sidebar.newFolder") }, parent, window, cx)
+            }
+        }
+        cx.notify();
+    }
+
+    /// 프로필·폴더를 지우고, 그 아래 프로필에 저장된 비밀번호도 함께 지운다 (마스터 비밀번호 없이 가능).
+    fn delete_node(&mut self, id: &str, cx: &mut Context<Self>) {
+        let mut ids = Vec::new();
+        for (_, n) in self.profiles.visible_rows() {
+            if match n {
+                Node::Profile(p) => p.id == id,
+                Node::Folder(f) => f.id == id,
+            } {
+                profile_ids(n, &mut ids);
+            }
+        }
+        self.profiles.remove(id);
+        self.persist();
+        for sid in ids {
+            if let Err(e) = self.secrets.delete(&sid) {
+                self.status = Some(e);
+            }
+        }
+        cx.notify();
     }
 
     fn select(&mut self, ix: usize, window: &mut Window, cx: &mut Context<Self>) {
@@ -358,18 +527,16 @@ impl AppView {
                 Node::Profile(_) => "💻",
             };
             let group = gpui::SharedString::from(format!("row-{i}"));
-            let confirming = self.confirm_delete.as_deref() == Some(id.as_str());
-
             let (open_id, del_id, add_id) = (id.clone(), id.clone(), id.clone());
             let edit_node = node.clone();
-            let del_node = node.clone();
             let open_node = node.clone();
 
             let actions = div()
                 .flex()
                 .flex_row()
                 .gap_1()
-                .when(!confirming, |d| d.invisible().group_hover(group.clone(), |s| s.visible()))
+                .invisible()
+                .group_hover(group.clone(), |s| s.visible())
                 .when(is_folder, |d| {
                     d.child(div().id(("add", i)).px_1().child("＋").hover(|s| s.bg(rgb(0x555555))).on_click(cx.listener(move |this, _, window, cx| {
                         cx.stop_propagation();
@@ -389,28 +556,26 @@ impl AppView {
                         .id(("del", i))
                         .px_1()
                         .text_color(rgb(DANGER))
-                        .child(if confirming { t("sidebar.confirmDelete") } else { "×".to_string() })
+                        .child("×")
                         .hover(|s| s.bg(rgb(0x555555)))
-                        .on_click(cx.listener(move |this, _, _, cx| {
+                        .on_click(cx.listener(move |this, _, window, cx| {
                             cx.stop_propagation();
-                            if this.confirm_delete.as_deref() == Some(del_id.as_str()) {
-                                this.confirm_delete = None;
-                                this.profiles.remove(&del_id);
-                                this.persist();
-                                // 지운 프로필에 저장된 비밀번호도 함께 지운다 (마스터 비밀번호 없이 가능)
-                                let mut ids = Vec::new();
-                                profile_ids(&del_node, &mut ids);
-                                for id in ids {
-                                    if let Err(e) = this.secrets.delete(&id) {
-                                        this.status = Some(e);
-                                    }
-                                }
-                            } else {
-                                this.confirm_delete = Some(del_id.clone());
-                            }
-                            cx.notify();
+                            this.run_menu(MenuAction::DeleteNode(del_id.clone()), window, cx);
                         })),
                 );
+            let menu_items: Vec<(String, MenuAction)> = match &node {
+                Node::Folder(f) => vec![
+                    (t("menu.addProfile"), MenuAction::AddProfile(f.id.clone())),
+                    (t("menu.addFolder"), MenuAction::AddFolder(f.id.clone())),
+                    (t("menu.edit"), MenuAction::EditNode(node.clone())),
+                    (t("menu.delete"), MenuAction::DeleteNode(f.id.clone())),
+                ],
+                Node::Profile(p) => vec![
+                    (t("menu.connect"), MenuAction::Connect(p.clone())),
+                    (t("menu.edit"), MenuAction::EditNode(node.clone())),
+                    (t("menu.delete"), MenuAction::DeleteNode(p.id.clone())),
+                ],
+            };
 
             div()
                 .id(("row", i))
@@ -429,8 +594,8 @@ impl AppView {
                 .hover(|s| s.bg(rgb(HOVER_BG)))
                 .child(div().flex().flex_row().gap_2().overflow_hidden().child(icon).child(title))
                 .child(actions)
+                .on_mouse_down(gpui::MouseButton::Right, cx.listener(move |this, ev: &gpui::MouseDownEvent, _, cx| this.open_menu(ev.position, menu_items.clone(), cx)))
                 .on_click(cx.listener(move |this, _, window, cx| {
-                    this.confirm_delete = None;
                     match &open_node {
                         Node::Folder(_) => {
                             if let Some(f) = this.profiles.find_folder_mut(&open_id) {
@@ -474,11 +639,28 @@ impl Render for AppView {
                     .gap_2()
                     .px_3()
                     .bg(if active { rgb(term_bg) } else { rgb(BAR_BG) })
-                    .child(tab.read(cx).title.clone())
-                    .child(div().id(("close", i)).px_1().child("×").hover(|s| s.bg(rgb(0x555555))).on_click(cx.listener(move |this, _, window, cx| {
-                        cx.stop_propagation();
-                        this.close_at(i, window, cx);
-                    })))
+                    .child(div().when(tab.read(cx).is_dead(), |d| d.text_color(rgb(TEXT_DIM))).child(tab.read(cx).title.clone()))
+                    .child(div().id(("close", i)).px_1().child("×").hover(|s| s.bg(rgb(0x555555))).on_click({
+                        let tab = tab.clone();
+                        cx.listener(move |this, _, window, cx| {
+                            cx.stop_propagation();
+                            this.request_close(tab.clone(), window, cx);
+                        })
+                    }))
+                    .on_mouse_down(gpui::MouseButton::Right, {
+                        let tab = tab.clone();
+                        let dead = tab.read(cx).is_dead() && tab.read(cx).profile.is_some();
+                        cx.listener(move |this, ev: &gpui::MouseDownEvent, _, cx| {
+                            let mut items = vec![(t("tabs.rename"), MenuAction::RenameTab(tab.clone()))];
+                            if dead {
+                                items.push((t("tabs.reconnect"), MenuAction::Reconnect(tab.clone())));
+                            }
+                            items.push((t("tabs.export"), MenuAction::ExportTab(tab.clone())));
+                            items.push((t("tabs.close"), MenuAction::CloseTab(tab.clone())));
+                            items.push((t("tabs.closeAll"), MenuAction::CloseAll));
+                            this.open_menu(ev.position, items, cx);
+                        })
+                    })
                     .on_click(cx.listener(move |this, _, window, cx| this.select(i, window, cx)))
             }))
             .child(
@@ -500,7 +682,11 @@ impl Render for AppView {
             .flex_col()
             .bg(rgb(term_bg))
             .on_action(cx.listener(|this, _: &NewTab, w, cx| this.open_profile(&Profile::new("Windows PowerShell", "powershell"), w, cx)))
-            .on_action(cx.listener(|this, _: &CloseTab, w, cx| this.close_at(this.active, w, cx)))
+            .on_action(cx.listener(|this, _: &CloseTab, w, cx| {
+                if let Some(tab) = this.tabs.get(this.active).cloned() {
+                    this.request_close(tab, w, cx)
+                }
+            }))
             .on_action(cx.listener(|this, _: &NextTab, w, cx| {
                 let n = (this.active + 1) % this.tabs.len();
                 this.select(n, w, cx)
@@ -516,6 +702,49 @@ impl Render for AppView {
             }))
             .child(tab_bar)
             .child(content)
+            .when_some(self.menu.as_ref().map(|m| (m.pos, m.items.clone())), |d, (pos, items)| {
+                // 바깥을 누르면 닫히는 투명 판 위에 메뉴를 띄운다
+                d.child(
+                    div()
+                        .absolute()
+                        .top_0()
+                        .left_0()
+                        .size_full()
+                        .occlude()
+                        .on_mouse_down(gpui::MouseButton::Left, cx.listener(|this, _, _, cx| {
+                            this.menu = None;
+                            cx.notify();
+                        }))
+                        .on_mouse_down(gpui::MouseButton::Right, cx.listener(|this, _, _, cx| {
+                            this.menu = None;
+                            cx.notify();
+                        }))
+                        .child(
+                            div()
+                                .absolute()
+                                .left(pos.x)
+                                .top(pos.y)
+                                .min_w(px(150.))
+                                .py_1()
+                                .rounded_md()
+                                .bg(rgb(PANEL_BG))
+                                .border_1()
+                                .border_color(rgb(0x555555))
+                                .text_size(px(13.))
+                                .text_color(rgb(TEXT))
+                                .children(items.into_iter().enumerate().map(|(i, (label, action))| {
+                                    div()
+                                        .id(("menu-item", i))
+                                        .px_3()
+                                        .py_1()
+                                        .cursor_pointer()
+                                        .hover(|s| s.bg(rgb(HOVER_BG)))
+                                        .child(label)
+                                        .on_click(cx.listener(move |this, _, window, cx| this.run_menu(action.clone(), window, cx)))
+                                })),
+                        ),
+                )
+            })
             .when_some(self.modal.clone(), |d, form| {
                 d.child(div().absolute().top_0().left_0().size_full().flex().items_center().justify_center().bg(rgba(0x000000aa)).occlude().child(form))
             })

@@ -20,7 +20,8 @@
     "addProfile": "+ Profile",
     "addFolder": "+ Folder",
     "newFolder": "New folder",
-    "confirmDelete": "Delete?"
+    "confirmDelete": "Delete?",
+    "deleteConfirm": "Delete \"{name}\"?"
   },
   "profile": {
     "user": "User",
@@ -105,7 +106,26 @@
     "overwriteUp": "{n} items with the same name already exist on the server. Overwrite?"
   },
   "term": {
-    "ended": "The session has ended. Press any key to close the tab",
-    "searchPh": "Search"
+    "ended": "The session has ended. Close the tab, or right-click the tab to reconnect",
+    "searchPh": "Search",
+    "pasteMultiline": "Paste {n} lines? Each line may run as a command.",
+    "paste": "Paste"
+  },
+  "tabs": {
+    "closeConfirm": "This session is still running. Close the tab?",
+    "close": "Close tab",
+    "rename": "Rename",
+    "renameTitle": "Tab name",
+    "reconnect": "Reconnect",
+    "closeAll": "Close all",
+    "closeAllConfirm": "Close all tabs?",
+    "export": "Save contents to file"
+  },
+  "menu": {
+    "connect": "Connect",
+    "edit": "Edit",
+    "delete": "Delete",
+    "addProfile": "Add session",
+    "addFolder": "Add folder"
   }
 }
