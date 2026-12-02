@@ -1,6 +1,7 @@
 //! 설정 창: 글꼴, 글자 크기, 스크롤백, 연결 유지, 테마, 색상 구성, 키워드 강조 켜기/끄기.
-//! 키워드 단어 목록과 AI 설정은 이 창에서 고치지 않고 settings.json에 그대로 남는다.
-use crate::i18n::t;
+//! 키워드 단어(글자색·배경색·대소문자)는 이 창에서 고친다. AI 설정은 고치지 않고 settings.json에 그대로 남는다.
+use crate::highlight::{HighlightWord, MAX_WORDS, MAX_WORD_LENGTH, normalize_hex};
+use crate::i18n::{t, t_args};
 use gpui::{App, Context, Entity, EventEmitter, FocusHandle, Focusable, Window, div, prelude::*, px, rgb};
 
 use crate::settings::{AUTO, Settings, bundled_schemes, clamp_keepalive, clamp_scrollback, clamp_size};
@@ -12,7 +13,17 @@ pub enum SettingsEvent {
     Cancelled,
 }
 
+/// 키워드 단어 한 줄: 단어, 글자색, 배경색 (#RRGGBB, 비우면 칠하지 않음), 대소문자 구분
+struct WordRow {
+    text: Entity<TextField>,
+    color: Entity<TextField>,
+    bg: Entity<TextField>,
+    case_sensitive: bool,
+}
+
 pub struct SettingsForm {
+    words: Vec<WordRow>,
+    error: Option<String>,
     settings: Settings,
     font_family: Entity<TextField>,
     font_size: Entity<TextField>,
@@ -38,7 +49,20 @@ impl SettingsForm {
         let scheme_search = mk(&t("settings.schemeSearch"), String::new(), cx);
         // 검색어가 바뀌면 목록을 다시 그린다
         cx.subscribe(&scheme_search, |_, _, _: &TextFieldEvent, cx| cx.notify()).detach();
-        Self { settings, font_family, font_size, scrollback, keepalive, scheme_search, focus_handle: cx.focus_handle() }
+        let mut words = Vec::new();
+        for w in settings.highlight.words.clone() {
+            words.push(Self::word_row(&w.text, &w.color, &w.bg, w.case_sensitive, cx));
+        }
+        Self { words, error: None, settings, font_family, font_size, scrollback, keepalive, scheme_search, focus_handle: cx.focus_handle() }
+    }
+
+    fn word_row(text: &str, color: &str, bg: &str, case_sensitive: bool, cx: &mut Context<Self>) -> WordRow {
+        let mk = |ph: String, v: &str, cx: &mut Context<Self>| {
+            let f = cx.new(|cx| TextField::new(&ph, false, cx));
+            f.update(cx, |f, cx| f.set_text(v, cx));
+            f
+        };
+        WordRow { text: mk(t("settings.wordPh"), text, cx), color: mk("#ffffff".into(), color, cx), bg: mk("#c62828".into(), bg, cx), case_sensitive }
     }
 
     fn num(entity: &Entity<TextField>, cx: &Context<Self>) -> f64 {
@@ -51,6 +75,31 @@ impl SettingsForm {
         s.font_size = clamp_size(Self::num(&self.font_size, cx));
         s.scrollback = clamp_scrollback(Self::num(&self.scrollback, cx));
         s.keepalive = clamp_keepalive(Self::num(&self.keepalive, cx));
+        let mut words = Vec::new();
+        for r in &self.words {
+            let text = r.text.read(cx).text().trim().to_string();
+            if text.is_empty() {
+                continue; // 빈 줄은 저장하지 않는다
+            }
+            if text.chars().count() > MAX_WORD_LENGTH {
+                self.error = Some(t_args("settings.errWordLen", &[("n", &MAX_WORD_LENGTH.to_string())]));
+                return cx.notify();
+            }
+            let mut hex = |e: &Entity<TextField>| -> Result<String, String> {
+                let v = e.read(cx).text().trim().to_string();
+                if v.is_empty() { Ok(String::new()) } else { normalize_hex(&v).ok_or_else(|| t_args("settings.errColor", &[("value", &v)])) }
+            };
+            let (color, bg) = match (hex(&r.color), hex(&r.bg)) {
+                (Ok(c), Ok(b)) => (c, b),
+                (Err(e), _) | (_, Err(e)) => {
+                    self.error = Some(e);
+                    return cx.notify();
+                }
+            };
+            let color = if color.is_empty() && bg.is_empty() { "#ffffff".to_string() } else { color };
+            words.push(HighlightWord { text, color, bg, case_sensitive: r.case_sensitive });
+        }
+        s.highlight.words = words;
         cx.emit(SettingsEvent::Saved(Box::new(s)));
     }
 }
@@ -154,13 +203,53 @@ impl Render for SettingsForm {
                     }))
             }));
 
+        let words = div()
+            .flex()
+            .flex_col()
+            .gap_1()
+            .children(self.words.iter().enumerate().map(|(i, r)| {
+                div()
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .gap_1()
+                    .child(div().flex_1().child(r.text.clone()))
+                    .child(div().w(px(84.)).child(r.color.clone()))
+                    .child(div().w(px(84.)).child(r.bg.clone()))
+                    .child(button(("word-case", i), "Aa", r.case_sensitive).on_click(cx.listener(move |this, _, _, cx| {
+                        if let Some(r) = this.words.get_mut(i) {
+                            r.case_sensitive = !r.case_sensitive;
+                        }
+                        cx.notify();
+                    })))
+                    .child(button(("word-del", i), "×", false).on_click(cx.listener(move |this, _, _, cx| {
+                        if i < this.words.len() {
+                            this.words.remove(i);
+                        }
+                        cx.notify();
+                    })))
+            }))
+            .child(
+                div().flex().flex_row().items_center().gap_2().child(div().text_size(px(11.)).text_color(rgb(TEXT_DIM)).child(t("settings.wordsHelp"))).child(
+                    button("word-add", t("settings.addWord"), false).on_click(cx.listener(|this, _, _, cx| {
+                        if this.words.len() < MAX_WORDS {
+                            let row = Self::word_row("", "#ffffff", "#c62828", true, cx);
+                            this.words.push(row);
+                        }
+                        cx.notify();
+                    })),
+                ),
+            );
+
         let row = |a: Div2, b: Div2| div().flex().flex_row().gap_3().child(div().flex_1().child(a)).child(div().flex_1().child(b));
         type Div2 = gpui::Div;
 
         div()
+            .id("settings-box")
+            .overflow_y_scroll()
             .track_focus(&self.focus_handle)
-            .w(px(520.))
-            .max_h(px(660.))
+            .w(px(560.))
+            .max_h(px(680.))
             .p_4()
             .flex()
             .flex_col()
@@ -177,7 +266,9 @@ impl Render for SettingsForm {
             .child(field(t("settings.theme"), theme))
             .child(field(t("settings.scheme"), scheme))
             .child(field(t("settings.highlight"), highlight))
+            .child(field(t("settings.words"), words))
             .child(div().text_size(px(11.)).text_color(rgb(TEXT_DIM)).child(t("settings.note")))
+            .when_some(self.error.clone(), |d, e| d.child(div().text_size(px(12.)).text_color(rgb(crate::widgets::DANGER)).child(e)))
             .child(
                 div()
                     .flex()

@@ -60,7 +60,13 @@
     "on": "On",
     "off": "Off",
     "language": "Language",
-    "note": "Font and colors apply to open tabs right away. Scrollback lines apply to tabs opened afterwards."
+    "note": "Font and colors apply to open tabs right away. Scrollback lines apply to tabs opened afterwards.",
+    "words": "Highlighted words",
+    "wordsHelp": "Word · text color · background (#RRGGBB, empty = none) · Aa = case sensitive",
+    "addWord": "Add word",
+    "wordPh": "Word",
+    "errColor": "Color must be #RRGGBB: {value}",
+    "errWordLen": "A word must be at most {n} characters"
   },
   "master": {
     "title": "Master password",
