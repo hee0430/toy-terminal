@@ -6,7 +6,7 @@ use gpui::{App, Context, Entity, EventEmitter, FocusHandle, Focusable, KeyDownEv
 
 use crate::icon_picker::{IconPicker, PickEvent};
 use crate::icons::{self, Icon};
-use crate::profiles::{Profile, format_forward, parse_forward};
+use crate::profiles::{Profile, parse_forward};
 use crate::text_field::{TextField, TextFieldEvent};
 use crate::widgets::{btn, btn_hover, button, cancel_button, checkbox, danger, dialog_box, field, hover, label, line, ok_button, panel_bg, text, text_dim};
 
@@ -199,6 +199,13 @@ impl ProfileForm {
         let mk = |ph: String, text: String, cx: &mut Context<Self>| {
             let e = cx.new(|cx| TextField::new(&ph, false, cx));
             e.update(cx, |e, cx| e.set_text(&text, cx));
+            // 포워딩 입력칸에서도 Enter는 저장 (기존 폼 제출과 같다)
+            cx.subscribe(&e, |this, _, ev: &TextFieldEvent, cx| {
+                if matches!(ev, TextFieldEvent::Enter) {
+                    this.save(cx);
+                }
+            })
+            .detach();
             e
         };
         FwRow {
@@ -297,10 +304,11 @@ impl ProfileForm {
     }
 
     fn save(&mut self, cx: &mut Context<Self>) {
-        let name = Self::text(&self.name, cx);
-        if name.is_empty() {
+        // 아무것도 안 적었을 때만 막는다. 공백뿐인 이름은 (기존 앱처럼) 받아서 빈 이름으로 저장한다.
+        if self.name.read(cx).text().is_empty() {
             return self.fail(t("profile.errName"), cx);
         }
+        let name = Self::text(&self.name, cx);
         let ssh = self.kind == "ssh";
         let wsl = self.kind == "wsl";
         let host = Self::text(&self.host, cx);
@@ -325,7 +333,7 @@ impl ProfileForm {
                 let line = format!("-{} {all}{l}:{h}:{p}", if r.remote { "R" } else { "L" });
                 let n = lines.len() + 1;
                 match parse_forward(&line) {
-                    Some(f) if seen.insert((f.remote, f.listen_port)) => lines.push(format_forward(&f)),
+                    Some(f) if seen.insert((f.remote, f.listen_port)) => lines.push(line.clone()), // 입력한 모양 그대로 (다듬은 문자열) 저장한다
                     _ => return self.fail(t_args("profile.err.forwardLine", &[("line", &n.to_string())]), cx),
                 }
             }
@@ -403,8 +411,9 @@ impl ProfileForm {
 }
 
 impl Focusable for ProfileForm {
-    fn focus_handle(&self, _: &App) -> FocusHandle {
-        self.focus_handle.clone()
+    /// 창이 열리면 이름 칸에 커서가 있다
+    fn focus_handle(&self, cx: &App) -> FocusHandle {
+        self.name.focus_handle(cx)
     }
 }
 

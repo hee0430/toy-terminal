@@ -376,11 +376,6 @@ pub fn parse_forward(line: &str) -> Option<Forward> {
     Some(Forward { remote, listen_port: valid_port(listen)?, host: host.into(), port: valid_port(port)?, all: !remote && all })
 }
 
-/// 저장용 한 줄 문법으로 되돌린다.
-pub fn format_forward(f: &Forward) -> String {
-    format!("-{} {}{}:{}:{}", if f.remote { "R" } else { "L" }, if f.all && !f.remote { "0.0.0.0:" } else { "" }, f.listen_port, f.host, f.port)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -425,13 +420,6 @@ mod tests {
     fn 틀린_포워딩은_거절한다() {
         for bad in ["", "-X 1:a:2", "-L 8080", "-L 0:a:2", "-L 70000:a:2", "-L 10.0.0.5:8080:a:2", "-L 8080::80", "8080:a:80"] {
             assert!(parse_forward(bad).is_none(), "{bad:?}");
-        }
-    }
-
-    #[test]
-    fn 포워딩은_되돌려_쓸_수_있다() {
-        for line in ["-L 8080:localhost:80", "-L 0.0.0.0:8080:localhost:80", "-R 9000:localhost:3000"] {
-            assert_eq!(format_forward(&parse_forward(line).unwrap()), line);
         }
     }
 
