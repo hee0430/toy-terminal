@@ -111,6 +111,8 @@ pub struct SettingsForm {
     mode: Mode,
     list_scroll: UniformListScrollHandle,
     custom_editor: Option<CustomEditor>,
+    /// 마지막으로 문구를 맞춘 언어 (바뀌면 다시 맞춘다)
+    en_shown: bool,
     vault: VaultInfo,
     vault_msg: Option<String>,
     data_msg: Option<String>,
@@ -264,6 +266,7 @@ impl SettingsForm {
             mode,
             list_scroll: UniformListScrollHandle::new(),
             custom_editor: None,
+            en_shown: crate::i18n::is_english(),
             vault,
             vault_msg: None,
             data_msg: None,
@@ -300,7 +303,11 @@ impl SettingsForm {
         };
         let color = if color.is_empty() { "#ffffff" } else { color };
         WordRow {
-            text: mk(t("settings.highlight.word"), text, cx),
+            text: {
+                let f = mk(t("settings.highlight.word"), text, cx);
+                f.update(cx, |f, _| f.set_max_chars(MAX_WORD_LENGTH));
+                f
+            },
             color: mk("#ffffff".into(), color, cx),
             bg: mk("#c62828".into(), if bg.is_empty() { "#c62828" } else { bg }, cx),
             use_bg: !bg.is_empty(),
@@ -333,6 +340,42 @@ impl SettingsForm {
         }
         self.settings.highlight.words = words;
         self.commit(cx);
+    }
+
+    /// 언어가 바뀌었을 때 만들 때 정해 둔 문구(입력칸 안내, 색상 목록의 고정 항목 이름)를 새 언어로 바꾼다
+    fn refresh_lang(&mut self, cx: &mut Context<Self>) {
+        self.en_shown = crate::i18n::is_english();
+        let set = |f: &Entity<TextField>, key: &str, cx: &mut Context<Self>| {
+            let ph = t(key);
+            f.update(cx, |f, _| f.set_placeholder(&ph));
+        };
+        set(&self.font_family, "settings.font.placeholder", cx);
+        set(&self.editor_path, "settings.editor.placeholder", cx);
+        set(&self.scheme_search, "settings.colors.search", cx);
+        for r in &self.words {
+            set(&r.text, "settings.highlight.word", cx);
+        }
+        for e in self.entries.iter_mut() {
+            if e.id == AUTO {
+                e.name = t("settings.colors.auto");
+            } else if e.id == CUSTOM {
+                e.name = t("settings.colors.custom");
+            }
+        }
+    }
+
+    /// 색 페이지를 열 때마다 처음 상태로 (기존은 페이지를 열 때마다 새로 만든다): 검색어 비움, 필터는 고른 구성이 있는 쪽
+    fn reset_colors(&mut self, cx: &mut Context<Self>) {
+        let dark = crate::widgets::is_dark();
+        let picked = self.entries.iter().find(|e| !e.special && e.id == self.settings.scheme);
+        self.mode = match picked {
+            Some(e) if e.light => Mode::Light,
+            Some(_) => Mode::Dark,
+            None if dark => Mode::Dark,
+            None => Mode::Light,
+        };
+        self.scheme_search.update(cx, |f, cx| f.set_text("", cx));
+        self.refilter(true, cx);
     }
 
     fn refilter(&mut self, to_selected: bool, cx: &mut Context<Self>) {
@@ -787,6 +830,9 @@ impl Focusable for SettingsForm {
 
 impl Render for SettingsForm {
     fn render(&mut self, _w: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if self.en_shown != crate::i18n::is_english() {
+            self.refresh_lang(cx);
+        }
         let menu = div().w(px(150.)).flex_none().flex().flex_col().gap_1().p(px(8.)).bg(rgb(side_bg())).border_r_1().border_color(rgb(line())).children(PAGES.iter().enumerate().map(|(i, (page, key))| {
             let page = *page;
             div()
@@ -804,6 +850,9 @@ impl Render for SettingsForm {
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.page = page;
                     this.custom_editor = None;
+                    if page == Page::Colors {
+                        this.reset_colors(cx);
+                    }
                     cx.notify();
                 }))
         }));

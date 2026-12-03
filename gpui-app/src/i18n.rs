@@ -51,6 +51,11 @@ pub fn set_lang(pref: &str) {
     EN.store(english, Ordering::Relaxed);
 }
 
+/// 지금 화면 언어가 영어인가
+pub fn is_english() -> bool {
+    EN.load(Ordering::Relaxed)
+}
+
 pub fn t(key: &str) -> String {
     let primary = if EN.load(Ordering::Relaxed) { en() } else { ko() };
     primary.get(key).or_else(|| ko().get(key)).cloned().unwrap_or_else(|| key.to_string())

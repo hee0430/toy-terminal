@@ -65,6 +65,8 @@ pub struct TextField {
     last_bounds: Option<Bounds<Pixels>>,
     is_selecting: bool,
     was_focused: bool,
+    /// 입력할 수 있는 글자 수 (기존 input의 maxLength)
+    max_chars: Option<usize>,
 }
 
 impl EventEmitter<TextFieldEvent> for TextField {}
@@ -83,7 +85,16 @@ impl TextField {
             last_bounds: None,
             is_selecting: false,
             was_focused: false,
+            max_chars: None,
         }
+    }
+
+    pub fn set_placeholder(&mut self, text: &str) {
+        self.placeholder = text.to_string().into();
+    }
+
+    pub fn set_max_chars(&mut self, n: usize) {
+        self.max_chars = Some(n);
     }
 
     pub fn text(&self) -> &str {
@@ -386,7 +397,12 @@ impl EntityInputHandler for TextField {
             .or(self.marked_range.clone())
             .unwrap_or(self.selected_range.clone());
         // 엔터·탭 같은 제어문자는 입력창에 넣지 않는다
-        let new_text: String = new_text.chars().filter(|c| !c.is_control()).collect();
+        let mut new_text: String = new_text.chars().filter(|c| !c.is_control()).collect();
+        if let Some(max) = self.max_chars {
+            // 바꿀 범위 밖의 글자 수를 뺀 만큼만 들어간다
+            let rest = self.content[..range.start].chars().count() + self.content[range.end..].chars().count();
+            new_text = new_text.chars().take(max.saturating_sub(rest)).collect();
+        }
         self.content = (self.content[0..range.start].to_owned() + &new_text + &self.content[range.end..]).into();
         self.selected_range = range.start + new_text.len()..range.start + new_text.len();
         self.selection_reversed = false;
