@@ -102,6 +102,13 @@ pub fn dialog_box(width: f32) -> Div {
     div().w(px(width)).p_4().flex().flex_col().gap_2().rounded_lg().bg(rgb(panel_bg())).border_1().border_color(rgb(line())).text_color(rgb(text()))
 }
 
+/// 체크 상자 + 글자 (눌러서 켜고 끈다)
+pub fn checkbox(id: impl Into<ElementId>, caption: impl Into<gpui::SharedString>, on: bool) -> Stateful<Div> {
+    let mark = div().flex_none().w(px(14.)).h(px(14.)).flex().items_center().justify_center().rounded_sm().border_1().border_color(rgb(line()));
+    let mark = if on { mark.bg(rgb(accent())).border_color(rgb(accent())).text_color(rgb(0xffffff)).text_size(px(10.)).child("✓") } else { mark };
+    div().id(id).flex().flex_row().items_center().gap_2().cursor_pointer().text_size(px(13.)).child(mark).child(caption.into())
+}
+
 /// 라벨 위, 입력창 아래로 쌓은 한 칸
 pub fn field(text: impl AsRef<str>, input: impl IntoElement) -> Div {
     div().flex().flex_col().gap_1().child(label(text.as_ref().to_string())).child(input)

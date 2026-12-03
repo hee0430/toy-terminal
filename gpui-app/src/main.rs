@@ -1,5 +1,6 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 //! ToyTerm GPUI 앱: 시작 지점.
+mod admin;
 mod app;
 mod buffer;
 mod dialogs;
@@ -41,6 +42,10 @@ fn parse_cli(args: &[String]) -> Option<SshParams> {
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
+    // 관리자 셸 도우미로 승격 실행된 경우: 화면 없이 셸만 중계하고 끝낸다
+    if args.iter().any(|a| a == "--admin-helper") {
+        std::process::exit(admin::run_helper(&args));
+    }
     let initial_ssh = parse_cli(&args);
     edit::cleanup_stale();
     application().run(move |cx: &mut App| {

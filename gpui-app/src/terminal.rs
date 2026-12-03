@@ -156,6 +156,8 @@ pub(crate) struct TerminalView {
     selecting: bool,
     scroll_acc: f32,
     _poll: gpui::Task<()>,
+    /// 관리자 권한 셸 탭 (SSH와 같은 방식으로 입출력하지만 SSH는 아니다)
+    pub(crate) admin: bool,
     /// SSH 접속 작업. 탭을 버리면(접속 취소 포함) 함께 멈춘다
     ssh_task: Option<tokio::task::JoinHandle<()>>,
     /// 화면에 보이는 탭인가, 보이지 않는 동안 새 출력이 있었나 (탭의 파란 점)
@@ -201,6 +203,7 @@ impl TerminalView {
             selecting: false,
             scroll_acc: 0.0,
             _poll: poll,
+            admin: false,
             ssh_task: None,
             visible: true,
             unread: false,
@@ -254,9 +257,21 @@ impl TerminalView {
         view
     }
 
+    /// 관리자 권한으로 로컬 셸을 연다 (UAC 승인 뒤 승격된 도우미가 붙으면 접속 성공으로 알린다).
+    pub(crate) fn new_admin(title: String, shell: String, cx: &mut Context<Self>) -> Self {
+        let (term, _listener, rx) = Self::new_term(cx.global::<Look>().settings.scrollback as usize);
+        let (ui_tx, ui_rx) = channel::<UiMsg>();
+        let (input_tx, input_rx) = tokio::sync::mpsc::unbounded_channel();
+        let task = ssh::runtime().spawn(crate::admin::run(shell, COLS as u16, LINES as u16, ui_tx, input_rx));
+        let mut view = Self::build(title, term, rx, Transport::Ssh(input_tx), Some(ui_rx), cx);
+        view.ssh_task = Some(task);
+        view.admin = true;
+        view
+    }
+
     /// SSH 탭이면 이 접속 위에 SFTP 채널을 열어 달라고 요청하고 결과를 기다리는 쪽을 돌려준다.
     pub fn is_ssh(&self) -> bool {
-        matches!(self.transport, Transport::Ssh(_))
+        matches!(self.transport, Transport::Ssh(_)) && !self.admin
     }
 
     pub fn request_sftp(&self) -> Option<tokio::sync::oneshot::Receiver<Result<std::sync::Arc<russh_sftp::client::SftpSession>, String>>> {

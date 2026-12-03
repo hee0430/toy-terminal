@@ -4,7 +4,7 @@ use gpui::{AnyView, Context, Entity, Focusable, Window, div, prelude::*, px, rgb
 
 use crate::dialogs::{ChooseEvent, ChooseView, ConfirmEvent, ConfirmView, ConnectingEvent, ConnectingView, Opt, PromptEvent, PromptView};
 use crate::master_form::{MasterEvent, MasterForm};
-use crate::profile_form::{FormEvent, FormTarget, ProfileForm};
+use crate::profile_form::{FormEvent, ProfileForm};
 use crate::profiles::{self, Folder, Node, Profile};
 use crate::secrets::{MIN_MASTER_LEN, Secrets};
 use crate::ssh::SshParams;
@@ -160,6 +160,16 @@ impl AppView {
             let id = p.id.clone();
             let profile = Some(p.clone());
             self.ssh_ask_user(title, id, params, profile, window, cx);
+        } else if p.admin == Some(true) && matches!(p.kind.as_str(), "pwsh" | "powershell" | "cmd") {
+            // 관리자 실행은 UAC 승인을 거치므로 접속 중 모달을 보인다
+            if self.connecting {
+                return;
+            }
+            self.connecting = true;
+            self.status = Some(t("connect.uac"));
+            let (title, shell) = (p.name.clone(), p.kind.clone());
+            let tab = cx.new(|cx| TerminalView::new_admin(title.clone(), shell, cx));
+            self.begin_connect(title, tab, Some(p.clone()), window, cx);
         } else {
             let (program, args) = p.local_command();
             let title = p.name.clone();
@@ -195,6 +205,17 @@ impl AppView {
     /// 접속 흐름 2: 키를 쓰지 않으면 저장된 비밀번호(마스터로 풀어서)나 입력창으로 비밀번호를 얻는다
     fn ssh_ask_password(&mut self, title: String, id: String, params: SshParams, profile: Option<Profile>, window: &mut Window, cx: &mut Context<Self>) {
         let has_key = params.key_path.as_deref().is_some_and(|k| !k.is_empty());
+        if has_key && !id.is_empty() && self.secrets.ids().contains(&id) {
+            return self.with_unlock(
+                window,
+                cx,
+                Box::new(move |this, window, cx| {
+                    let mut params = params;
+                    params.passphrase = this.secrets.get(&id).ok().flatten();
+                    this.ssh_spawn(title, params, profile, window, cx);
+                }),
+            );
+        }
         if has_key || params.password.is_some() {
             return self.ssh_spawn(title, params, profile, window, cx);
         }
@@ -234,6 +255,11 @@ impl AppView {
         let title = if title.is_empty() { format!("{}@{}", params.user, params.host) } else { title };
         self.status = Some(t("connect.connecting"));
         let tab = cx.new(|cx| TerminalView::new_ssh(title.clone(), params, cx));
+        self.begin_connect(title, tab, profile, window, cx);
+    }
+
+    /// 접속 중인 탭의 결과를 기다린다: 성공하면 탭을 붙이고, 실패하면 상태줄에 알린다. 그동안 "접속 중" 모달을 보인다.
+    fn begin_connect(&mut self, title: String, tab: Entity<TerminalView>, profile: Option<Profile>, window: &mut Window, cx: &mut Context<Self>) {
         let id = tab.entity_id();
         cx.subscribe_in(&tab, window, move |this, _, ev: &TerminalEvent, window, cx| {
             // 취소했거나 다른 접속으로 넘어갔으면 무시
@@ -487,7 +513,7 @@ impl AppView {
             }
             MenuAction::Connect(p) => self.open_profile(&p, window, cx),
             MenuAction::EditNode(node) => match &node {
-                Node::Profile(p) => self.show_form(FormTarget::Profile(p.clone()), "root".into(), window, cx),
+                Node::Profile(p) => self.show_form(p.clone(), true, "root".into(), window, cx),
                 Node::Folder(f) => {
                     let id = f.id.clone();
                     self.ask_text(t("folder.renameTitle"), t("common.name"), &f.name, window, cx, move |this, name, _| {
@@ -516,7 +542,7 @@ impl AppView {
                 };
                 self.confirm(msg, t("common.delete"), Box::new(move |this, _, cx| this.delete_node(&id, cx)), window, cx);
             }
-            MenuAction::AddProfile(parent) => self.show_form(FormTarget::Profile(Profile::new("", "powershell")), parent, window, cx),
+            MenuAction::AddProfile(parent) => self.show_form(Profile::new("", "ssh"), false, parent, window, cx),
             MenuAction::AddFolder(parent) => {
                 self.ask_text(t("folder.newTitle"), t("common.name"), "", window, cx, move |this, name, _| {
                     if let Some(p) = this.profiles.find_folder_mut(&parent) {
@@ -616,12 +642,12 @@ impl AppView {
         self.status = profiles::save(&self.profiles).err();
     }
 
-    fn show_form(&mut self, target: FormTarget, parent: String, window: &mut Window, cx: &mut Context<Self>) {
-        let form = cx.new(|cx| ProfileForm::new(target, cx));
+    fn show_form(&mut self, profile: Profile, editing: bool, parent: String, window: &mut Window, cx: &mut Context<Self>) {
+        let form = cx.new(|cx| ProfileForm::new(profile, editing, cx));
         cx.subscribe_in(&form, window, move |this, _, ev: &FormEvent, window, cx| {
             match ev {
                 FormEvent::Cancelled => {}
-                FormEvent::SavedProfile(p, password) => {
+                FormEvent::Saved(p, password, clear) => {
                     if !this.profiles.replace_profile(p) {
                         if let Some(f) = this.profiles.find_folder_mut(&parent) {
                             f.open = true;
@@ -629,8 +655,13 @@ impl AppView {
                         }
                     }
                     this.persist();
+                    let id = p.id.clone();
+                    if *clear {
+                        if let Err(e) = this.secrets.delete(&id) {
+                            this.status = Some(e);
+                        }
+                    }
                     if let Some(pw) = password.clone() {
-                        let id = p.id.clone();
                         // 이 창을 닫은 뒤 마스터 비밀번호 창이 뜨도록 close_modal 다음에 예약한다
                         this.close_modal(window, cx);
                         this.with_unlock(
@@ -645,15 +676,6 @@ impl AppView {
                         );
                         return;
                     }
-                }
-                FormEvent::SavedFolder { id, name } => {
-                    if let Some(f) = this.profiles.find_folder_mut(id) {
-                        f.name = name.clone();
-                    } else if let Some(p) = this.profiles.find_folder_mut(&parent) {
-                        p.open = true;
-                        p.children.push(Node::Folder(Folder { id: id.clone(), name: name.clone(), open: true, children: vec![] }));
-                    }
-                    this.persist();
                 }
             }
             this.close_modal(window, cx);
