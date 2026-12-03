@@ -1516,8 +1516,9 @@ impl Render for AppView {
     fn render(&mut self, _w: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let term_bg = cx.global::<Look>().palette.bg;
         // 보이는 탭만 "보임"으로 표시하고, 지금 탭의 안 읽음 점은 지운다
-        for (i, tab) in self.tabs.iter().enumerate() {
-            let active = i == self.active;
+        let shown = self.visible_tabs();
+        for tab in self.tabs.iter() {
+            let active = shown.contains(tab);
             let (vis, unread) = { let t = tab.read(cx); (t.visible, t.unread) };
             if vis != active || (active && unread) {
                 tab.update(cx, |t, _| {

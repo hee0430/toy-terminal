@@ -370,7 +370,7 @@ impl TerminalView {
                 TermEvent::Exit | TermEvent::ChildExit(_) if matches!(self.transport, Transport::Local(_)) => {
                     self.transport = Transport::None;
                     self.closed = true;
-                    self.feed(format!("\r\n\x1b[33m[{}]\x1b[0m\r\n", crate::i18n::t("term.ended")).as_bytes());
+                    self.feed(format!("\r\n\x1b[90m{}\x1b[0m\r\n", crate::i18n::t("term.ended")).as_bytes());
                     dirty = true;
                 }
                 _ => {}
@@ -410,7 +410,7 @@ impl TerminalView {
                 UiMsg::Closed => {
                     self.transport = Transport::None;
                     self.closed = true;
-                    self.feed(format!("\r\n\x1b[33m[{}]\x1b[0m\r\n", crate::i18n::t("term.ended")).as_bytes());
+                    self.feed(format!("\r\n\x1b[90m{}\x1b[0m\r\n", crate::i18n::t("term.ended")).as_bytes());
                 }
             }
         }
