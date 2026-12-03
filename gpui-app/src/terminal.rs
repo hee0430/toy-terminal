@@ -1107,7 +1107,9 @@ impl gpui::Element for TerminalElement {
 
         // 키워드 강조: 줄마다 글자를 이어 붙여 단어를 찾고, 해당 칸의 색을 바꾼다
         let mut overrides: std::collections::HashMap<(i32, usize), (Option<Hsla>, Option<Hsla>)> = std::collections::HashMap::new();
-        if highlight.enabled && !highlight.words.is_empty() {
+        // vim, less 같은 전체 화면 프로그램에는 칠하지 않는다 (기존 앱과 같다)
+        let alt_screen = term.mode().contains(TermMode::ALT_SCREEN);
+        if highlight.enabled && !highlight.words.is_empty() && !alt_screen {
             let mut rows: std::collections::BTreeMap<i32, Vec<(usize, char)>> = std::collections::BTreeMap::new();
             for indexed in term.renderable_content().display_iter {
                 if indexed.cell.flags.contains(Flags::WIDE_CHAR_SPACER) {
@@ -1137,7 +1139,13 @@ impl gpui::Element for TerminalElement {
                 bounds.left() + cell_w * col as f32,
                 bounds.top() + line_h * row as f32,
             );
-            let (mut fg, mut bg) = (resolve(cell.fg, true, &palette), resolve(cell.bg, false, &palette));
+            // 굵게 + ANSI 0~7번 글자색은 밝은 색(8~15번)으로 (xterm의 기본 동작)
+            let fg_color = match cell.fg {
+                TermColor::Named(n) if cell.flags.contains(Flags::BOLD) && (n as usize) < 8 => TermColor::Indexed(n as u8 + 8),
+                TermColor::Indexed(i) if cell.flags.contains(Flags::BOLD) && i < 8 => TermColor::Indexed(i + 8),
+                c => c,
+            };
+            let (mut fg, mut bg) = (resolve(fg_color, true, &palette), resolve(cell.bg, false, &palette));
             if cell.flags.contains(Flags::INVERSE) {
                 std::mem::swap(&mut fg, &mut bg);
             }
@@ -1159,7 +1167,13 @@ impl gpui::Element for TerminalElement {
             if bg != resolve(TermColor::Named(NamedColor::Background), false, &palette) {
                 window.paint_quad(fill(Bounds::new(origin, size(width, line_h)), bg));
             }
-            if cell.c != ' ' && !cell.flags.contains(Flags::HIDDEN) {
+            // 흐리게(DIM)는 글자색을 반투명하게
+            if cell.flags.contains(Flags::DIM) {
+                fg.a *= 0.5;
+            }
+            let underlined = cell.flags.intersects(Flags::ALL_UNDERLINES);
+            let struck = cell.flags.contains(Flags::STRIKEOUT);
+            if (cell.c != ' ' || underlined || struck) && !cell.flags.contains(Flags::HIDDEN) {
                 let text: String = cell.c.to_string();
                 let run = TextRun {
                     len: text.len(),
@@ -1169,14 +1183,14 @@ impl gpui::Element for TerminalElement {
                         } else {
                             FontWeight::NORMAL
                         },
-                        style: FontStyle::Normal,
+                        style: if cell.flags.contains(Flags::ITALIC) { FontStyle::Italic } else { FontStyle::Normal },
                         features: FontFeatures::default(),
                         ..base_font.clone()
                     },
                     color: fg,
                     background_color: None,
-                    underline: None,
-                    strikethrough: None,
+                    underline: underlined.then(|| gpui::UnderlineStyle { color: Some(fg), thickness: px(1.), wavy: cell.flags.contains(Flags::UNDERCURL) }),
+                    strikethrough: struck.then(|| gpui::StrikethroughStyle { color: Some(fg), thickness: px(1.) }),
                 };
                 let line = window
                     .text_system()
