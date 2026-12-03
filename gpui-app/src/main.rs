@@ -11,7 +11,6 @@ mod icon_picker;
 mod i18n;
 mod hostkeys;
 mod icons;
-mod master_form;
 mod paths;
 mod profile_form;
 mod profiles;

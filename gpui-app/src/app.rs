@@ -3,10 +3,9 @@ use crate::i18n::{t, t_args};
 use gpui::{AnyView, Context, Entity, Focusable, Window, div, prelude::*, px, rgb, rgba};
 
 use crate::dialogs::{ChooseEvent, ChooseView, ConfirmEvent, ConfirmView, ConnectingEvent, ConnectingView, Opt, PromptEvent, PromptView, SaveRangeEvent, SaveRangeView};
-use crate::master_form::{MasterEvent, MasterForm};
 use crate::profile_form::{FormEvent, ProfileForm};
 use crate::profiles::{self, Folder, Node, Profile};
-use crate::secrets::{MIN_MASTER_LEN, Secrets};
+use crate::secrets::Secrets;
 use crate::ssh::SshParams;
 use crate::settings::{self, Look};
 use crate::settings_form::{SettingsEvent, SettingsForm, VaultInfo};
@@ -238,8 +237,23 @@ impl AppView {
         } else {
             let (program, args) = p.local_command();
             let title = p.name.clone();
-            let tab = cx.new(|cx| TerminalView::new_local(title, program, args, cx));
-            self.add_tab(tab, Some(p.clone()), window, cx);
+            self.status = None;
+            // cx.new 안에서는 실패를 돌려줄 수 없어서 오류를 밖으로 꺼내 둔다
+            let mut failed = None;
+            let tab = cx.new(|cx| {
+                let r = TerminalView::new_local(title, program, args, cx);
+                if let Err(e) = &r {
+                    failed = Some(e.clone());
+                }
+                r.unwrap_or_else(|_| TerminalView::placeholder(cx))
+            });
+            match failed {
+                Some(e) => {
+                    self.status = Some(t_args("connect.failed", &[("error", &e)]));
+                    cx.notify();
+                }
+                None => self.add_tab(tab, Some(p.clone()), window, cx),
+            }
         }
     }
 
@@ -286,7 +300,7 @@ impl AppView {
         }
         let ask = move |this: &mut AppView, params: SshParams, profile: Option<Profile>, title: String, window: &mut Window, cx: &mut Context<AppView>| {
             let label = format!("{}@{}", params.user, params.host);
-            this.ask_input(t("connect.passwordTitle"), label, true, window, cx, move |this, answer, window, cx| match answer.filter(|a| !a.is_empty()) {
+            this.ask_input(t("connect.passwordTitle"), label, true, window, cx, move |this, answer, window, cx| match answer {
                 Some(pw) => {
                     let mut params = params;
                     params.password = Some(pw);
@@ -342,7 +356,8 @@ impl AppView {
                 TerminalEvent::SshFailed(e) => {
                     this.pending = None;
                     this.connecting = false;
-                    this.status = Some(t_args("connect.failed", &[("error", e)]));
+                    // 키 암호 입력을 취소한 것은 실패가 아니라 조용한 중단이다
+                    this.status = if e.ends_with(crate::ssh::KEY_CANCELED) { None } else { Some(t_args("connect.failed", &[("error", e)])) };
                     this.close_modal(window, cx);
                 }
                 TerminalEvent::HostKey { host_id, algorithm, fingerprint, old, reply } => {
@@ -431,7 +446,23 @@ impl AppView {
 
     /// 제목·라벨·한 줄 입력창. 확인하면 Some(입력), 취소(Esc 포함)하면 None으로 `then`을 실행한다.
     fn ask_input(&mut self, title: String, label: String, password: bool, window: &mut Window, cx: &mut Context<Self>, then: impl FnOnce(&mut AppView, Option<String>, &mut Window, &mut Context<AppView>) + 'static) {
-        let view = cx.new(|cx| PromptView::with(title, label, "", password, cx));
+        self.ask_input_ext(title, label, password, Vec::new(), None, window, cx, then)
+    }
+
+    /// 안내 항목(`notes`)과 처음부터 보일 오류가 붙는 입력창 (기존 `ask`의 notes·error)
+    #[allow(clippy::too_many_arguments)]
+    fn ask_input_ext(&mut self, title: String, label: String, password: bool, notes: Vec<String>, error: Option<String>, window: &mut Window, cx: &mut Context<Self>, then: impl FnOnce(&mut AppView, Option<String>, &mut Window, &mut Context<AppView>) + 'static) {
+        // 입력창이 이어질 때 앞 입력창을 닫으며 되돌려 놓은 설정 창을, 다음 입력창 밑으로 다시 맡겨 둔다
+        if self.modal.is_some() {
+            self.under = self.modal.take();
+        }
+        let view = cx.new(|cx| {
+            let mut v = PromptView::with(title, label, "", password, cx).notes(notes);
+            if let Some(e) = error {
+                v.set_error(e, cx);
+            }
+            v
+        });
         let mut then = Some(then);
         cx.subscribe_in(&view, window, move |this, _, ev: &PromptEvent, window, cx| {
             this.close_modal(window, cx);
@@ -788,8 +819,11 @@ impl AppView {
                             window,
                             cx,
                             Box::new(move |this, _, cx| {
-                                if let Err(e) = this.secrets.save(&id, &pw) {
-                                    this.status = Some(e);
+                                // 마스터 비밀번호 입력을 취소해 잠겨 있으면 프로필만 저장된 채 안내한다
+                                if !this.secrets.is_unlocked() {
+                                    this.status = Some(t("vault.notSaved"));
+                                } else if let Err(e) = this.secrets.save(&id, &pw) {
+                                    this.status = Some(t_args("vault.saveFailed", &[("error", &e)]));
                                 }
                                 cx.notify();
                             }),
@@ -806,56 +840,69 @@ impl AppView {
         cx.notify();
     }
 
-    /// 잠금이 풀려 있으면 바로, 아니면 마스터 비밀번호 창을 띄운 뒤(취소해도) `then`을 실행한다.
+    /// 잠금이 풀려 있으면 바로, 아니면 마스터 비밀번호를 묻고(정하고) 난 뒤(취소해도) `then`을 실행한다.
+    /// 흐름은 기존 앱과 같다: 마스터가 없으면 입력창 두 번으로 정하고, 있으면 맞을 때까지 묻는다.
     fn with_unlock(&mut self, window: &mut Window, cx: &mut Context<Self>, then: After) {
         if self.secrets.is_unlocked() {
             return then(self, window, cx);
         }
-        let setup = match self.secrets.exists() {
-            Ok(exists) => !exists,
+        match self.secrets.exists() {
+            Ok(true) => self.unlock_loop(None, then, window, cx),
+            Ok(false) => self.setup_loop(None, then, window, cx),
             Err(e) => {
                 self.status = Some(e);
-                return then(self, window, cx);
+                then(self, window, cx)
             }
-        };
-        let form = cx.new(|cx| MasterForm::new(setup, cx));
-        let mut then = Some(then);
-        let form_handle = form.clone();
-        cx.subscribe_in(&form, window, move |this, _, ev: &MasterEvent, window, cx| {
-            let done = match ev {
-                MasterEvent::Cancelled => true,
-                MasterEvent::Submit(master, confirm) => {
-                    let result = if setup {
-                        if master != confirm {
-                            Err(t("master.mismatch").to_string())
-                        } else if master.chars().count() < MIN_MASTER_LEN {
-                            Err(t_args("master.tooShort", &[("n", &MIN_MASTER_LEN.to_string())]))
-                        } else {
-                            this.secrets.setup(master)
-                        }
-                    } else {
-                        this.secrets.unlock(master)
-                    };
-                    match result {
-                        Ok(()) => true,
-                        Err(e) => {
-                            form_handle.update(cx, |f, cx| f.set_error(e, cx));
-                            false
-                        }
-                    }
+        }
+    }
+
+    fn setup_loop(&mut self, error: Option<String>, then: After, window: &mut Window, cx: &mut Context<Self>) {
+        self.ask_new_master(
+            t("vault.setupTitle"),
+            error,
+            window,
+            cx,
+            Box::new(move |this, pw, window, cx| {
+                let Some(pw) = pw else { return then(this, window, cx) };
+                match this.secrets.setup(&pw) {
+                    Ok(()) => then(this, window, cx),
+                    // 8자 미만 같은 입력 오류는 처음 창부터 다시 묻는다
+                    Err(e) => this.setup_loop(Some(t_args("vault.failed", &[("error", &e)])), then, window, cx),
                 }
-            };
-            if done {
-                this.close_modal(window, cx);
-                if let Some(then) = then.take() {
-                    then(this, window, cx);
-                }
+            }),
+        );
+    }
+
+    fn unlock_loop(&mut self, error: Option<String>, then: After, window: &mut Window, cx: &mut Context<Self>) {
+        self.ask_input_ext(t("vault.unlockTitle"), t("vault.masterLabel"), true, vec![t("vault.unlockNote")], error, window, cx, move |this, pw, window, cx| {
+            let Some(pw) = pw else { return then(this, window, cx) };
+            match this.secrets.unlock(&pw) {
+                Ok(()) => then(this, window, cx),
+                Err(e) => this.unlock_loop(Some(t_args("vault.failed", &[("error", &e)])), then, window, cx),
             }
-        })
-        .detach();
-        window.focus(&form.read(cx).first_focus(cx), cx);
-        self.modal = Some(form.into());
-        cx.notify();
+        });
+    }
+
+    /// 마스터 비밀번호를 새로 정한다 (입력창 두 번). 취소하면 None. 두 입력이 다르면 오류와 함께 처음부터 다시 묻는다.
+    fn ask_new_master(
+        &mut self,
+        title: String,
+        error: Option<String>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        then: Box<dyn FnOnce(&mut AppView, Option<String>, &mut Window, &mut Context<AppView>)>,
+    ) {
+        let notes = vec![t("vault.noteLength"), t("vault.noteLost")];
+        let again_title = title.clone();
+        self.ask_input_ext(title, t("vault.masterLabel"), true, notes, error, window, cx, move |this, pw, window, cx| {
+            let Some(pw) = pw else { return then(this, None, window, cx) };
+            let retry_title = again_title.clone();
+            this.ask_input(again_title, t("vault.confirmLabel"), true, window, cx, move |this, again, window, cx| match again {
+                None => then(this, None, window, cx),
+                Some(a) if a == pw => then(this, Some(pw), window, cx),
+                Some(_) => this.ask_new_master(retry_title, Some(t("vault.mismatch")), window, cx, then),
+            });
+        });
     }
 
     fn on_edit_event(&mut self, ev: crate::edit::EditEvent, window: &mut Window, cx: &mut Context<Self>) {
@@ -1183,56 +1230,29 @@ impl AppView {
         cx.notify();
     }
 
-    /// 마스터 비밀번호 바꾸기: 지금 것을 확인한 뒤 새 것을 두 번 받는다.
+    /// 마스터 비밀번호 바꾸기: 지금 것을 받고, 새 것을 두 번 받은 뒤 바꾼다 (현재 것의 검증은 바꿀 때 한다).
     fn change_master(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if !matches!(self.secrets.exists(), Ok(true)) {
             self.status = Some(t("vault.noVault"));
             return cx.notify();
         }
-        let form = cx.new(|cx| MasterForm::new(false, cx));
-        let handle = form.clone();
-        cx.subscribe_in(&form, window, move |this, _, ev: &MasterEvent, window, cx| match ev {
-            MasterEvent::Cancelled => this.close_modal(window, cx),
-            MasterEvent::Submit(old, _) => match this.secrets.unlock(old) {
-                Ok(()) => {
-                    this.close_modal(window, cx);
-                    this.ask_new_master(old.clone(), window, cx);
-                }
-                Err(e) => handle.update(cx, |f, cx| f.set_error(e, cx)),
-            },
-        })
-        .detach();
-        window.focus(&form.read(cx).first_focus(cx), cx);
-        self.modal = Some(form.into());
-        cx.notify();
-    }
-
-    fn ask_new_master(&mut self, old: String, window: &mut Window, cx: &mut Context<Self>) {
-        let form = cx.new(|cx| MasterForm::new(true, cx));
-        let handle = form.clone();
-        cx.subscribe_in(&form, window, move |this, _, ev: &MasterEvent, window, cx| match ev {
-            MasterEvent::Cancelled => this.close_modal(window, cx),
-            MasterEvent::Submit(new, confirm) => {
-                let result = if new != confirm {
-                    Err(t("master.mismatch").to_string())
-                } else if new.chars().count() < MIN_MASTER_LEN {
-                    Err(t_args("master.tooShort", &[("n", &MIN_MASTER_LEN.to_string())]))
-                } else {
-                    this.secrets.change_master(&old, new)
-                };
-                match result {
-                    Ok(()) => {
-                        this.close_modal(window, cx);
-                        this.vault_done(t("settings.vault.changed"), cx);
-                    }
-                    Err(e) => handle.update(cx, |f, cx| f.set_error(e, cx)),
-                }
-            }
-        })
-        .detach();
-        window.focus(&form.read(cx).first_focus(cx), cx);
-        self.modal = Some(form.into());
-        cx.notify();
+        self.ask_input(t("settings.vault.oldTitle"), t("settings.vault.oldLabel"), true, window, cx, move |this, old, window, cx| {
+            let Some(old) = old else { return };
+            this.ask_new_master(
+                t("settings.vault.newTitle"),
+                None,
+                window,
+                cx,
+                Box::new(move |this, new, _, cx| {
+                    let Some(new) = new else { return };
+                    let msg = match this.secrets.change_master(&old, &new) {
+                        Ok(()) => t("settings.vault.changed"),
+                        Err(e) => t_args("vault.failed", &[("error", &e)]),
+                    };
+                    this.vault_done(msg, cx);
+                }),
+            );
+        });
     }
 
     /// 설정을 적용(색·글꼴은 열린 탭에 바로)하고 파일에 저장한다.

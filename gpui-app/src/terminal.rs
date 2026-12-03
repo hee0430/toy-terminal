@@ -272,10 +272,19 @@ impl TerminalView {
     }
 
     /// 이 PC의 셸을 연다.
-    pub(crate) fn new_local(title: String, program: String, args: Vec<String>, cx: &mut Context<Self>) -> Self {
+    /// 셸을 띄우지 못했을 때 자리만 채우는 빈 화면 (바로 버려진다)
+    pub(crate) fn placeholder(cx: &mut Context<Self>) -> Self {
+        let (term, _listener, rx) = Self::new_term(1000);
+        Self::build(String::new(), term, rx, Transport::None, None, cx)
+    }
+
+    /// 셸을 띄우지 못하면(프로그램이 없는 등) 오류 문구를 돌려준다. 이 경우 화면은 탭으로 쓰지 않고 버린다.
+    pub(crate) fn new_local(title: String, program: String, args: Vec<String>, cx: &mut Context<Self>) -> Result<Self, String> {
         let (term, listener, rx) = Self::new_term(cx.global::<Look>().settings.scrollback as usize);
         let options = tty::Options {
-            shell: Some(tty::Shell::new(program, args)),
+            shell: Some(tty::Shell::new(program.clone(), args)),
+            // 시작 폴더는 사용자 홈 (기존 앱과 같다)
+            working_directory: std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME")).map(std::path::PathBuf::from),
             ..Default::default()
         };
         let window_size = WindowSize {
@@ -284,12 +293,11 @@ impl TerminalView {
             cell_width: 10,
             cell_height: DEFAULT_LINE_HEIGHT as u16,
         };
-        let pty = tty::new(&options, window_size, 0).expect("pty 생성 실패");
-        let event_loop =
-            EventLoop::new(term.clone(), listener, pty, true, false).expect("이벤트 루프 실패");
+        let pty = tty::new(&options, window_size, 0).map_err(|e| format!("'{program}' 실행 실패: {e}"))?;
+        let event_loop = EventLoop::new(term.clone(), listener, pty, true, false).map_err(|e| format!("'{program}' 실행 실패: {e}"))?;
         let pty_tx = event_loop.channel();
         let _io = event_loop.spawn();
-        Self::build(title, term, rx, Transport::Local(pty_tx), None, cx)
+        Ok(Self::build(title, term, rx, Transport::Local(pty_tx), None, cx))
     }
 
     /// SSH 서버에 접속한다. 접속은 비동기로 진행되고, 진행 상황과 질문이 이 화면에 나온다.

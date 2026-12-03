@@ -296,6 +296,9 @@ pub fn load_key(path: &str, passphrase: Option<&str>) -> Result<PrivateKey, Stri
     })
 }
 
+/// 키 암호 입력을 취소하면 오류가 아니라 조용히 중단한다 (상태줄에 실패 문구를 띄우지 않는다)
+pub const KEY_CANCELED: &str = "키 암호 입력을 취소했습니다";
+
 const KEY_ENCRYPTED: &str = "키가 암호화되어 있습니다. 키 암호를 입력하세요";
 
 async fn connect(ui: &Ui, p: &SshParams, remote_forwards: RemoteForwards) -> anyhow::Result<Handle<Client>> {
@@ -310,9 +313,10 @@ async fn connect(ui: &Ui, p: &SshParams, remote_forwards: RemoteForwards) -> any
                         let name = std::path::Path::new(path).file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| path.to_string());
                         let (tx, rx) = oneshot::channel();
                         ui.send(UiMsg::KeyPass { name, reply: tx }).map_err(|_| anyhow::anyhow!("접속을 취소했습니다"))?;
-                        match rx.await.ok().flatten().filter(|s| !s.is_empty()) {
-                            Some(pass) => passphrase = Some(pass),
-                            None => anyhow::bail!("키 암호를 입력하지 않아 접속을 취소했습니다"),
+                        match rx.await.ok().flatten() {
+                            // 빈 값이면 암호 없이 다시 시도해 다시 묻는다
+                            Some(pass) => passphrase = Some(pass).filter(|s| !s.is_empty()),
+                            None => anyhow::bail!(KEY_CANCELED),
                         }
                     }
                     other => break other,

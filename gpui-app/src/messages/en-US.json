@@ -64,7 +64,10 @@
       "changed": "Master password changed",
       "resetConfirm": "This deletes all saved passwords and the master password. It cannot be undone. Continue?",
       "resetDone": "All saved passwords were deleted. You will set a new master password the next time you save one",
-      "hint": "The master password is not stored anywhere. You are asked once, the first time a saved password is needed after the app starts, and it is remembered until the app closes. They are stored in secrets.json in the app data folder (next to the executable)."
+      "hint": "The master password is not stored anywhere. You are asked once, the first time a saved password is needed after the app starts, and it is remembered until the app closes. They are stored in secrets.json in the app data folder (next to the executable).",
+      "oldTitle": "Current master password",
+      "oldLabel": "Enter the current master password",
+      "newTitle": "New master password"
     },
     "highlight": {
       "heading": "Keyword highlight",
@@ -202,16 +205,6 @@
       "en": "English"
     }
   },
-  "master": {
-    "title": "Master password",
-    "titleSetup": "Set a master password",
-    "confirmPh": "Enter it again",
-    "confirmLabel": "Confirm",
-    "hintSetup": "Choose a master password that protects saved passwords ({n}+ characters). It cannot be recovered if forgotten.",
-    "hintUnlock": "Enter the master password to use saved passwords. Press Cancel to skip.",
-    "mismatch": "The two entries do not match",
-    "tooShort": "The master password must be at least {n} characters"
-  },
   "sftp": {
     "up": "Parent folder",
     "refresh": "Refresh",
@@ -298,7 +291,18 @@
     "addFolder": "Add folder"
   },
   "vault": {
-    "noVault": "There is no master password yet"
+    "noVault": "There is no master password yet",
+    "setupTitle": "Set a master password",
+    "masterLabel": "Master password",
+    "noteLength": "The master password must be at least 8 characters.",
+    "noteLost": "If you lose it, saved passwords cannot be recovered.",
+    "confirmLabel": "Enter the master password again",
+    "mismatch": "The two entries do not match.",
+    "unlockTitle": "Master password",
+    "unlockNote": "Enter the master password to use saved passwords. Cancel to type the password yourself when connecting.",
+    "failed": "{error}",
+    "notSaved": "Master password entry was cancelled, so the password was not saved",
+    "saveFailed": "Could not save the password: {error}"
   },
   "delete": {
     "confirm": "Delete '{name}'?",
