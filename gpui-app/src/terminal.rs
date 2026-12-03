@@ -158,6 +158,9 @@ pub(crate) struct TerminalView {
     preedit: String,
     metrics: Option<Metrics>,
     selecting: bool,
+    /// 마우스 보고 중 눌린 버튼 (0 왼쪽, 2 오른쪽)과 마지막으로 보고한 칸
+    mouse_btn: Option<u8>,
+    mouse_last: Option<(usize, usize)>,
     scroll_acc: f32,
     _poll: gpui::Task<()>,
     /// 관리자 권한 셸 탭 (SSH와 같은 방식으로 입출력하지만 SSH는 아니다)
@@ -233,6 +236,8 @@ impl TerminalView {
             preedit: String::new(),
             metrics: None,
             selecting: false,
+            mouse_btn: None,
+            mouse_last: None,
             scroll_acc: 0.0,
             _poll: poll,
             admin: false,
@@ -653,7 +658,34 @@ impl TerminalView {
         Some((viewport_to_point(offset, TPoint::new(row, Column(col))), side))
     }
 
+    /// 프로그램(vim, tmux 등)이 마우스를 켰고 Shift를 누르지 않았으면 마우스는 프로그램 것이다.
+    fn mouse_reporting(&self, shift: bool) -> bool {
+        !shift && self.term.lock().mode().intersects(TermMode::MOUSE_MODE)
+    }
+
+    /// 화면 좌표의 보이는 칸 (열, 행), 0부터
+    fn viewport_cell(&self, pos: gpui::Point<Pixels>) -> Option<(usize, usize)> {
+        let m = self.metrics?;
+        let fx = f32::from(pos.x - m.origin.x) / f32::from(m.cell_w);
+        let fy = f32::from(pos.y - m.origin.y) / f32::from(m.line_h);
+        Some(((fx.floor().max(0.) as usize).min(m.dims.cols - 1), (fy.floor().max(0.) as usize).min(m.dims.lines - 1)))
+    }
+
+    /// 마우스 사건을 프로그램에 알린다. `code`는 버튼 번호에 움직임(+32)·휠(+64)·보조키 비트를 더한 값.
+    fn report_mouse(&mut self, code: u8, cell: (usize, usize), release: bool, cx: &mut Context<Self>) {
+        let sgr = self.term.lock().mode().contains(TermMode::SGR_MOUSE);
+        self.send(mouse_bytes(code, cell, release, sgr), cx);
+    }
+
     fn mouse_down(&mut self, ev: &MouseDownEvent, _w: &mut Window, cx: &mut Context<Self>) {
+        if self.mouse_reporting(ev.modifiers.shift) {
+            if let Some(cell) = self.viewport_cell(ev.position) {
+                self.mouse_btn = Some(0);
+                self.mouse_last = Some(cell);
+                self.report_mouse(mouse_mods(0, &ev.modifiers), cell, false, cx);
+            }
+            return;
+        }
         let Some((p, side)) = self.cell_at(ev.position) else {
             return;
         };
@@ -668,6 +700,21 @@ impl TerminalView {
     }
 
     fn mouse_move(&mut self, ev: &MouseMoveEvent, _w: &mut Window, cx: &mut Context<Self>) {
+        if self.mouse_btn.is_some() || self.mouse_reporting(ev.modifiers.shift) {
+            let mode = *self.term.lock().mode();
+            let drag = self.mouse_btn.is_some() && mode.contains(TermMode::MOUSE_DRAG);
+            let any = mode.contains(TermMode::MOUSE_MOTION);
+            if drag || any {
+                if let Some(cell) = self.viewport_cell(ev.position) {
+                    if self.mouse_last != Some(cell) {
+                        self.mouse_last = Some(cell);
+                        let btn = self.mouse_btn.unwrap_or(3);
+                        self.report_mouse(mouse_mods(btn + 32, &ev.modifiers), cell, false, cx);
+                    }
+                }
+            }
+            return;
+        }
         if !self.selecting {
             return;
         }
@@ -679,7 +726,13 @@ impl TerminalView {
         }
     }
 
-    fn mouse_up(&mut self, _ev: &MouseUpEvent, _w: &mut Window, cx: &mut Context<Self>) {
+    fn mouse_up(&mut self, ev: &MouseUpEvent, _w: &mut Window, cx: &mut Context<Self>) {
+        if let Some(btn) = self.mouse_btn.take() {
+            if let Some(cell) = self.viewport_cell(ev.position) {
+                self.report_mouse(mouse_mods(btn, &ev.modifiers), cell, true, cx);
+            }
+            return;
+        }
         self.selecting = false;
         // 클릭만 하고 끌지 않았으면 빈 선택이므로 지운다
         let mut term = self.term.lock();
@@ -691,7 +744,14 @@ impl TerminalView {
     }
 
     /// 우클릭: 선택이 있으면 복사해 두고 선택을 풀고, 바로 붙여넣는다.
-    fn right_click(&mut self, _ev: &MouseDownEvent, _w: &mut Window, cx: &mut Context<Self>) {
+    fn right_click(&mut self, ev: &MouseDownEvent, _w: &mut Window, cx: &mut Context<Self>) {
+        if self.mouse_reporting(ev.modifiers.shift) {
+            if let Some(cell) = self.viewport_cell(ev.position) {
+                self.report_mouse(mouse_mods(2, &ev.modifiers), cell, false, cx);
+                self.report_mouse(mouse_mods(2, &ev.modifiers), cell, true, cx);
+            }
+            return;
+        }
         let selected = self.term.lock().selection_to_string().filter(|t| !t.is_empty());
         if let Some(t) = selected {
             cx.write_to_clipboard(ClipboardItem::new_string(t));
@@ -715,8 +775,28 @@ impl TerminalView {
         let lines = self.scroll_acc.trunc() as i32;
         if lines != 0 {
             self.scroll_acc -= lines as f32;
-            self.term.lock().scroll_display(Scroll::Delta(lines));
-            cx.notify();
+            let mode = *self.term.lock().mode();
+            if self.mouse_reporting(ev.modifiers.shift) {
+                // 프로그램이 마우스를 켰으면 휠은 프로그램에: 64 위, 65 아래
+                if let Some(cell) = self.viewport_cell(ev.position) {
+                    for _ in 0..lines.unsigned_abs() {
+                        self.report_mouse(mouse_mods(if lines > 0 { 64 } else { 65 }, &ev.modifiers), cell, false, cx);
+                    }
+                }
+            } else if mode.contains(TermMode::ALT_SCREEN) {
+                // vim, less 같은 전체 화면 프로그램: 휠을 방향키로
+                let up = lines > 0;
+                let seq = match (up, mode.contains(TermMode::APP_CURSOR)) {
+                    (true, true) => "OA",
+                    (true, false) => "[A",
+                    (false, true) => "OB",
+                    (false, false) => "[B",
+                };
+                self.send(seq.repeat(lines.unsigned_abs() as usize).into_bytes(), cx);
+            } else {
+                self.term.lock().scroll_display(Scroll::Delta(lines));
+                cx.notify();
+            }
         }
     }
 
@@ -1176,6 +1256,22 @@ impl Render for TerminalView {
             .children(bar)
     }
 }
+/// 마우스 보고에 보조키 비트(Shift 4, Alt 8, Ctrl 16)를 더한다
+fn mouse_mods(code: u8, m: &gpui::Modifiers) -> u8 {
+    code + 4 * m.shift as u8 + 8 * m.alt as u8 + 16 * m.control as u8
+}
+
+/// 마우스 사건을 프로그램에 보낼 바이트로. SGR(1006)이면 `[<b;x;yM/m`, 아니면 X10(`[M` + 세 바이트).
+fn mouse_bytes(code: u8, (col, row): (usize, usize), release: bool, sgr: bool) -> Vec<u8> {
+    if sgr {
+        let fin = if release { 'm' } else { 'M' };
+        return format!("[<{};{};{}{fin}", code, col + 1, row + 1).into_bytes();
+    }
+    // X10 방식은 좌표가 223을 넘으면 표현할 수 없다
+    let code = if release { 3 + (code & !3) } else { code };
+    vec![0x1b, b'[', b'M', 32 + code, 32 + (col + 1).min(223) as u8, 32 + (row + 1).min(223) as u8]
+}
+
 /// 눌린 보조키
 #[derive(Clone, Copy, Default)]
 struct KeyMods {
@@ -1279,7 +1375,16 @@ fn key_bytes(key: &str, key_char: Option<&str>, m: KeyMods, app_cursor: bool) ->
 
 #[cfg(test)]
 mod tests {
-    use super::{KeyMods, key_bytes};
+    use super::{KeyMods, key_bytes, mouse_bytes};
+
+    #[test]
+    fn 마우스_보고_바이트() {
+        assert_eq!(mouse_bytes(0, (0, 0), false, true), b"[<0;1;1M");
+        assert_eq!(mouse_bytes(0, (9, 4), true, true), b"[<0;10;5m");
+        assert_eq!(mouse_bytes(64, (1, 1), false, true), b"[<64;2;2M");
+        assert_eq!(mouse_bytes(0, (0, 0), false, false), vec![0x1b, b'[', b'M', 32, 33, 33]);
+        assert_eq!(mouse_bytes(0, (0, 0), true, false), vec![0x1b, b'[', b'M', 35, 33, 33]);
+    }
 
     fn kb(key: &str, shift: bool, alt: bool, ctrl: bool, app: bool) -> Option<String> {
         key_bytes(key, None, KeyMods { shift, alt, ctrl }, app).map(|v| String::from_utf8_lossy(&v).into_owned())
