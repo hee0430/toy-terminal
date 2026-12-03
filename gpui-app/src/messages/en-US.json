@@ -135,19 +135,19 @@
     "moreFails": "…and {n} more failed"
   },
   "term": {
-    "ended": "The session has ended. Close the tab, or right-click the tab to reconnect",
+    "ended": "[Session ended — right-click the tab to reconnect, or close it]",
     "searchPh": "Search",
     "pasteMultiline": "Paste {n} lines? Each line may run as a command.",
     "paste": "Paste"
   },
   "tabs": {
-    "closeConfirm": "This session is still running. Close the tab?",
+    "closeConfirm": "Close the '{name}' tab? The running session will end.",
     "close": "Close tab",
     "rename": "Rename",
     "renameTitle": "Tab name",
     "reconnect": "Reconnect",
     "closeAll": "Close all",
-    "closeAllConfirm": "Close all tabs?",
+    "closeAllConfirm": "Close all tabs? {count} running session(s) will end.",
     "export": "Save contents to file"
   },
   "menu": {

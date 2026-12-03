@@ -590,7 +590,7 @@ impl TerminalView {
     fn on_key_down(&mut self, ev: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let k = &ev.keystroke;
         let m = &k.modifiers;
-        if m.control && m.shift && k.key == "f" {
+        if m.control && !m.shift && !m.alt && k.key == "f" {
             return self.open_search(window, cx);
         }
         // 검색 입력칸에 포커스가 있으면 키는 그쪽 것이다 (셸로 보내지 않는다). Esc로 닫는다.

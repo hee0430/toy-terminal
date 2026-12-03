@@ -21,10 +21,10 @@ mod terminal;
 mod text_field;
 mod widgets;
 
-use gpui::{App, AppContext, Bounds, KeyBinding, WindowBounds, WindowOptions, px, size};
+use gpui::{App, AppContext, Bounds, WindowBounds, WindowOptions, px, size};
 use gpui_platform::application;
 
-use app::{AppView, CloseTab, NewTab, NextTab, OpenSettings, PrevTab, ToggleSidebar};
+use app::AppView;
 use ssh::SshParams;
 
 /// 개발·시험용 명령줄: `gpui-app --ssh 사용자@호스트[:포트] [--key 키파일]`
@@ -55,14 +55,6 @@ fn main() {
         };
         cx.set_global(settings::Look { load_error, ..settings::Look::new(settings, dark) });
         text_field::bind_keys(cx);
-        cx.bind_keys([
-            KeyBinding::new("ctrl-shift-t", NewTab, None),
-            KeyBinding::new("ctrl-shift-w", CloseTab, None),
-            KeyBinding::new("ctrl-tab", NextTab, None),
-            KeyBinding::new("ctrl-shift-tab", PrevTab, None),
-            KeyBinding::new("ctrl-b", ToggleSidebar, None),
-            KeyBinding::new("ctrl-,", OpenSettings, None),
-        ]);
         let bounds = Bounds::centered(None, size(px(1100.), px(700.)), cx);
         cx.open_window(
             WindowOptions {

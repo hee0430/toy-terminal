@@ -1,6 +1,6 @@
 //! 앱 본체: 탭 바, 프로필 사이드바, 편집 창, 단축키.
 use crate::i18n::{t, t_args};
-use gpui::{AnyView, Context, Entity, Focusable, Window, actions, div, prelude::*, px, rgb, rgba};
+use gpui::{AnyView, Context, Entity, Focusable, Window, div, prelude::*, px, rgb, rgba};
 
 use crate::dialogs::{ConfirmEvent, ConfirmView, PromptEvent, PromptView};
 use crate::master_form::{MasterEvent, MasterForm};
@@ -30,8 +30,6 @@ impl Render for TabGhost {
         div().px_3().py_1().bg(rgb(tab_active_bg())).border_1().border_color(rgb(accent())).text_size(px(13.)).text_color(rgb(text())).child(self.0.clone())
     }
 }
-
-actions!(app, [NewTab, CloseTab, NextTab, PrevTab, ToggleSidebar, OpenSettings]);
 
 /// 마스터 비밀번호 창이 닫힌 뒤(풀렸든 건너뛰었든) 이어서 할 일
 type After = Box<dyn FnOnce(&mut AppView, &mut Window, &mut Context<AppView>)>;
@@ -126,7 +124,7 @@ impl AppView {
         };
         match initial_ssh {
             Some(params) => view.open_ssh(params.host.clone(), params, None, window, cx),
-            None => view.open_profile(&Profile::new("Windows PowerShell", "powershell"), window, cx),
+            None => {}
         }
         view
     }
@@ -227,6 +225,7 @@ impl AppView {
     /// 탭을 닫는다. 아직 실행 중인 세션이면 먼저 확인한다.
     fn request_close(&mut self, tab: Entity<TerminalView>, window: &mut Window, cx: &mut Context<Self>) {
         let dead = tab.read(cx).is_dead();
+        let tab_title = tab.read(cx).title.clone();
         let close = move |this: &mut AppView, window: &mut Window, cx: &mut Context<AppView>| {
             if let Some(ix) = this.tabs.iter().position(|t| *t == tab) {
                 this.close_at(ix, window, cx);
@@ -235,7 +234,8 @@ impl AppView {
         if dead {
             close(self, window, cx);
         } else {
-            self.confirm(t("tabs.closeConfirm"), t("tabs.close"), Box::new(close), window, cx);
+            let name = tab_title;
+            self.confirm(t_args("tabs.closeConfirm", &[("name", &name)]), t("tabs.close"), Box::new(close), window, cx);
         }
     }
 
@@ -276,7 +276,19 @@ impl AppView {
             MenuAction::RenameTab(tab) => self.rename_tab(tab, window, cx),
             MenuAction::Reconnect(tab) => self.reconnect(tab, window, cx),
             MenuAction::CloseTab(tab) => self.request_close(tab, window, cx),
-            MenuAction::CloseAll => self.confirm(t("tabs.closeAllConfirm"), t("tabs.close"), Box::new(|_, _, cx| cx.quit()), window, cx),
+            MenuAction::CloseAll => {
+                let live = self.tabs.iter().filter(|t| !t.read(cx).is_dead()).count();
+                let close_all = |this: &mut AppView, _window: &mut Window, cx: &mut Context<AppView>| {
+                    this.tabs.clear();
+                    this.active = 0;
+                    cx.notify();
+                };
+                if live == 0 {
+                    close_all(self, window, cx);
+                } else {
+                    self.confirm(t_args("tabs.closeAllConfirm", &[("count", &live.to_string())]), t("tabs.close"), Box::new(close_all), window, cx);
+                }
+            }
             MenuAction::ExportTab(tab) => {
                 if let Some(ix) = self.tabs.iter().position(|t| *t == tab) {
                     self.active = ix;
@@ -353,16 +365,16 @@ impl AppView {
         if ix >= self.tabs.len() {
             return;
         }
+        let was_active = ix == self.active;
+        let current = self.tabs.get(self.active).cloned();
         self.tabs.remove(ix);
         if self.tabs.is_empty() {
-            cx.quit();
-            return;
+            self.active = 0;
+            self.menu = None;
+            return cx.notify();
         }
-        let next = if self.active > ix || self.active >= self.tabs.len() {
-            self.active.saturating_sub(1).min(self.tabs.len() - 1)
-        } else {
-            self.active
-        };
+        // 활성 탭을 닫으면 가장 마지막 탭이, 아니면 보던 탭이 그대로 활성
+        let next = if was_active { self.tabs.len() - 1 } else { current.and_then(|c| self.tabs.iter().position(|t| *t == c)).unwrap_or(0) };
         self.select(next, window, cx);
     }
 
@@ -853,9 +865,11 @@ impl Render for AppView {
                 .child(glyph)
         };
         let scroll = self.tab_scroll.clone();
+        let overflow = scroll.max_offset().x > px(1.);
         let scroll_btn = |id: &'static str, glyph: &'static str, dir: f32| {
             let scroll = scroll.clone();
-            div().id(id).flex().items_center().px_2().flex_none().cursor_pointer().child(glyph).hover(|s| s.bg(rgb(hover()))).on_click(move |_, _, cx| {
+            let at_end = if dir < 0. { scroll.offset().x >= px(0.) } else { scroll.offset().x <= -scroll.max_offset().x };
+            div().id(id).flex().items_center().justify_center().w(px(26.)).h_full().flex_none().text_size(px(18.)).when(!overflow, |d| d.invisible()).when(at_end, |d| d.opacity(0.35)).when(!at_end, |d| d.cursor_pointer().hover(|s| s.bg(rgb(hover())))).child(glyph).on_click(move |_, _, cx| {
                 let mut o = scroll.offset();
                 o.x = (o.x - px(dir * 170.)).min(px(0.)).max(-scroll.max_offset().x);
                 scroll.set_offset(o);
@@ -893,7 +907,6 @@ impl Render for AppView {
                             .items_center()
                             .gap_2()
                             .px(px(12.))
-                            .w(px(170.))
                             .flex_none()
                             .border_r_1()
                             .border_color(rgb(line()))
@@ -908,7 +921,8 @@ impl Render for AppView {
                             .when(unread, |d| d.child(div().flex_none().size(px(7.)).rounded_full().bg(rgb(accent()))))
                             .child(
                                 div()
-                                    .flex_1()
+                                    .w(px(113.))
+                                    .flex_none()
                                     .overflow_hidden()
                                     .whitespace_nowrap()
                                     .text_size(px(13.))
@@ -942,21 +956,16 @@ impl Render for AppView {
                     })),
             )
             .child(scroll_btn("tabs-right", "›", 1.0))
-            .child(
-                div().id("new-tab").flex().items_center().px_3().flex_none().cursor_pointer().child("+").hover(|s| s.bg(rgb(hover()))).on_click(cx.listener(|this, _, window, cx| {
-                    this.open_profile(&Profile::new("Windows PowerShell", "powershell"), window, cx)
-                })),
-            )
             // 남는 자리는 창을 끄는 영역
             .child(div().flex_1().h_full().window_control_area(gpui::WindowControlArea::Drag))
             .child(
                 div().id("open-settings").flex().items_center().px_3().flex_none().cursor_pointer().child("⚙").hover(|s| s.bg(rgb(hover()))).on_click(cx.listener(|this, _, window, cx| this.show_settings(window, cx))),
             )
             .child(win_btn("win-min", "—", gpui::WindowControlArea::Min, false))
-            .child(win_btn("win-max", "☐", gpui::WindowControlArea::Max, false))
+            .child(win_btn("win-max", if _w.is_maximized() { "❐" } else { "☐" }, gpui::WindowControlArea::Max, false))
             .child(win_btn("win-close", "✕", gpui::WindowControlArea::Close, true));
 
-        let content = div().flex().flex_row().flex_1().min_h_0().child(div().flex_1().min_w_0().h_full().child(self.tabs[self.active].clone()));
+        let content = div().flex().flex_row().flex_1().min_h_0().child(div().flex_1().min_w_0().h_full().when_some(self.tabs.get(self.active).cloned(), |d, t| d.child(t)));
         let content = if self.sidebar_open { div().flex().flex_row().flex_1().min_h_0().child(self.sidebar(cx)).child(content) } else { content };
 
         div()
@@ -965,25 +974,6 @@ impl Render for AppView {
             .flex()
             .flex_col()
             .bg(rgb(term_bg))
-            .on_action(cx.listener(|this, _: &NewTab, w, cx| this.open_profile(&Profile::new("Windows PowerShell", "powershell"), w, cx)))
-            .on_action(cx.listener(|this, _: &CloseTab, w, cx| {
-                if let Some(tab) = this.tabs.get(this.active).cloned() {
-                    this.request_close(tab, w, cx)
-                }
-            }))
-            .on_action(cx.listener(|this, _: &NextTab, w, cx| {
-                let n = (this.active + 1) % this.tabs.len();
-                this.select(n, w, cx)
-            }))
-            .on_action(cx.listener(|this, _: &PrevTab, w, cx| {
-                let n = (this.active + this.tabs.len() - 1) % this.tabs.len();
-                this.select(n, w, cx)
-            }))
-            .on_action(cx.listener(|this, _: &OpenSettings, w, cx| this.show_settings(w, cx)))
-            .on_action(cx.listener(|this, _: &ToggleSidebar, _, cx| {
-                this.sidebar_open = !this.sidebar_open;
-                cx.notify();
-            }))
             .on_mouse_move(cx.listener(|this, ev: &gpui::MouseMoveEvent, _, cx| {
                 if this.resizing {
                     let max = (f32::from(ev.position.x) - 36.).max(160.);
