@@ -18,6 +18,7 @@ mod profiles;
 mod secrets;
 mod settings;
 mod sftp;
+mod osc7;
 mod sftp_view;
 mod settings_form;
 mod ssh;

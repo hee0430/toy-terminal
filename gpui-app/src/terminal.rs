@@ -65,6 +65,8 @@ pub(crate) enum TerminalEvent {
     KeyPass { name: String, reply: Reply<Option<String>> },
     /// Ctrl+휠: 글자 크기를 이만큼 바꾸자는 요청
     Zoom(i32),
+    /// 셸이 알려 준 현재 폴더 (OSC 7)
+    Cwd(String),
 }
 
 /// 붙여넣을 글에서 제어 문자를 지운다 (탭, 줄바꿈은 남긴다). 글 안의 ESC로 붙여넣기 감싸기를 빠져나가
@@ -166,6 +168,32 @@ pub(crate) struct TerminalView {
     /// SFTP 편집용 임시 폴더 이름과, 이 탭에서 시작한 편집 감시를 멈추는 깃발들
     pub(crate) edit_key: String,
     pub(crate) edit_cancels: Arc<std::sync::Mutex<Vec<Arc<std::sync::atomic::AtomicBool>>>>,
+    /// 셸의 현재 폴더 알림을 읽는 중인 출력 해석기와 마지막 폴더
+    osc7: crate::osc7::Osc7,
+    cwd: Option<String>,
+    /// 사용자가 입력하던 글자가 있다고 추정되는가 (위치 훅을 넣을 때 그 줄을 보존하려고)
+    typed: bool,
+    /// 위치 훅을 셸에 넣었는가 / 전체 화면 프로그램이 끝나면 넣을 예정인가
+    hooked: bool,
+    pending_hook: bool,
+}
+
+/// bash(PROMPT_COMMAND)와 zsh(precmd)에서 프롬프트마다 OSC 7을 내보내게 하는 한 줄.
+/// 앞의 공백은 bash 기록(HISTCONTROL=ignorespace)에 남지 않게 하기 위함.
+const CWD_HOOK: &str = " __toy_cwd(){ printf '\\033]7;file://%s%s\\a' \"$HOSTNAME\" \"$PWD\"; }; if [ -n \"$ZSH_VERSION\" ]; then precmd_functions+=(__toy_cwd); else PROMPT_COMMAND=\"__toy_cwd${PROMPT_COMMAND:+;$PROMPT_COMMAND}\"; fi; __toy_cwd\r";
+
+/// 입력한 바이트로 "입력하던 글자가 있는가"를 갱신한다. Enter, Ctrl+C, Ctrl+U면 비었다고 보고,
+/// 글자·Tab·위아래 화살표(기록 불러오기)면 있다고 본다. Backspace는 바꾸지 않는다.
+fn track_typing(typed: bool, data: &[u8]) -> bool {
+    if data.iter().any(|b| matches!(b, b'\r' | b'\n' | 0x03 | 0x15)) {
+        false
+    } else if data == b"\x7f" {
+        typed
+    } else if data == b"\x1b[A" || data == b"\x1b[B" || data == b"\t" || !data.starts_with(b"\x1b") {
+        true
+    } else {
+        typed
+    }
 }
 
 impl TerminalView {
@@ -209,6 +237,11 @@ impl TerminalView {
             unread: false,
             edit_key: format!("t{}", crate::profiles::new_id().replace(|c: char| !c.is_ascii_alphanumeric(), "")),
             edit_cancels: Arc::new(std::sync::Mutex::new(Vec::new())),
+            osc7: Default::default(),
+            cwd: None,
+            typed: false,
+            hooked: false,
+            pending_hook: false,
         }
     }
 
@@ -342,7 +375,16 @@ impl TerminalView {
         for m in msgs {
             dirty = true;
             match m {
-                UiMsg::Output(bytes) => self.feed(&bytes),
+                UiMsg::Output(bytes) => {
+                    self.feed(&bytes);
+                    for path in self.osc7.push(&bytes) {
+                        // 프롬프트마다 오므로 바뀔 때만 알린다
+                        if self.cwd.as_deref() != Some(path.as_str()) {
+                            self.cwd = Some(path.clone());
+                            cx.emit(TerminalEvent::Cwd(path));
+                        }
+                    }
+                }
                 UiMsg::Ask { text, secret, reply } => {
                     self.feed(text.as_bytes());
                     self.prompt = Some(Prompt { secret, buf: String::new(), reply: Some(reply) });
@@ -361,6 +403,9 @@ impl TerminalView {
                     self.feed(format!("\r\n\x1b[33m[{}]\x1b[0m\r\n", crate::i18n::t("term.ended")).as_bytes());
                 }
             }
+        }
+        if self.pending_hook && !self.in_alt_screen() {
+            self.inject_hook();
         }
         if dirty {
             if !self.visible && !self.unread {
@@ -420,7 +465,37 @@ impl TerminalView {
             term.selection = None;
             term.scroll_display(Scroll::Bottom);
         }
+        self.typed = track_typing(self.typed, &bytes);
         self.transport_write(bytes);
+    }
+
+    pub fn cwd(&self) -> Option<&str> {
+        self.cwd.as_deref()
+    }
+
+    pub fn in_alt_screen(&self) -> bool {
+        self.term.lock().mode().contains(TermMode::ALT_SCREEN)
+    }
+
+    pub fn hooked(&self) -> bool {
+        self.hooked
+    }
+
+    pub fn pending_hook(&self) -> bool {
+        self.pending_hook
+    }
+
+    /// 전체 화면 프로그램이 끝난 뒤에 위치 훅을 넣도록 미루거나(true) 취소한다(false)
+    pub fn set_pending_hook(&mut self, on: bool) {
+        self.pending_hook = on;
+    }
+
+    /// 위치 훅을 셸에 입력한다. 입력하던 줄이 있으면 Ctrl+U로 잘라 두었다가 Ctrl+Y로 되붙여 보존한다.
+    pub fn inject_hook(&mut self) {
+        self.hooked = true;
+        self.pending_hook = false;
+        let data = if self.typed { format!("\x15{CWD_HOOK}\x19") } else { CWD_HOOK.to_string() };
+        self.transport_write(data.into_bytes());
     }
 
     /// 세션이 끝났는가
@@ -1123,6 +1198,20 @@ impl Render for TerminalView {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn 입력하던_글자_추정() {
+        use super::track_typing as tt;
+        assert!(tt(false, b"l"));
+        assert!(!tt(true, b"\r"));
+        assert!(!tt(true, b"\x03"));
+        assert!(!tt(true, b"\x15"));
+        assert!(tt(true, b"\x7f"));
+        assert!(!tt(false, b"\x7f"));
+        assert!(tt(false, b"\x1b[A"));
+        assert!(!tt(false, b"\x1b[C"));
+        assert!(tt(false, b"\t"));
+    }
+
     use super::sanitize_paste;
 
     #[test]

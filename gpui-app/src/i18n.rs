@@ -91,10 +91,10 @@ mod tests {
     #[test]
     fn 값을_채우고_없는_키는_키를_돌려준다() {
         set_lang("ko");
-        assert_eq!(t_args("sftp.deleted", &[("n", "3")]), "3개를 지웠습니다");
+        assert_eq!(t_args("sftp.items", &[("count", "3")]), "3개 항목");
         assert_eq!(t("no.such.key"), "no.such.key");
         set_lang("en-US");
-        assert_eq!(t_args("sftp.deleted", &[("n", "3")]), "Deleted 3 items");
+        assert_eq!(t_args("sftp.items", &[("count", "3")]), "3 items");
         set_lang("ko");
     }
 }

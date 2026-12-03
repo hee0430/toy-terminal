@@ -10,7 +10,7 @@ use crate::secrets::{MIN_MASTER_LEN, Secrets};
 use crate::ssh::SshParams;
 use crate::settings::{self, Look};
 use crate::settings_form::{SettingsEvent, SettingsForm, VaultInfo};
-use crate::sftp_view::{SftpEvent, SftpView};
+use crate::sftp_view::{SftpAct, SftpEvent, SftpView};
 use crate::terminal::{TerminalEvent, TerminalView};
 use crate::widgets::{btn_hover, selected, accent, danger, hover, hover2, line, panel_bg, side_bg, tab_active_bg, text, text_dim};
 
@@ -61,6 +61,7 @@ enum MenuAction {
     DeleteNode(String),
     AddProfile(String),
     AddFolder(String),
+    Sftp(Entity<SftpView>, SftpAct),
 }
 
 struct MenuState {
@@ -79,6 +80,10 @@ pub struct AppView {
     /// profiles.json을 읽지 못했으면 false. 이때 저장하면 깨진 파일을 덮어쓰므로 저장을 막는다.
     profiles_ok: bool,
     sidebar_open: bool,
+    /// 사이드바가 SFTP 패널을 보이는 중인가 (아니면 세션 목록)
+    sftp_pane: bool,
+    /// SSH 탭마다 하나씩 만든 SFTP 패널
+    sftp_views: Vec<(Entity<TerminalView>, Entity<SftpView>)>,
     /// 접속 중인 SSH 탭(아직 화면에 붙지 않음). 접속 중에는 다른 접속을 막는다.
     pending: Option<Entity<TerminalView>>,
     /// 열려 있는 설정 창. 다른 대화상자(마스터 비밀번호 등)가 그 위에 뜨면 `under`에 맡겨 두었다가 닫을 때 되돌린다.
@@ -126,6 +131,8 @@ impl AppView {
             profiles,
             profiles_ok,
             sidebar_open: true,
+            sftp_pane: false,
+            sftp_views: Vec::new(),
             pending: None,
             settings_form: None,
             under: None,
@@ -403,6 +410,8 @@ impl AppView {
             TerminalEvent::Unread => cx.notify(),
             // 접속 단계의 이벤트는 접속을 시작한 곳(`ssh_spawn`)이 따로 받는다
             TerminalEvent::SshConnected | TerminalEvent::SshFailed(_) | TerminalEvent::HostKey { .. } | TerminalEvent::KeyPass { .. } => {}
+            // 셸 위치는 그 탭의 SFTP 패널이 직접 받는다
+            TerminalEvent::Cwd(_) => {}
             TerminalEvent::ConfirmPaste(text) => {
                 let lines = text.trim_end_matches(['\r', '\n']).split(['\r', '\n']).count();
                 let (text, tab) = (text.clone(), this.tabs.get(this.active).cloned());
@@ -510,6 +519,7 @@ impl AppView {
                 }
             }
             MenuAction::Separator => {}
+            MenuAction::Sftp(view, act) => view.update(cx, |v, cx| v.act(act, cx)),
             MenuAction::ExportTab(tab) => {
                 if let Some(ix) = self.tabs.iter().position(|t| *t == tab) {
                     self.active = ix;
@@ -619,6 +629,9 @@ impl AppView {
         self.active = ix;
         self.tab_scroll.scroll_to_item(ix);
         window.focus(&self.tabs[ix].focus_handle(cx), cx);
+        if self.sftp_pane {
+            self.sync_sftp(window, cx);
+        }
         cx.notify();
     }
 
@@ -754,27 +767,51 @@ impl AppView {
     fn on_edit_event(&mut self, ev: crate::edit::EditEvent, window: &mut Window, cx: &mut Context<Self>) {
         match ev {
             crate::edit::EditEvent::Status { name, error } => {
-                self.status = Some(match error {
-                    Some(e) => t_args("sftp.editFailed", &[("name", &name), ("error", &e)]),
-                    None => t_args("sftp.editUploaded", &[("name", &name)]),
-                });
-                cx.notify();
+                match self.active_sftp(cx) {
+                    Some(v) => v.update(cx, |v, cx| v.edit_status(&name, error.as_deref(), cx)),
+                    None => {
+                        self.status = error.map(|e| t_args("sftp.edit.failed", &[("name", &name), ("error", &e)]));
+                        cx.notify();
+                    }
+                }
             }
             crate::edit::EditEvent::Confirm { name, conflict, reply } => {
-                let (msg, ok) = if conflict {
-                    (t_args("sftp.editConflict", &[("name", &name)]), t("sftp.overwrite"))
+                let (title, body, ok) = if conflict {
+                    (t("sftp.edit.conflictTitle"), t_args("sftp.edit.conflictBody", &[("name", &name)]), t("sftp.overwrite"))
                 } else {
-                    (t_args("sftp.editConfirm", &[("name", &name)]), t("sftp.upload"))
+                    (t("sftp.edit.confirmTitle"), t_args("sftp.edit.confirmBody", &[("name", &name)]), t("sftp.upload"))
                 };
-                // 아니오(또는 창이 닫힘)면 reply가 버려져 올리지 않는다
-                self.confirm(msg, ok, Box::new(move |_, _, _| {
-                    let _ = reply.send(true);
+                let options = vec![("cancel".to_string(), t("common.cancel"), Opt::Cancel), ("upload".to_string(), ok, Opt::Ok)];
+                // 취소(또는 창이 닫힘)면 reply가 버려져 올리지 않는다
+                self.choose_dialog(title, vec![body], options, Box::new(move |this, v, _, cx| {
+                    if v == "upload" {
+                        let _ = reply.send(true);
+                    } else if let Some(view) = this.active_sftp(cx) {
+                        view.update(cx, |view, cx| view.edit_skipped(&name, cx));
+                    }
                 }), window, cx);
             }
         }
     }
 
     /// 지금 탭의 터미널 내용(스크롤백 포함)을 텍스트 파일로 저장한다.
+    /// 제목 + 본문 + 버튼들. 고른 버튼의 값으로 `then`을 실행한다 (Esc는 취소 값).
+    fn choose_dialog(&mut self, title: String, lines: Vec<String>, options: Vec<(String, String, Opt)>, then: Box<dyn FnOnce(&mut AppView, String, &mut Window, &mut Context<AppView>)>, window: &mut Window, cx: &mut Context<Self>) {
+        let view = cx.new(|cx| ChooseView::new(title, lines, options, cx));
+        let mut then = Some(then);
+        cx.subscribe_in(&view, window, move |this, _, ev: &ChooseEvent, window, cx| {
+            let ChooseEvent::Picked(v) = ev;
+            this.close_modal(window, cx);
+            if let Some(f) = then.take() {
+                f(this, v.clone(), window, cx);
+            }
+        })
+        .detach();
+        window.focus(&view.focus_handle(cx), cx);
+        self.modal = Some(view.into());
+        cx.notify();
+    }
+
     /// 탭 내용 저장: 범위를 고르고 → 저장 대화상자 `{이름}_{YYYYMMDD_HHmm}.txt`. 어느 쪽에서든 취소할 수 있다.
     fn export_active(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(tab) = self.tabs.get(self.active) else { return };
@@ -810,18 +847,60 @@ impl AppView {
         .detach();
     }
 
-    /// 지금 탭(SSH)의 서버 파일 창을 연다.
+    /// 지금 탭의 SFTP 패널
+    fn active_sftp(&self, _cx: &gpui::App) -> Option<Entity<SftpView>> {
+        let tab = self.tabs.get(self.active)?;
+        self.sftp_views.iter().find(|(t, _)| t == tab).map(|(_, v)| v.clone())
+    }
+
+    /// 사이드바에 SFTP 패널을 보인다 (SSH 탭일 때만)
     fn show_sftp(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(rx) = self.tabs.get(self.active).and_then(|t| t.read(cx).request_sftp()) else {
-            self.status = Some(t("app.sftpNeedsSsh").into());
-            return cx.notify();
-        };
-        let edit = crate::sftp_view::EditCtx { tx: self.edit_tx.clone(), key: self.tabs[self.active].read(cx).edit_key.clone(), cancels: self.tabs[self.active].read(cx).edit_cancels.clone() };
-        let view = cx.new(|cx| SftpView::new(rx, edit, cx));
-        cx.subscribe_in(&view, window, |this, _, _: &SftpEvent, window, cx| this.close_modal(window, cx)).detach();
-        window.focus(&view.focus_handle(cx), cx);
-        self.modal = Some(view.into());
+        self.sidebar_open = true;
+        self.sftp_pane = true;
+        self.sync_sftp(window, cx);
         cx.notify();
+    }
+
+    /// 패널이 보이는 중이면 지금 탭의 패널을 준비해 새로 읽는다. SSH 탭이 아니면 세션 목록으로 돌아간다.
+    fn sync_sftp(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(tab) = self.tabs.get(self.active).cloned() else {
+            self.sftp_pane = false;
+            return;
+        };
+        if !tab.read(cx).is_ssh() {
+            self.sftp_pane = false;
+            return;
+        }
+        if let Some(v) = self.active_sftp(cx) {
+            v.update(cx, |v, cx| v.activated(cx));
+            return;
+        }
+        let edit = crate::sftp_view::EditCtx { tx: self.edit_tx.clone(), key: tab.read(cx).edit_key.clone(), cancels: tab.read(cx).edit_cancels.clone() };
+        let view = cx.new(|cx| SftpView::new(tab.clone(), edit, cx));
+        cx.subscribe_in(&view, window, |this, view, ev: &SftpEvent, window, cx| match ev {
+            SftpEvent::Menu(pos, items) => {
+                let items = items.iter().map(|(l, a)| (l.clone(), MenuAction::Sftp(view.clone(), a.clone()))).collect();
+                this.open_menu(*pos, items, cx);
+            }
+            SftpEvent::Confirm { message, ok, then } => {
+                let (view, then) = (view.clone(), then.clone());
+                this.confirm(message.clone(), ok.clone(), Box::new(move |_, _, cx| view.update(cx, |v, cx| then.call(v, String::new(), cx))), window, cx);
+            }
+            SftpEvent::Choose { title, lines, options, then } => {
+                let (view, then) = (view.clone(), then.clone());
+                this.choose_dialog(title.clone(), lines.clone(), options.clone(), Box::new(move |_, v, _, cx| view.update(cx, |view, cx| then.call(view, v, cx))), window, cx);
+            }
+            SftpEvent::Prompt { title, label, then } => {
+                let (view, then) = (view.clone(), then.clone());
+                this.ask_input(title.clone(), label.clone(), false, window, cx, move |_, answer, _, cx| {
+                    if let Some(a) = answer {
+                        view.update(cx, |v, cx| then.call(v, a, cx));
+                    }
+                });
+            }
+        })
+        .detach();
+        self.sftp_views.push((tab, view));
     }
 
     fn vault_info(&self) -> VaultInfo {
@@ -988,13 +1067,25 @@ impl AppView {
             .bg(rgb(side_bg()))
             .border_r_1()
             .border_color(rgb(line()))
-            .child(side_tab("side-sessions", t("side.sessions"), self.sidebar_open).on_click(cx.listener(|this, _, _, cx| {
-                // 이미 보던 탭을 다시 누르면 접고, 접힌 상태에서 누르면 펼친다
-                this.sidebar_open = !this.sidebar_open;
+            .child(side_tab("side-sessions", t("side.sessions"), self.sidebar_open && !self.sftp_pane).on_click(cx.listener(|this, _, _, cx| {
+                // 이미 보던 탭을 다시 누르면 접고, 접힌 상태에서(또는 다른 패널을 보다가) 누르면 펼쳐 보인다
+                if this.sidebar_open && !this.sftp_pane {
+                    this.sidebar_open = false;
+                } else {
+                    this.sidebar_open = true;
+                    this.sftp_pane = false;
+                }
                 cx.notify();
             })))
             .when(ssh_active, |d| {
-                d.child(side_tab("side-sftp", t("side.sftp"), false).on_click(cx.listener(|this, _, window, cx| this.show_sftp(window, cx))))
+                d.child(side_tab("side-sftp", t("side.sftp"), self.sidebar_open && self.sftp_pane).on_click(cx.listener(|this, _, window, cx| {
+                    if this.sidebar_open && this.sftp_pane {
+                        this.sidebar_open = false;
+                        cx.notify();
+                    } else {
+                        this.show_sftp(window, cx);
+                    }
+                })))
             })
             .child(
                 div()
@@ -1170,7 +1261,12 @@ impl AppView {
         // 하단 상태줄: 접속 중, 실패 등 (항상 위험색, 작은 글자)
         let status = div().flex_none().px(px(8.)).py(px(4.)).min_h(px(18.)).text_size(px(11.)).opacity(0.8).text_color(rgb(danger())).child(self.status.clone().unwrap_or_default());
 
-        let pane = div().w(px(self.sidebar_w)).flex_none().h_full().flex().flex_col().bg(rgb(panel_bg())).border_r_1().border_color(rgb(line())).child(list).child(status);
+        let sftp_body = if self.sftp_pane { self.active_sftp(cx) } else { None };
+        let pane = div().w(px(self.sidebar_w)).flex_none().h_full().flex().flex_col().bg(rgb(panel_bg())).border_r_1().border_color(rgb(line()));
+        let pane = match sftp_body {
+            Some(v) => pane.child(v),
+            None => pane.child(list).child(status),
+        };
         let splitter = div()
             .id("sidebar-splitter")
             .flex_none()
@@ -1215,6 +1311,19 @@ impl Render for AppView {
                         t.unread = false;
                     }
                 });
+            }
+        }
+        // 닫힌 탭의 SFTP 패널을 버리고, 지금 보이는 패널에 알린다
+        let tabs = self.tabs.clone();
+        self.sftp_views.retain(|(t, _)| tabs.contains(t));
+        let ssh_now = self.tabs.get(self.active).is_some_and(|t| t.read(cx).is_ssh());
+        if self.sftp_pane && !ssh_now {
+            self.sftp_pane = false;
+        }
+        for (t, v) in &self.sftp_views {
+            let shown = self.sftp_pane && self.tabs.get(self.active) == Some(t);
+            if v.read(cx).shown != shown {
+                v.update(cx, |v, _| v.shown = shown);
             }
         }
         let win_btn = |id: &'static str, glyph: &'static str, area: gpui::WindowControlArea, close: bool| {
