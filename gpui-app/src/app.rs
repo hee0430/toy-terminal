@@ -143,6 +143,16 @@ impl AppView {
             Err(e) => (profiles::default_tree(), false, Some(e)),
         };
         let status = status.or_else(|| cx.global::<Look>().load_error.clone());
+        // 테마가 "시스템"이면 OS의 밝은/어두운 모드가 바뀔 때 바로 따라간다
+        cx.observe_window_appearance(window, |_, _, cx| {
+            let s = cx.global::<Look>().settings.clone();
+            if s.theme != "dark" && s.theme != "light" {
+                let dark = !matches!(cx.window_appearance(), gpui::WindowAppearance::Light | gpui::WindowAppearance::VibrantLight);
+                cx.set_global(Look::new(s, dark));
+                cx.notify();
+            }
+        })
+        .detach();
         let sidebar_w0 = cx.global::<Look>().settings.sidebar_width as f32;
         // 파일 편집 감시가 보내는 메시지(올릴지 묻기, 결과)를 받아 화면에 보인다
         let (edit_tx, edit_rx) = std::sync::mpsc::channel::<crate::edit::EditEvent>();
@@ -1233,6 +1243,10 @@ impl AppView {
             _ => !matches!(cx.window_appearance(), gpui::WindowAppearance::Light | gpui::WindowAppearance::VibrantLight),
         };
         self.status = settings::save(&s).err();
+        // 스크롤백은 열린 탭에도 바로 적용한다
+        for tab in &self.tabs {
+            tab.update(cx, |t, _| t.set_scrollback(s.scrollback as usize));
+        }
         cx.set_global(Look::new(s, dark));
         cx.notify();
     }

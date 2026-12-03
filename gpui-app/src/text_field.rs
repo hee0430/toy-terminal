@@ -46,6 +46,8 @@ pub fn bind_keys(cx: &mut App) {
 pub enum TextFieldEvent {
     Enter,
     Changed,
+    /// 포커스를 잃었다 (브라우저 입력칸의 change처럼 값을 확정할 때)
+    Blur,
 }
 
 pub struct TextField {
@@ -59,6 +61,7 @@ pub struct TextField {
     last_layout: Option<ShapedLine>,
     last_bounds: Option<Bounds<Pixels>>,
     is_selecting: bool,
+    was_focused: bool,
 }
 
 impl EventEmitter<TextFieldEvent> for TextField {}
@@ -76,6 +79,7 @@ impl TextField {
             last_layout: None,
             last_bounds: None,
             is_selecting: false,
+            was_focused: false,
         }
     }
 
@@ -581,6 +585,10 @@ impl Element for TextElement {
 impl Render for TextField {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let focused = self.focus_handle.is_focused(_window);
+        if self.was_focused && !focused {
+            cx.emit(TextFieldEvent::Blur);
+        }
+        self.was_focused = focused;
         div()
             .key_context("TextField")
             .track_focus(&self.focus_handle)

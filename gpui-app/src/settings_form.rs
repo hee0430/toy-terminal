@@ -182,48 +182,50 @@ impl SettingsForm {
         let editor_path = mk(&t("settings.editor.placeholder"), settings.editor.clone(), cx);
         let scheme_search = mk(&t("settings.colors.search"), String::new(), cx);
 
-        // 바꾸면 바로 적용한다. Enter를 누르면 범위에 맞춘 값으로 입력칸도 고친다.
+        // 입력을 마치면(Enter 또는 포커스를 옮기면) 범위에 맞춘 값으로 입력칸도 고치고 적용한다.
+        // 숫자 칸이 비었거나 숫자가 아니면 0으로 보고 범위에 맞춘다 (브라우저 숫자 입력칸과 같다).
+        fn done(ev: &TextFieldEvent) -> bool {
+            matches!(ev, TextFieldEvent::Enter | TextFieldEvent::Blur)
+        }
         cx.subscribe(&scrollback, |this, f, ev: &TextFieldEvent, cx| {
-            if let Ok(n) = f.read(cx).text().trim().parse::<f64>() {
-                this.settings.scrollback = clamp_scrollback(n);
-                this.commit(cx);
-            }
-            if matches!(ev, TextFieldEvent::Enter) {
+            if done(ev) {
+                this.settings.scrollback = clamp_scrollback(f.read(cx).text().trim().parse::<f64>().unwrap_or(0.));
                 let v = this.settings.scrollback.to_string();
                 f.update(cx, |f, cx| f.set_text(&v, cx));
+                this.commit(cx);
             }
         })
         .detach();
         cx.subscribe(&keepalive, |this, f, ev: &TextFieldEvent, cx| {
-            if let Ok(n) = f.read(cx).text().trim().parse::<f64>() {
-                this.settings.keepalive = clamp_keepalive(n);
-                this.commit(cx);
-            }
-            if matches!(ev, TextFieldEvent::Enter) {
+            if done(ev) {
+                this.settings.keepalive = clamp_keepalive(f.read(cx).text().trim().parse::<f64>().unwrap_or(0.));
                 let v = this.settings.keepalive.to_string();
                 f.update(cx, |f, cx| f.set_text(&v, cx));
+                this.commit(cx);
             }
         })
         .detach();
-        cx.subscribe(&font_family, |this, f, _: &TextFieldEvent, cx| {
-            this.settings.font_family = f.read(cx).text().trim().to_string();
-            this.commit(cx);
+        cx.subscribe(&font_family, |this, f, ev: &TextFieldEvent, cx| {
+            if done(ev) {
+                this.settings.font_family = f.read(cx).text().trim().to_string();
+                this.commit(cx);
+            }
         })
         .detach();
         cx.subscribe(&font_size, |this, f, ev: &TextFieldEvent, cx| {
-            if let Ok(n) = f.read(cx).text().trim().parse::<f64>() {
-                this.settings.font_size = clamp_size(n);
-                this.commit(cx);
-            }
-            if matches!(ev, TextFieldEvent::Enter) {
+            if done(ev) {
+                this.settings.font_size = clamp_size(f.read(cx).text().trim().parse::<f64>().unwrap_or(0.));
                 let v = this.settings.font_size.to_string();
                 f.update(cx, |f, cx| f.set_text(&v, cx));
+                this.commit(cx);
             }
         })
         .detach();
-        cx.subscribe(&editor_path, |this, f, _: &TextFieldEvent, cx| {
-            this.settings.editor = f.read(cx).text().trim().to_string();
-            this.commit(cx);
+        cx.subscribe(&editor_path, |this, f, ev: &TextFieldEvent, cx| {
+            if done(ev) {
+                this.settings.editor = f.read(cx).text().trim().to_string();
+                this.commit(cx);
+            }
         })
         .detach();
         cx.subscribe(&scheme_search, |this, _, _: &TextFieldEvent, cx| this.refilter(false, cx)).detach();
@@ -288,7 +290,12 @@ impl SettingsForm {
         let mk = |ph: String, v: &str, cx: &mut Context<Self>| {
             let f = cx.new(|cx| TextField::new(&ph, false, cx));
             f.update(cx, |f, cx| f.set_text(v, cx));
-            cx.subscribe(&f, |this, _, _: &TextFieldEvent, cx| this.sync_words(cx)).detach();
+            cx.subscribe(&f, |this, _, ev: &TextFieldEvent, cx| {
+                if matches!(ev, TextFieldEvent::Enter | TextFieldEvent::Blur) {
+                    this.sync_words(cx);
+                }
+            })
+            .detach();
             f
         };
         let color = if color.is_empty() { "#ffffff" } else { color };

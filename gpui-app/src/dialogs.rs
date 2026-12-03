@@ -237,6 +237,7 @@ impl SaveRangeView {
                 cx.notify();
             }
             TextFieldEvent::Enter => this.submit(cx),
+            TextFieldEvent::Blur => {}
         })
         .detach();
         Self { total, all: false, field, error: None, focus_handle: cx.focus_handle() }

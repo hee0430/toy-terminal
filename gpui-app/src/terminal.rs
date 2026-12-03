@@ -255,6 +255,11 @@ impl TerminalView {
         }
     }
 
+    /// 설정에서 스크롤백을 바꿨을 때 열린 탭에도 적용한다
+    pub(crate) fn set_scrollback(&mut self, n: usize) {
+        self.term.lock().set_options(Config { scrolling_history: n, ..Config::default() });
+    }
+
     fn new_term(scrollback: usize) -> (Arc<FairMutex<Term<Listener>>>, Listener, Receiver<TermEvent>) {
         let (tx, rx): (Sender<TermEvent>, Receiver<TermEvent>) = channel();
         let listener = Listener(tx);
@@ -537,6 +542,7 @@ impl TerminalView {
                 // 입력이 바뀌면 다시 찾아 가장 아래(최근) 일치로, 엔터는 위쪽(이전) 일치로
                 TextFieldEvent::Changed => this.recompute_search(true, cx),
                 TextFieldEvent::Enter => this.step_search(-1, cx),
+                TextFieldEvent::Blur => {}
             })
             .detach();
             self.search = Some(Search { field, case_sensitive: false, matches: Vec::new(), current: None });
