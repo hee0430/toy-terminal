@@ -135,7 +135,8 @@ struct Prompt {
 struct Search {
     field: Entity<TextField>,
     case_sensitive: bool,
-    matches: Vec<(i32, usize, usize)>,
+    /// 일치마다 그 글자들의 (줄, 칸). 너비 때문에 꺾인 줄에 걸친 일치도 하나로 찾는다.
+    matches: Vec<Vec<(i32, usize)>>,
     current: Option<usize>,
 }
 
@@ -603,10 +604,22 @@ impl TerminalView {
         let word = HighlightWord { text: query.clone(), color: String::new(), bg: String::new(), case_sensitive: s.case_sensitive };
         let mut found = Vec::new();
         if !query.is_empty() {
-            for row in buffer::rows(&*self.term.lock()) {
-                let text: String = row.cells.iter().map(|c| c.1).collect();
+            let rows = buffer::rows(&*self.term.lock());
+            let mut i = 0;
+            while i < rows.len() {
+                // 꺾여서 이어지는 줄은 한 줄로 이어 붙여서 찾는다
+                let mut cells: Vec<(i32, usize, char)> = Vec::new();
+                loop {
+                    let r = &rows[i];
+                    cells.extend(r.cells.iter().map(|(c, ch)| (r.line, *c, *ch)));
+                    i += 1;
+                    if !r.wrapped || i >= rows.len() {
+                        break;
+                    }
+                }
+                let text: String = cells.iter().map(|c| c.2).collect();
                 for m in find_matches(&text, std::slice::from_ref(&word)) {
-                    found.push((row.line, row.cells[m.start].0, m.len));
+                    found.push(cells[m.start..m.start + m.len].iter().map(|c| (c.0, c.1)).collect());
                 }
             }
         }
@@ -634,7 +647,7 @@ impl TerminalView {
 
     /// 현재 일치가 화면 가운데쯤 오도록 스크롤한다.
     fn scroll_to_current(&mut self) {
-        let Some(&(line, _, _)) = self.search.as_ref().and_then(|s| s.current.and_then(|i| s.matches.get(i))) else { return };
+        let Some(&(line, _)) = self.search.as_ref().and_then(|s| s.current.and_then(|i| s.matches.get(i))).and_then(|m| m.first()) else { return };
         let screen = self.metrics.map_or(LINES, |m| m.dims.lines) as i32;
         let mut term = self.term.lock();
         let offset = term.grid().display_offset() as i32;
@@ -650,10 +663,10 @@ impl TerminalView {
     fn search_cells(&self, display_offset: i32, lines: usize) -> std::collections::HashMap<(i32, usize), bool> {
         let mut out = std::collections::HashMap::new();
         let Some(s) = &self.search else { return out };
-        for (i, (line, col, len)) in s.matches.iter().enumerate() {
-            if *line >= -display_offset && *line < -display_offset + lines as i32 {
-                for c in *col..*col + *len {
-                    out.insert((*line, c), s.current == Some(i));
+        for (i, m) in s.matches.iter().enumerate() {
+            for (line, col) in m {
+                if *line >= -display_offset && *line < -display_offset + lines as i32 {
+                    out.insert((*line, *col), s.current == Some(i));
                 }
             }
         }
