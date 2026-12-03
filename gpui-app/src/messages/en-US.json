@@ -13,6 +13,8 @@
     "saveFailed": "Could not save ({path}): {error}"
   },
   "profile": {
+    "saveFailed": "Failed to save: {error}",
+    "loadFailed": "Failed to load profiles: {error}",
     "newTitle": "New profile",
     "editTitle": "Edit profile",
     "field": {

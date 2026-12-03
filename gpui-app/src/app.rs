@@ -141,7 +141,7 @@ impl AppView {
     pub fn new(initial_ssh: Option<SshParams>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let (profiles, profiles_ok, status) = match profiles::load() {
             Ok(p) => (p, true, None),
-            Err(e) => (profiles::default_tree(), false, Some(e)),
+            Err(e) => (profiles::default_tree(), false, Some(t_args("profile.loadFailed", &[("error", &e)]))),
         };
         let status = status.or_else(|| cx.global::<Look>().load_error.clone());
         // 테마가 "시스템"이면 OS의 밝은/어두운 모드가 바뀔 때 바로 따라간다
@@ -150,6 +150,14 @@ impl AppView {
             if s.theme != "dark" && s.theme != "light" {
                 let dark = !matches!(cx.window_appearance(), gpui::WindowAppearance::Light | gpui::WindowAppearance::VibrantLight);
                 cx.set_global(Look::new(s, dark));
+                cx.notify();
+            }
+        })
+        .detach();
+        // 창이 포커스를 잃으면 우클릭 메뉴를 닫는다 (기존의 window blur)
+        cx.observe_window_activation(window, |this, window, cx| {
+            if this.menu.is_some() && !window.is_window_active() {
+                this.menu = None;
                 cx.notify();
             }
         })
@@ -793,7 +801,10 @@ impl AppView {
             self.status = Some(t("app.profilesNotSaved").into());
             return;
         }
-        self.status = profiles::save(&self.profiles).err();
+        // 성공해도 상태줄의 다른 문구는 그대로 둔다 (기존은 실패할 때만 갱신한다)
+        if let Err(e) = profiles::save(&self.profiles) {
+            self.status = Some(t_args("profile.saveFailed", &[("error", &e)]));
+        }
     }
 
     fn show_form(&mut self, profile: Profile, editing: bool, parent: String, window: &mut Window, cx: &mut Context<Self>) {
@@ -1341,7 +1352,7 @@ impl AppView {
             .bg(rgb(side_bg()))
             .border_r_1()
             .border_color(rgb(line()))
-            .child(side_tab("side-sessions", t("side.sessions"), self.sidebar_open && !self.sftp_pane).on_click(cx.listener(|this, _, _, cx| {
+            .child(side_tab("side-sessions", t("side.sessions"), !self.sftp_pane).on_click(cx.listener(|this, _, _, cx| {
                 // 이미 보던 탭을 다시 누르면 접고, 접힌 상태에서(또는 다른 패널을 보다가) 누르면 펼쳐 보인다
                 if this.sidebar_open && !this.sftp_pane {
                     this.sidebar_open = false;
@@ -1352,7 +1363,7 @@ impl AppView {
                 cx.notify();
             })))
             .when(ssh_active, |d| {
-                d.child(side_tab("side-sftp", t("side.sftp"), self.sidebar_open && self.sftp_pane).on_click(cx.listener(|this, _, window, cx| {
+                d.child(side_tab("side-sftp", t("side.sftp"), self.sftp_pane).on_click(cx.listener(|this, _, window, cx| {
                     if this.sidebar_open && this.sftp_pane {
                         this.sidebar_open = false;
                         cx.notify();
@@ -1760,7 +1771,19 @@ impl Render for AppView {
             )
             .child(scroll_btn("tabs-right", "›", 1.0))
             // 남는 자리는 창을 끄는 영역
-            .child(div().flex_1().h_full().window_control_area(gpui::WindowControlArea::Drag))
+            // 마지막 탭 뒤 빈 자리에 놓으면 맨 끝으로 옮긴다 (기존은 끝까지 끌면 맨 끝)
+            .child(
+                div()
+                    .id("tab-tail")
+                    .flex_1()
+                    .h_full()
+                    .window_control_area(gpui::WindowControlArea::Drag)
+                    .drag_over::<DraggedTab>(|s, _, _, _| s.bg(rgb(hover2())))
+                    .on_drop(cx.listener(|this, d: &DraggedTab, window, cx| {
+                        let last = this.tabs.len().saturating_sub(1);
+                        this.move_tab(d.0, last, window, cx);
+                    })),
+            )
             .child(
                 div().id("open-settings").flex().items_center().px_3().flex_none().cursor_pointer().child("⚙").hover(|s| s.bg(rgb(hover()))).on_click(cx.listener(|this, _, window, cx| this.show_settings(window, cx))),
             )

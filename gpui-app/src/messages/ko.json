@@ -13,6 +13,8 @@
     "saveFailed": "저장하지 못했습니다 ({path}): {error}"
   },
   "profile": {
+    "saveFailed": "저장 실패: {error}",
+    "loadFailed": "프로필 불러오기 실패: {error}",
     "newTitle": "새 프로필",
     "editTitle": "프로필 편집",
     "field": {
