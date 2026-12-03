@@ -11,6 +11,9 @@ use crate::widgets::{accent, hover, panel_bg, text, text_dim, button, field, lab
 pub enum SettingsEvent {
     Saved(Box<Settings>),
     Cancelled,
+    /// 비밀번호 저장소 작업은 앱이 맡는다
+    ChangeMaster,
+    ResetVault,
 }
 
 /// 키워드 단어 한 줄: 단어, 글자색, 배경색 (#RRGGBB, 비우면 칠하지 않음), 대소문자 구분
@@ -290,6 +293,26 @@ impl Render for SettingsForm {
             .child(field(t("settings.words"), words))
             .child(field(t("settings.editor"), self.editor.clone()))
             .child(field(t("settings.dblclick"), dblclick))
+            .child(field(
+                t("settings.vault"),
+                div()
+                    .flex()
+                    .flex_row()
+                    .flex_wrap()
+                    .gap_1()
+                    .child(button("vault-change", t("settings.changeMaster"), false).on_click(cx.listener(|_, _, _, cx| cx.emit(SettingsEvent::ChangeMaster))))
+                    .child(button("vault-reset", t("settings.resetVault"), false).on_click(cx.listener(|_, _, _, cx| cx.emit(SettingsEvent::ResetVault))))
+                    .child(button("open-data", t("settings.openData"), false).on_click(|_, _, _| {
+                        if let Ok(dir) = crate::paths::data_dir() {
+                            let _ = std::process::Command::new("explorer").arg(dir).spawn();
+                        }
+                    }))
+                    .child(button("restore-defaults", t("settings.restore"), false).on_click(cx.listener(|this, _, _, cx| {
+                        let mut s = Settings::default();
+                        s.sidebar_width = this.settings.sidebar_width;
+                        cx.emit(SettingsEvent::Saved(Box::new(s)));
+                    }))),
+            ))
             .child(div().text_size(px(11.)).text_color(rgb(text_dim())).child(t("settings.note")))
             .when_some(self.error.clone(), |d, e| d.child(div().text_size(px(12.)).text_color(rgb(crate::widgets::danger())).child(e)))
             .child(

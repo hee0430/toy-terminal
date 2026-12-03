@@ -30,6 +30,8 @@ pub struct ProfileForm {
     password: Entity<TextField>,
     kind: String,
     use_key: bool,
+    /// 이 프로필의 비밀번호가 저장소에 있나 (있으면 지우는 버튼을 보인다)
+    has_saved: bool,
     error: Option<String>,
     focus_handle: FocusHandle,
 }
@@ -63,7 +65,30 @@ impl ProfileForm {
                 forwards.update(cx, |f, cx| f.set_text(&fw.join("; "), cx));
             }
         }
-        Self { target, name, host, port, user, key_path, distro, forwards, password, kind, use_key, error: None, focus_handle: cx.focus_handle() }
+        let has_saved = matches!(&target, FormTarget::Profile(p) if crate::secrets::Secrets::default().ids().contains(&p.id));
+        Self { has_saved, target, name, host, port, user, key_path, distro, forwards, password, kind, use_key, error: None, focus_handle: cx.focus_handle() }
+    }
+
+    /// 키 파일을 찾아보기로 고른다
+    fn browse_key(&mut self, cx: &mut Context<Self>) {
+        let rx = cx.prompt_for_paths(gpui::PathPromptOptions { files: true, directories: false, multiple: false, prompt: None });
+        cx.spawn(async move |this, cx| {
+            if let Ok(Ok(Some(paths))) = rx.await {
+                if let Some(p) = paths.first() {
+                    let s = p.to_string_lossy().to_string();
+                    let _ = this.update(cx, |this, cx| this.key_path.update(cx, |f, cx| f.set_text(&s, cx)));
+                }
+            }
+        })
+        .detach();
+    }
+
+    fn delete_saved(&mut self, cx: &mut Context<Self>) {
+        if let FormTarget::Profile(p) = &self.target {
+            self.error = crate::secrets::Secrets::default().delete(&p.id).err();
+            self.has_saved = self.error.is_some();
+        }
+        cx.notify();
     }
 
     fn text(entity: &Entity<TextField>, cx: &Context<Self>) -> String {
@@ -172,9 +197,13 @@ impl Render for ProfileForm {
                         .child(field(t("profile.user"), self.user.clone()))
                         .child(field(t("profile.auth"), auth));
                     if self.use_key {
-                        body = body.child(field(t("profile.keyPath"), self.key_path.clone()));
+                        let browse = button("browse-key", t("profile.browse"), false).on_click(cx.listener(|this, _, _, cx| this.browse_key(cx)));
+                        body = body.child(field(t("profile.keyPath"), div().flex().flex_row().gap_2().child(div().flex_1().child(self.key_path.clone())).child(browse)));
                     } else {
                         body = body.child(field(t("profile.savePassword"), self.password.clone()));
+                        if self.has_saved {
+                            body = body.child(div().flex().flex_row().child(button("del-saved", t("profile.deleteSaved"), false).on_click(cx.listener(|this, _, _, cx| this.delete_saved(cx)))));
+                        }
                     }
                     body = body.child(field(t("profile.forwards"), self.forwards.clone()));
                 }

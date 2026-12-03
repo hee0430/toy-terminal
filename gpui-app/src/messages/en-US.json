@@ -41,7 +41,9 @@
     "keyPath": "Key file path",
     "savePassword": "Save password (encrypted with the master password)",
     "forwards": "Port forwarding (separate with ;)",
-    "distro": "WSL distro"
+    "distro": "WSL distro",
+    "browse": "Browse",
+    "deleteSaved": "Delete saved password"
   },
   "settings": {
     "title": "Settings",
@@ -73,7 +75,12 @@
     "dblclick": "Double-click on SFTP files",
     "dblEditDownload": "Edit + download",
     "dblEdit": "Edit only",
-    "dblNone": "None"
+    "dblNone": "None",
+    "vault": "Password vault and data",
+    "changeMaster": "Change master password",
+    "resetVault": "Reset vault",
+    "openData": "Open data folder",
+    "restore": "Restore defaults"
   },
   "master": {
     "title": "Master password",
@@ -148,5 +155,11 @@
     "delete": "Delete",
     "addProfile": "Add session",
     "addFolder": "Add folder"
+  },
+  "vault": {
+    "resetConfirm": "This deletes all saved passwords and the master password. It cannot be undone. Continue?",
+    "resetDone": "The password vault was reset",
+    "noVault": "There is no master password yet",
+    "changed": "The master password was changed"
   }
 }

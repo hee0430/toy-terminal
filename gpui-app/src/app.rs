@@ -540,13 +540,86 @@ impl AppView {
         let current = cx.global::<Look>().settings.clone();
         let form = cx.new(|cx| SettingsForm::new(current, cx));
         cx.subscribe_in(&form, window, |this, _, ev: &SettingsEvent, window, cx| {
-            if let SettingsEvent::Saved(s) = ev {
-                this.apply_settings((**s).clone(), cx);
+            match ev {
+                SettingsEvent::Saved(s) => this.apply_settings((**s).clone(), cx),
+                SettingsEvent::ChangeMaster => {
+                    this.close_modal(window, cx);
+                    return this.change_master(window, cx);
+                }
+                SettingsEvent::ResetVault => {
+                    this.close_modal(window, cx);
+                    return this.confirm(
+                        t("vault.resetConfirm"),
+                        t("common.delete"),
+                        Box::new(|this, _, cx| {
+                            this.status = Some(match this.secrets.reset() {
+                                Ok(()) => t("vault.resetDone"),
+                                Err(e) => e,
+                            });
+                            cx.notify();
+                        }),
+                        window,
+                        cx,
+                    );
+                }
+                SettingsEvent::Cancelled => {}
             }
             this.close_modal(window, cx);
         })
         .detach();
         window.focus(&form.focus_handle(cx), cx);
+        self.modal = Some(form.into());
+        cx.notify();
+    }
+
+    /// 마스터 비밀번호 바꾸기: 지금 것을 확인한 뒤 새 것을 두 번 받는다.
+    fn change_master(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !matches!(self.secrets.exists(), Ok(true)) {
+            self.status = Some(t("vault.noVault"));
+            return cx.notify();
+        }
+        let form = cx.new(|cx| MasterForm::new(false, cx));
+        let handle = form.clone();
+        cx.subscribe_in(&form, window, move |this, _, ev: &MasterEvent, window, cx| match ev {
+            MasterEvent::Cancelled => this.close_modal(window, cx),
+            MasterEvent::Submit(old, _) => match this.secrets.unlock(old) {
+                Ok(()) => {
+                    this.close_modal(window, cx);
+                    this.ask_new_master(old.clone(), window, cx);
+                }
+                Err(e) => handle.update(cx, |f, cx| f.set_error(e, cx)),
+            },
+        })
+        .detach();
+        window.focus(&form.read(cx).first_focus(cx), cx);
+        self.modal = Some(form.into());
+        cx.notify();
+    }
+
+    fn ask_new_master(&mut self, old: String, window: &mut Window, cx: &mut Context<Self>) {
+        let form = cx.new(|cx| MasterForm::new(true, cx));
+        let handle = form.clone();
+        cx.subscribe_in(&form, window, move |this, _, ev: &MasterEvent, window, cx| match ev {
+            MasterEvent::Cancelled => this.close_modal(window, cx),
+            MasterEvent::Submit(new, confirm) => {
+                let result = if new != confirm {
+                    Err(t("master.mismatch").to_string())
+                } else if new.chars().count() < MIN_MASTER_LEN {
+                    Err(t_args("master.tooShort", &[("n", &MIN_MASTER_LEN.to_string())]))
+                } else {
+                    this.secrets.change_master(&old, new)
+                };
+                match result {
+                    Ok(()) => {
+                        this.status = Some(t("vault.changed"));
+                        this.close_modal(window, cx);
+                    }
+                    Err(e) => handle.update(cx, |f, cx| f.set_error(e, cx)),
+                }
+            }
+        })
+        .detach();
+        window.focus(&form.read(cx).first_focus(cx), cx);
         self.modal = Some(form.into());
         cx.notify();
     }

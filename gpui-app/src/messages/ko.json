@@ -41,7 +41,9 @@
     "keyPath": "키 파일 경로",
     "savePassword": "비밀번호 저장 (마스터 비밀번호로 암호화)",
     "forwards": "포트 포워딩 (; 로 구분)",
-    "distro": "WSL 배포판"
+    "distro": "WSL 배포판",
+    "browse": "찾아보기",
+    "deleteSaved": "저장된 비밀번호 삭제"
   },
   "settings": {
     "title": "설정",
@@ -73,7 +75,12 @@
     "dblclick": "SFTP 파일 더블클릭",
     "dblEditDownload": "편집 + 다운로드",
     "dblEdit": "편집만",
-    "dblNone": "없음"
+    "dblNone": "없음",
+    "vault": "비밀번호 저장소와 데이터",
+    "changeMaster": "마스터 비밀번호 변경",
+    "resetVault": "저장소 초기화",
+    "openData": "데이터 폴더 열기",
+    "restore": "기본값으로 되돌리기"
   },
   "master": {
     "title": "마스터 비밀번호",
@@ -148,5 +155,11 @@
     "delete": "삭제",
     "addProfile": "세션 추가",
     "addFolder": "폴더 추가"
+  },
+  "vault": {
+    "resetConfirm": "저장된 모든 비밀번호와 마스터 비밀번호를 지웁니다. 되돌릴 수 없습니다. 계속할까요?",
+    "resetDone": "비밀번호 저장소를 초기화했습니다",
+    "noVault": "아직 마스터 비밀번호가 없습니다",
+    "changed": "마스터 비밀번호를 바꿨습니다"
   }
 }
