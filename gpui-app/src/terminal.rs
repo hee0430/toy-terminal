@@ -35,6 +35,8 @@ use crate::ssh::{self, SshParams, UiMsg};
 pub(crate) enum TerminalEvent {
     /// 줄바꿈이 든 붙여넣기: 확인을 받은 뒤 `paste_confirmed`로 보낸다
     ConfirmPaste(String),
+    /// 보이지 않던 탭에 새 출력이 생겼다
+    Unread,
     /// Ctrl+휠: 글자 크기를 이만큼 바꾸자는 요청
     Zoom(i32),
 }
@@ -128,6 +130,9 @@ pub(crate) struct TerminalView {
     selecting: bool,
     scroll_acc: f32,
     _poll: gpui::Task<()>,
+    /// 화면에 보이는 탭인가, 보이지 않는 동안 새 출력이 있었나 (탭의 파란 점)
+    pub(crate) visible: bool,
+    pub(crate) unread: bool,
     /// SFTP 편집용 임시 폴더 이름과, 이 탭에서 시작한 편집 감시를 멈추는 깃발들
     pub(crate) edit_key: String,
     pub(crate) edit_cancels: Arc<std::sync::Mutex<Vec<Arc<std::sync::atomic::AtomicBool>>>>,
@@ -168,6 +173,8 @@ impl TerminalView {
             selecting: false,
             scroll_acc: 0.0,
             _poll: poll,
+            visible: true,
+            unread: false,
             edit_key: format!("t{}", crate::profiles::new_id().replace(|c: char| !c.is_ascii_alphanumeric(), "")),
             edit_cancels: Arc::new(std::sync::Mutex::new(Vec::new())),
         }
@@ -298,6 +305,10 @@ impl TerminalView {
             }
         }
         if dirty {
+            if !self.visible && !self.unread {
+                self.unread = true;
+                cx.emit(TerminalEvent::Unread);
+            }
             cx.notify();
         }
     }

@@ -12,7 +12,24 @@ use crate::settings::{self, Look};
 use crate::settings_form::{SettingsEvent, SettingsForm};
 use crate::sftp_view::{SftpEvent, SftpView};
 use crate::terminal::{TerminalEvent, TerminalView};
-use crate::widgets::{accent, danger, hover, hover2, line, panel_bg, side_bg, tab_active_bg, text, text_dim};
+use crate::widgets::{selected, accent, danger, hover, hover2, line, panel_bg, side_bg, tab_active_bg, text, text_dim};
+
+/// 탭을 끌어 순서를 바꿀 때 끄는 값
+#[derive(Clone)]
+struct DraggedTab(usize);
+
+/// 끌고 있는 탭 모양
+struct TabGhost(String);
+
+/// 사이드바에서 끌고 있는 프로필/폴더
+#[derive(Clone)]
+struct DraggedNode(String, String);
+
+impl Render for TabGhost {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div().px_3().py_1().bg(rgb(tab_active_bg())).border_1().border_color(rgb(accent())).text_size(px(13.)).text_color(rgb(text())).child(self.0.clone())
+    }
+}
 
 actions!(app, [NewTab, CloseTab, NextTab, PrevTab, ToggleSidebar, OpenSettings]);
 
@@ -59,6 +76,9 @@ pub struct AppView {
     profiles_ok: bool,
     sidebar_open: bool,
     sidebar_w: f32,
+    tab_scroll: gpui::ScrollHandle,
+    /// 프로필을 끌고 있을 때 놓일 자리 (대상 id, 앞/뒤/안)
+    drop_hint: Option<(String, profiles::DropPos)>,
     resizing: bool,
     modal: Option<AnyView>,
     /// 삭제 확인을 기다리는 항목 id (한 번 더 누르면 지운다)
@@ -97,6 +117,8 @@ impl AppView {
             profiles_ok,
             sidebar_open: true,
             sidebar_w: sidebar_w0,
+            tab_scroll: gpui::ScrollHandle::new(),
+            drop_hint: None,
             resizing: false,
             modal: None,
 
@@ -162,6 +184,7 @@ impl AppView {
                     this.apply_settings(s, cx);
                 }
             }
+            TerminalEvent::Unread => cx.notify(),
             TerminalEvent::ConfirmPaste(text) => {
                 let lines = text.trim_end_matches(['\r', '\n']).split(['\r', '\n']).count();
                 let (text, tab) = (text.clone(), this.tabs.get(this.active).cloned());
@@ -307,8 +330,21 @@ impl AppView {
         cx.notify();
     }
 
+    /// 탭 `from`을 `to` 자리로 옮긴다 (보던 탭은 그대로 보인다)
+    fn move_tab(&mut self, from: usize, to: usize, window: &mut Window, cx: &mut Context<Self>) {
+        if from == to || from >= self.tabs.len() || to >= self.tabs.len() {
+            return;
+        }
+        let current = self.tabs[self.active].clone();
+        let tab = self.tabs.remove(from);
+        self.tabs.insert(to, tab);
+        let ix = self.tabs.iter().position(|t| *t == current).unwrap_or(0);
+        self.select(ix, window, cx);
+    }
+
     fn select(&mut self, ix: usize, window: &mut Window, cx: &mut Context<Self>) {
         self.active = ix;
+        self.tab_scroll.scroll_to_item(ix);
         window.focus(&self.tabs[ix].focus_handle(cx), cx);
         cx.notify();
     }
@@ -587,6 +623,10 @@ impl AppView {
                 };
                 let open_id = id.clone();
                 let open_node = node.clone();
+                let is_folder = matches!(node, Node::Folder(_));
+                let hint = self.drop_hint.as_ref().filter(|(h, _)| *h == id).map(|(_, p)| *p);
+                let (drag_id, hover_id, drop_id) = (id.clone(), id.clone(), id.clone());
+                let ghost = title.clone();
                 let menu_items: Vec<(String, MenuAction)> = match &node {
                     Node::Folder(f) => vec![
                         (t("menu.addProfile"), MenuAction::AddProfile(f.id.clone())),
@@ -613,6 +653,41 @@ impl AppView {
                     .text_size(px(13.))
                     .text_color(rgb(text()))
                     .hover(|s| s.bg(rgb(hover())))
+                    .when(hint == Some(profiles::DropPos::Before), |d| d.border_t_2().border_color(rgb(accent())))
+                    .when(hint == Some(profiles::DropPos::After), |d| d.border_b_2().border_color(rgb(accent())))
+                    .when(hint == Some(profiles::DropPos::Inside), |d| d.bg(rgb(selected())))
+                    .on_drag(DraggedNode(drag_id, ghost.clone()), move |d, _, _, cx| {
+                        let name = d.1.clone();
+                        cx.new(|_| TabGhost(name))
+                    })
+                    .on_drag_move(cx.listener(move |this, ev: &gpui::DragMoveEvent<DraggedNode>, _, cx| {
+                        if !ev.bounds.contains(&ev.event.position) {
+                            return;
+                        }
+                        let rel = f32::from(ev.event.position.y - ev.bounds.origin.y) / f32::from(ev.bounds.size.height).max(1.);
+                        let pos = if is_folder {
+                            if rel < 0.25 { profiles::DropPos::Before } else if rel > 0.75 { profiles::DropPos::After } else { profiles::DropPos::Inside }
+                        } else if rel < 0.5 {
+                            profiles::DropPos::Before
+                        } else {
+                            profiles::DropPos::After
+                        };
+                        let next = Some((hover_id.clone(), pos));
+                        if this.drop_hint != next {
+                            this.drop_hint = next;
+                            cx.notify();
+                        }
+                    }))
+                    .on_drop(cx.listener(move |this, d: &DraggedNode, _, cx| {
+                        let pos = match this.drop_hint.take() {
+                            Some((h, p)) if h == drop_id => p,
+                            _ => profiles::DropPos::After,
+                        };
+                        if this.profiles.move_node(&d.0, &drop_id, pos) {
+                            this.persist();
+                        }
+                        cx.notify();
+                    }))
                     .child(div().flex_none().child(icon))
                     .child(div().overflow_hidden().whitespace_nowrap().child(title))
                     .on_mouse_down(gpui::MouseButton::Right, cx.listener(move |this, ev: &gpui::MouseDownEvent, _, cx| {
@@ -677,6 +752,19 @@ impl AppView {
 impl Render for AppView {
     fn render(&mut self, _w: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let term_bg = cx.global::<Look>().palette.bg;
+        // 보이는 탭만 "보임"으로 표시하고, 지금 탭의 안 읽음 점은 지운다
+        for (i, tab) in self.tabs.iter().enumerate() {
+            let active = i == self.active;
+            let (vis, unread) = { let t = tab.read(cx); (t.visible, t.unread) };
+            if vis != active || (active && unread) {
+                tab.update(cx, |t, _| {
+                    t.visible = active;
+                    if active {
+                        t.unread = false;
+                    }
+                });
+            }
+        }
         let win_btn = |id: &'static str, glyph: &'static str, area: gpui::WindowControlArea, close: bool| {
             div()
                 .id(id)
@@ -691,6 +779,16 @@ impl Render for AppView {
                 .hover(move |s| if close { s.bg(rgb(0xe81123)).text_color(rgb(0xffffff)) } else { s.bg(rgb(hover2())) })
                 .child(glyph)
         };
+        let scroll = self.tab_scroll.clone();
+        let scroll_btn = |id: &'static str, glyph: &'static str, dir: f32| {
+            let scroll = scroll.clone();
+            div().id(id).flex().items_center().px_2().flex_none().cursor_pointer().child(glyph).hover(|s| s.bg(rgb(hover()))).on_click(move |_, _, cx| {
+                let mut o = scroll.offset();
+                o.x = (o.x - px(dir * 170.)).min(px(0.)).max(-scroll.max_offset().x);
+                scroll.set_offset(o);
+                cx.refresh_windows();
+            })
+        };
         let tab_bar = div()
             .flex()
             .flex_row()
@@ -700,16 +798,21 @@ impl Render for AppView {
             .border_b_1()
             .border_color(rgb(line()))
             .text_color(rgb(text()))
+            .child(scroll_btn("tabs-left", "‹", -1.0))
             .child(
                 div()
+                    .id("tab-strip")
                     .flex()
                     .flex_row()
                     .h_full()
                     .min_w_0()
-                    .overflow_hidden()
+                    .overflow_x_scroll()
+                    .track_scroll(&self.tab_scroll)
                     .children(self.tabs.iter().enumerate().map(|(i, tab)| {
                         let active = i == self.active;
                         let dead = tab.read(cx).is_dead();
+                        let unread = tab.read(cx).unread && !active;
+                        let title = tab.read(cx).title.clone();
                         div()
                             .id(("tab", i))
                             .flex()
@@ -726,6 +829,10 @@ impl Render for AppView {
                             .bg(if active { rgb(tab_active_bg()) } else { rgb(panel_bg()) })
                             .cursor_pointer()
                             .hover(|s| if active { s } else { s.bg(rgb(hover())) })
+                            .on_drag(DraggedTab(i), move |_, _, _, cx| cx.new(|_| TabGhost(title.clone())))
+                            .drag_over::<DraggedTab>(|s, _, _, _| s.bg(rgb(hover2())))
+                            .on_drop(cx.listener(move |this, d: &DraggedTab, window, cx| this.move_tab(d.0, i, window, cx)))
+                            .when(unread, |d| d.child(div().flex_none().size(px(7.)).rounded_full().bg(rgb(accent()))))
                             .child(
                                 div()
                                     .flex_1()
@@ -761,6 +868,7 @@ impl Render for AppView {
                             .on_click(cx.listener(move |this, _, window, cx| this.select(i, window, cx)))
                     })),
             )
+            .child(scroll_btn("tabs-right", "›", 1.0))
             .child(
                 div().id("new-tab").flex().items_center().px_3().flex_none().cursor_pointer().child("+").hover(|s| s.bg(rgb(hover()))).on_click(cx.listener(|this, _, window, cx| {
                     this.open_profile(&Profile::new("Windows PowerShell", "powershell"), window, cx)
@@ -811,6 +919,9 @@ impl Render for AppView {
                 }
             }))
             .on_mouse_up(gpui::MouseButton::Left, cx.listener(|this, _, _, cx| {
+                if this.drop_hint.take().is_some() {
+                    cx.notify();
+                }
                 if this.resizing {
                     this.resizing = false;
                     this.save_sidebar_width(cx);

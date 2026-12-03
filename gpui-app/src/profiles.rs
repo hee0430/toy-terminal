@@ -107,6 +107,20 @@ pub fn default_tree() -> Folder {
     Folder { id: "root".into(), name: String::new(), open: true, children: vec![Node::Folder(local)] }
 }
 
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum DropPos {
+    Before,
+    After,
+    Inside,
+}
+
+fn node_id(n: &Node) -> &str {
+    match n {
+        Node::Profile(p) => &p.id,
+        Node::Folder(f) => &f.id,
+    }
+}
+
 impl Folder {
     /// id로 찾는다 (자기 자신 포함하지 않음)
     pub fn find_profile(&self, id: &str) -> Option<&Profile> {
@@ -160,6 +174,67 @@ impl Folder {
             Node::Folder(f) => f.remove(id),
             _ => false,
         })
+    }
+
+    fn contains(&self, id: &str) -> bool {
+        self.children.iter().any(|n| match n {
+            Node::Profile(p) => p.id == id,
+            Node::Folder(f) => f.id == id || f.contains(id),
+        })
+    }
+
+    fn take(&mut self, id: &str) -> Option<Node> {
+        if let Some(i) = self.children.iter().position(|n| node_id(n) == id) {
+            return Some(self.children.remove(i));
+        }
+        self.children.iter_mut().find_map(|n| match n {
+            Node::Folder(f) => f.take(id),
+            _ => None,
+        })
+    }
+
+    fn insert_rel(&mut self, target: &str, node: Node, pos: DropPos) -> Result<(), Node> {
+        if let Some(i) = self.children.iter().position(|n| node_id(n) == target) {
+            match (pos, &mut self.children[i]) {
+                (DropPos::Inside, Node::Folder(f)) => {
+                    f.open = true;
+                    f.children.push(node);
+                }
+                (DropPos::After, _) => self.children.insert(i + 1, node),
+                _ => self.children.insert(i, node),
+            }
+            return Ok(());
+        }
+        let mut node = node;
+        for n in &mut self.children {
+            if let Node::Folder(f) = n {
+                match f.insert_rel(target, node, pos) {
+                    Ok(()) => return Ok(()),
+                    Err(back) => node = back,
+                }
+            }
+        }
+        Err(node)
+    }
+
+    /// `id` 항목을 `target`의 앞/뒤/안으로 옮긴다. 자기 자신이나 자기 하위 폴더 안으로는 옮기지 않는다.
+    pub fn move_node(&mut self, id: &str, target: &str, pos: DropPos) -> bool {
+        if id == target || id == "root" {
+            return false;
+        }
+        // 폴더를 자기 하위로 옮길 수 없다
+        if self.find_folder_mut(id).is_some_and(|f| f.contains(target)) {
+            return false;
+        }
+        let Some(node) = self.take(id) else { return false };
+        match self.insert_rel(target, node, pos) {
+            Ok(()) => true,
+            Err(node) => {
+                // 대상이 없으면 맨 뒤에 되돌린다
+                self.children.push(node);
+                false
+            }
+        }
     }
 
     /// 화면에 그릴 순서대로 (깊이, 항목) 목록. 닫힌 폴더의 내용은 건너뛴다.
@@ -250,6 +325,32 @@ pub fn format_forward(f: &Forward) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn tree() -> Folder {
+        let p = |id: &str| Node::Profile(Profile { id: id.into(), name: id.into(), ..Default::default() });
+        let f = |id: &str, c: Vec<Node>| Node::Folder(Folder { id: id.into(), name: id.into(), open: true, children: c });
+        Folder { id: "root".into(), name: String::new(), open: true, children: vec![f("A", vec![p("a1"), f("B", vec![p("b1")])]), p("x")] }
+    }
+
+    fn ids(f: &Folder) -> Vec<String> {
+        f.visible_rows().iter().map(|(d, n)| format!("{}{}", d, node_id(n))).collect()
+    }
+
+    #[test]
+    fn 이동은_앞_뒤_안으로_옮기고_자기_하위로는_막는다() {
+        let mut t = tree();
+        assert!(t.move_node("x", "a1", DropPos::Before));
+        assert_eq!(ids(&t), ["0A", "1x", "1a1", "1B", "2b1"]);
+        assert!(t.move_node("a1", "b1", DropPos::After));
+        assert_eq!(ids(&t), ["0A", "1x", "1B", "2b1", "2a1"]);
+        assert!(t.move_node("x", "B", DropPos::Inside));
+        assert_eq!(ids(&t), ["0A", "1B", "2b1", "2a1", "2x"]);
+        // 폴더를 자기 하위 폴더 안으로, 자기 자신 안으로
+        assert!(!t.move_node("A", "B", DropPos::Inside));
+        assert!(!t.move_node("A", "b1", DropPos::Before));
+        assert!(!t.move_node("A", "A", DropPos::After));
+        assert_eq!(ids(&t), ["0A", "1B", "2b1", "2a1", "2x"]);
+    }
 
     #[test]
     fn 포워딩_줄을_읽는다() {
