@@ -613,19 +613,6 @@ impl TerminalView {
         out
     }
 
-    fn copy_selection(&mut self, cx: &mut Context<Self>) -> bool {
-        let text = self.term.lock().selection_to_string();
-        match text {
-            Some(t) if !t.is_empty() => {
-                cx.write_to_clipboard(ClipboardItem::new_string(t));
-                self.term.lock().selection = None;
-                cx.notify();
-                true
-            }
-            _ => false,
-        }
-    }
-
     fn paste(&mut self, cx: &mut Context<Self>) {
         let Some(text) = cx.read_from_clipboard().and_then(|i| i.text()) else {
             return;
@@ -750,42 +737,22 @@ impl TerminalView {
                 return;
             }
         }
-        // 복사: Ctrl+Shift+C, 또는 선택이 있을 때 Ctrl+C. 붙여넣기: Ctrl+V, Ctrl+Shift+V
-        if m.control && k.key == "c" {
-            let has_selection = self.term.lock().selection.is_some();
-            if (m.shift || has_selection) && (self.copy_selection(cx) || m.shift) {
-                return;
-            }
-        }
+        // 붙여넣기: Ctrl+V (복사는 선택만 하면 자동으로 되고, Ctrl+C는 항상 ^C다)
         if m.control && k.key == "v" {
             self.paste(cx);
             return;
         }
-        let seq: Option<&'static [u8]> = match k.key.as_str() {
-            "enter" => Some(b"\r"),
-            "backspace" => Some(b"\x7f"),
-            "tab" => Some(b"\t"),
-            "escape" => Some(b"\x1b"),
-            "up" => Some(b"\x1b[A"),
-            "down" => Some(b"\x1b[B"),
-            "right" => Some(b"\x1b[C"),
-            "left" => Some(b"\x1b[D"),
-            "home" => Some(b"\x1b[H"),
-            "end" => Some(b"\x1b[F"),
-            "delete" => Some(b"\x1b[3~"),
-            "pageup" => Some(b"\x1b[5~"),
-            "pagedown" => Some(b"\x1b[6~"),
-            _ => None,
-        };
-        if let Some(seq) = seq {
-            self.send(seq.to_vec(), cx);
+        // Shift+PageUp/Down: 버퍼를 스크롤
+        if m.shift && !m.control && !m.alt && (k.key == "pageup" || k.key == "pagedown") {
+            let s = if k.key == "pageup" { Scroll::PageUp } else { Scroll::PageDown };
+            self.term.lock().scroll_display(s);
+            cx.notify();
             return;
         }
-        if m.control && k.key.len() == 1 {
-            let c = k.key.as_bytes()[0];
-            if c.is_ascii_lowercase() {
-                self.send(vec![c - b'a' + 1], cx);
-            }
+        let app_cursor = self.term.lock().mode().contains(TermMode::APP_CURSOR);
+        let mods = KeyMods { shift: m.shift, alt: m.alt, ctrl: m.control };
+        if let Some(bytes) = key_bytes(&k.key, k.key_char.as_deref(), mods, app_cursor) {
+            self.send(bytes, cx);
         }
     }
 
@@ -1209,10 +1176,143 @@ impl Render for TerminalView {
             .children(bar)
     }
 }
+/// 눌린 보조키
+#[derive(Clone, Copy, Default)]
+struct KeyMods {
+    shift: bool,
+    alt: bool,
+    ctrl: bool,
+}
 
+/// 문자로 입력되지 않는 키를 셸로 보낼 바이트로 바꾼다 (xterm과 같은 규칙).
+/// `key`는 GPUI의 키 이름, `key_char`는 그 키가 만드는 글자. 일반 글자(보조키 없음)는 None.
+fn key_bytes(key: &str, key_char: Option<&str>, m: KeyMods, app_cursor: bool) -> Option<Vec<u8>> {
+    // CSI 수정자 값: 1 + shift(1) + alt(2) + ctrl(4)
+    let md = 1 + m.shift as u8 + 2 * m.alt as u8 + 4 * m.ctrl as u8;
+    let modded = md > 1;
+    let s = |v: &str| Some(v.as_bytes().to_vec());
+    // 수정자가 붙는 `\x1b[1;{m}{final}` / `\x1b[{n};{m}~` 꼴
+    let cursor = |fin: char| -> Option<Vec<u8>> {
+        if modded {
+            s(&format!("\x1b[1;{md}{fin}"))
+        } else if app_cursor {
+            s(&format!("\x1bO{fin}"))
+        } else {
+            s(&format!("\x1b[{fin}"))
+        }
+    };
+    let tilde = |n: u8| -> Option<Vec<u8>> {
+        if modded {
+            s(&format!("\x1b[{n};{md}~"))
+        } else {
+            s(&format!("\x1b[{n}~"))
+        }
+    };
+    let ss3 = |fin: char| -> Option<Vec<u8>> {
+        if modded { s(&format!("\x1b[1;{md}{fin}")) } else { s(&format!("\x1bO{fin}")) }
+    };
+    let with_alt = |mut v: Vec<u8>| {
+        if m.alt {
+            v.insert(0, 0x1b);
+        }
+        Some(v)
+    };
+    match key {
+        "enter" => with_alt(b"\r".to_vec()),
+        "backspace" => {
+            if m.ctrl {
+                with_alt(vec![0x08])
+            } else {
+                with_alt(vec![0x7f])
+            }
+        }
+        "tab" => {
+            if m.shift { s("\x1b[Z") } else { with_alt(b"\t".to_vec()) }
+        }
+        "escape" => with_alt(vec![0x1b]),
+        "up" => cursor('A'),
+        "down" => cursor('B'),
+        "right" => cursor('C'),
+        "left" => cursor('D'),
+        "home" => cursor('H'),
+        "end" => cursor('F'),
+        "insert" => tilde(2),
+        "delete" => tilde(3),
+        "pageup" => tilde(5),
+        "pagedown" => tilde(6),
+        "f1" => ss3('P'),
+        "f2" => ss3('Q'),
+        "f3" => ss3('R'),
+        "f4" => ss3('S'),
+        "f5" => tilde(15),
+        "f6" => tilde(17),
+        "f7" => tilde(18),
+        "f8" => tilde(19),
+        "f9" => tilde(20),
+        "f10" => tilde(21),
+        "f11" => tilde(23),
+        "f12" => tilde(24),
+        _ => {
+            if m.ctrl {
+                // Ctrl+글자와 제어 기호
+                let b = match key {
+                    "space" => Some(0u8),
+                    "[" => Some(0x1b),
+                    "\\" => Some(0x1c),
+                    "]" => Some(0x1d),
+                    "6" if m.shift => Some(0x1e),
+                    "-" if m.shift => Some(0x1f),
+                    k if k.len() == 1 && k.as_bytes()[0].is_ascii_lowercase() => Some(k.as_bytes()[0] - b'a' + 1),
+                    _ => None,
+                };
+                return b.and_then(|b| with_alt(vec![b]));
+            }
+            if m.alt {
+                // Alt+글자: ESC 접두어
+                let ch = if key == "space" { Some(" ") } else { key_char.filter(|c| !c.is_empty()).or(Some(key)) };
+                return ch.filter(|c| c.chars().count() == 1).and_then(|c| with_alt(c.as_bytes().to_vec()));
+            }
+            None
+        }
+    }
+}
 
 #[cfg(test)]
 mod tests {
+    use super::{KeyMods, key_bytes};
+
+    fn kb(key: &str, shift: bool, alt: bool, ctrl: bool, app: bool) -> Option<String> {
+        key_bytes(key, None, KeyMods { shift, alt, ctrl }, app).map(|v| String::from_utf8_lossy(&v).into_owned())
+    }
+
+    #[test]
+    fn 특수키_바이트는_xterm과_같다() {
+        assert_eq!(kb("up", false, false, false, false).as_deref(), Some("\x1b[A"));
+        assert_eq!(kb("up", false, false, false, true).as_deref(), Some("\x1bOA"));
+        assert_eq!(kb("right", false, false, true, true).as_deref(), Some("\x1b[1;5C"));
+        assert_eq!(kb("left", true, true, false, false).as_deref(), Some("\x1b[1;4D"));
+        assert_eq!(kb("tab", true, false, false, false).as_deref(), Some("\x1b[Z"));
+        assert_eq!(kb("f1", false, false, false, false).as_deref(), Some("\x1bOP"));
+        assert_eq!(kb("f5", false, false, false, false).as_deref(), Some("\x1b[15~"));
+        assert_eq!(kb("f12", false, false, true, false).as_deref(), Some("\x1b[24;5~"));
+        assert_eq!(kb("insert", false, false, false, false).as_deref(), Some("\x1b[2~"));
+        assert_eq!(kb("delete", false, false, true, false).as_deref(), Some("\x1b[3;5~"));
+        assert_eq!(kb("backspace", false, false, true, false).as_deref(), Some("\x08"));
+        assert_eq!(kb("backspace", false, true, false, false).as_deref(), Some("\x1b\x7f"));
+        assert_eq!(kb("home", false, false, false, true).as_deref(), Some("\x1bOH"));
+    }
+
+    #[test]
+    fn ctrl과_alt_글자() {
+        assert_eq!(kb("c", false, false, true, false).as_deref(), Some("\x03"));
+        assert_eq!(kb("space", false, false, true, false).as_deref(), Some("\0"));
+        assert_eq!(kb("[", false, false, true, false).as_deref(), Some("\x1b"));
+        assert_eq!(kb("]", false, false, true, false).as_deref(), Some("\x1d"));
+        assert_eq!(kb("b", false, true, false, false).as_deref(), Some("\x1bb")); // key_char 없으면 key로 대신한다
+        assert_eq!(key_bytes("b", Some("b"), KeyMods { alt: true, ..Default::default() }, false), Some(b"\x1bb".to_vec()));
+        assert_eq!(key_bytes("a", Some("a"), KeyMods::default(), false), None);
+    }
+
     #[test]
     fn 입력하던_글자_추정() {
         use super::track_typing as tt;
