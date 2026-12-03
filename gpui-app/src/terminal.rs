@@ -505,6 +505,10 @@ impl TerminalView {
 
     fn send(&mut self, bytes: Vec<u8>, cx: &mut Context<Self>) {
         if self.closed {
+            // 끝난 칸에서 친 입력도 동시 입력이면 같은 묶음의 살아 있는 칸에는 보낸다 (기존과 같다)
+            if self.bcast {
+                cx.emit(TerminalEvent::Typed(bytes));
+            }
             return;
         }
         if self.prompt.is_some() {

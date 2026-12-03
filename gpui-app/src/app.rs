@@ -1072,9 +1072,9 @@ impl AppView {
                     .child(tab.clone())
                     // 테두리는 터미널(스크롤바 포함) 위에 얹는다: 포커스된 칸은 accent, 동시 입력 중이면 모든 칸이 danger
                     .when(focus || bc, |d| d.child(div().absolute().top_0().left_0().right(px(1.)).bottom(px(1.)).border_2().border_color(rgb(if bc { danger() } else { accent() }))))
-                    // 칸을 누르면 그 탭이 활성이 된다 (터미널 안의 클릭보다 먼저)
+                    // 칸을 누르면(어느 버튼이든) 그 탭이 활성이 된다 (터미널 안의 클릭보다 먼저)
                     .capture_any_mouse_down(cx.listener(move |this, ev: &gpui::MouseDownEvent, window, cx| {
-                        if ev.button == gpui::MouseButton::Left && this.active != tab_ix {
+                        if this.active != tab_ix {
                             this.select(tab_ix, window, cx);
                         }
                     }))
@@ -1124,9 +1124,20 @@ impl AppView {
                 div().size_full().flex().flex_row().child(wide(cell(0), c)).child(gutter("gv", true, cx)).child(right).into_any_element()
             }
             _ => {
-                let top = div().flex_none().h(relative(r)).w_full().flex().flex_row().child(wide(cell(0), c)).child(gutter("gv", true, cx)).child(rest(cell(1)));
-                let bottom = div().flex_1().min_h_0().w_full().flex().flex_row().child(wide(cell(2), c)).child(gutter("gv2", true, cx)).child(rest(cell(3)));
-                div().size_full().flex().flex_col().child(top).child(gutter("gh", false, cx)).child(bottom).into_any_element()
+                // 4칸: 경계는 위·아래로 나뉘지 않고 한 줄씩 전체를 가로지른다 (칸 사이는 빈 틈, 경계는 그 위에 얹는다)
+                let top = div().flex_none().h(relative(r)).w_full().flex().flex_row().child(wide(cell(0), c)).child(div().flex_none().w(px(4.)).h_full()).child(rest(cell(1)));
+                let bottom = div().flex_1().min_h_0().w_full().flex().flex_row().child(wide(cell(2), c)).child(div().flex_none().w(px(4.)).h_full()).child(rest(cell(3)));
+                div()
+                    .relative()
+                    .size_full()
+                    .flex()
+                    .flex_col()
+                    .child(top)
+                    .child(div().flex_none().h(px(4.)).w_full())
+                    .child(bottom)
+                    .child(gutter("gv", true, cx).absolute().top_0().left(relative(c)))
+                    .child(gutter("gh", false, cx).absolute().left_0().top(relative(r)))
+                    .into_any_element()
             }
         };
         root.child(body)
