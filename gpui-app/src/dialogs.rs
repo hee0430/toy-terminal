@@ -8,7 +8,7 @@ use gpui::{
 
 use crate::i18n::t;
 use crate::text_field::{TextField, TextFieldEvent};
-use crate::widgets::{cancel_button, dialog_box, ok_button, text, text_dim};
+use crate::widgets::{cancel_button, dialog_box, ok_button, radio, text, text_dim};
 
 pub enum ConfirmEvent {
     Yes,
@@ -202,6 +202,106 @@ impl Render for ChooseView {
                     Opt::Plain => crate::widgets::button(("choose", i), label.clone(), false).on_click(on),
                 }
             })))
+    }
+}
+
+pub enum SaveRangeEvent {
+    /// 마지막 N줄(Some) 또는 전체(None)
+    Done(Option<usize>),
+    Cancel,
+}
+
+/// 탭 내용 저장 범위: 마지막 N줄(기본 1000) 또는 전체 (기존 `askSaveLines`)
+pub struct SaveRangeView {
+    total: usize,
+    all: bool,
+    field: Entity<TextField>,
+    error: Option<String>,
+    focus_handle: FocusHandle,
+}
+
+impl EventEmitter<SaveRangeEvent> for SaveRangeView {}
+
+impl SaveRangeView {
+    pub fn new(total: usize, default_lines: usize, cx: &mut Context<Self>) -> Self {
+        let field = cx.new(|cx| TextField::new("", false, cx));
+        field.update(cx, |f, cx| f.set_text(&default_lines.to_string(), cx));
+        cx.subscribe(&field, |this, _, ev: &TextFieldEvent, cx| match ev {
+            // 숫자 칸을 만지면 "마지막 N줄"이 선택된다
+            TextFieldEvent::Changed => {
+                this.all = false;
+                cx.notify();
+            }
+            TextFieldEvent::Enter => this.submit(cx),
+        })
+        .detach();
+        Self { total, all: false, field, error: None, focus_handle: cx.focus_handle() }
+    }
+
+    pub fn first_focus(&self, cx: &App) -> FocusHandle {
+        self.field.focus_handle(cx)
+    }
+
+    fn submit(&mut self, cx: &mut Context<Self>) {
+        if self.all {
+            return cx.emit(SaveRangeEvent::Done(None));
+        }
+        match self.field.read(cx).text().trim().parse::<usize>() {
+            Ok(n) if n >= 1 => cx.emit(SaveRangeEvent::Done(Some(n))),
+            _ => {
+                // 닫지 않고 오류를 보인다
+                self.error = Some(crate::i18n::t("tabs.saveInvalid"));
+                cx.notify();
+            }
+        }
+    }
+}
+
+impl Focusable for SaveRangeView {
+    fn focus_handle(&self, _: &App) -> FocusHandle {
+        self.focus_handle.clone()
+    }
+}
+
+impl Render for SaveRangeView {
+    fn render(&mut self, _w: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        dialog_box(380.)
+            .track_focus(&self.focus_handle)
+            .on_key_down(cx.listener(|_, ev: &KeyDownEvent, _, cx| {
+                if ev.keystroke.key == "escape" {
+                    cx.emit(SaveRangeEvent::Cancel);
+                }
+            }))
+            .child(div().text_size(px(16.)).font_weight(gpui::FontWeight::BOLD).child(t("tabs.saveTitle")))
+            .child(
+                div()
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .gap_2()
+                    .my_1()
+                    .child(radio("save-n", t("tabs.saveLast"), !self.all).on_click(cx.listener(|this, _, _, cx| {
+                        this.all = false;
+                        cx.notify();
+                    })))
+                    .child(div().w(px(110.)).child(self.field.clone())),
+            )
+            .child(radio("save-all", t("tabs.saveAll"), self.all).on_click(cx.listener(|this, _, _, cx| {
+                this.all = true;
+                cx.notify();
+            })))
+            .child(div().text_size(px(11.)).text_color(rgb(text_dim())).child(crate::i18n::t_args("tabs.saveHint", &[("total", &self.total.to_string())])))
+            .when_some(self.error.clone(), |d, e| d.child(div().text_size(px(12.)).text_color(rgb(crate::widgets::danger())).child(e)))
+            .child(
+                div()
+                    .flex()
+                    .flex_row()
+                    .justify_between()
+                    .gap_2()
+                    .mt_2()
+                    .child(cancel_button("save-cancel", t("common.cancel")).on_click(cx.listener(|_, _, _, cx| cx.emit(SaveRangeEvent::Cancel))))
+                    .child(ok_button("save-ok", t("common.ok"), false).on_click(cx.listener(|this, _, _, cx| this.submit(cx)))),
+            )
     }
 }
 

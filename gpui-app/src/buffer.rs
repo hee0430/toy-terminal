@@ -32,8 +32,8 @@ pub fn rows<T: EventListener>(term: &Term<T>) -> Vec<Row> {
         .collect()
 }
 
-/// 버퍼 전체를 텍스트로. 줄 끝 공백은 지우고 꺾인 줄은 합친다.
-pub fn text<T: EventListener>(term: &Term<T>) -> String {
+/// 버퍼 전체를 줄 목록으로. 줄 끝 공백은 지우고 꺾인 줄은 합치고, 끝의 빈 줄은 버린다.
+pub fn lines<T: EventListener>(term: &Term<T>) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     let mut continuing = false;
     for row in rows(term) {
@@ -53,7 +53,16 @@ pub fn text<T: EventListener>(term: &Term<T>) -> String {
     while out.last().is_some_and(|l| l.is_empty()) {
         out.pop();
     }
-    if out.is_empty() { String::new() } else { out.join("\n") + "\n" }
+    out
+}
+
+/// 줄 목록을 텍스트로. last가 숫자면 마지막 그 줄 수만(최소 1), None이면 전부.
+pub fn join(lines: &[String], last: Option<usize>) -> String {
+    let picked = match last {
+        Some(n) => &lines[lines.len().saturating_sub(n.max(1))..],
+        None => lines,
+    };
+    if picked.is_empty() { String::new() } else { picked.join("\n") + "\n" }
 }
 
 /// 파일 이름으로 못 쓰는 글자를 바꾼다
@@ -95,24 +104,28 @@ mod tests {
     #[test]
     fn 스크롤백과_화면을_모두_줄로_뽑고_끝_공백과_빈_줄은_버린다() {
         let term = term_with(20, 3, "one  \r\ntwo\r\nthree\r\nfour\r\n");
-        assert_eq!(text(&term), "one\ntwo\nthree\nfour\n");
+        assert_eq!(join(&lines(&term), None), "one\ntwo\nthree\nfour\n");
+        // 마지막 N줄만
+        assert_eq!(join(&lines(&term), Some(2)), "three\nfour\n");
+        assert_eq!(join(&lines(&term), Some(0)), "four\n");
+        assert_eq!(join(&lines(&term), Some(99)), "one\ntwo\nthree\nfour\n");
     }
 
     #[test]
     fn 너비에_꺾인_줄은_한_줄로_합친다() {
         let term = term_with(5, 4, "abcdefghij\r\nxyz\r\n");
-        assert_eq!(text(&term), "abcdefghij\nxyz\n");
+        assert_eq!(join(&lines(&term), None), "abcdefghij\nxyz\n");
     }
 
     #[test]
     fn 한글도_글자_단위로_뽑는다() {
         let term = term_with(20, 3, "가나다 오류\r\n");
-        assert_eq!(text(&term), "가나다 오류\n");
+        assert_eq!(join(&lines(&term), None), "가나다 오류\n");
     }
 
     #[test]
     fn 빈_터미널은_빈_문자열() {
-        assert_eq!(text(&term_with(10, 3, "")), "");
+        assert_eq!(join(&lines(&term_with(10, 3, "")), None), "");
     }
 
     #[test]

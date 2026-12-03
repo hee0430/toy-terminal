@@ -429,8 +429,8 @@ impl TerminalView {
     }
 
     /// 버퍼 전체(스크롤백 포함)를 텍스트로
-    pub fn export_text(&self) -> String {
-        buffer::text(&*self.term.lock())
+    pub fn export_lines(&self) -> Vec<String> {
+        buffer::lines(&*self.term.lock())
     }
 
     // ---------- 검색 ----------

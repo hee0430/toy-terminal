@@ -12,7 +12,6 @@
   },
   "app": {
     "profilesNotSaved": "profiles.json을 읽지 못한 상태라 저장하지 않았습니다",
-    "nothingToSave": "저장할 내용이 없습니다",
     "sftpNeedsSsh": "SFTP는 접속된 SSH 탭에서만 쓸 수 있습니다",
     "saveFailed": "저장하지 못했습니다 ({path}): {error}",
     "export": "💾 저장"
@@ -280,7 +279,7 @@
   "term": {
     "ended": "[세션 종료됨 — 탭을 우클릭해 다시 연결하거나 탭을 닫으세요]",
     "searchPh": "검색",
-    "pasteMultiline": "{n}줄을 붙여넣을까요? 줄마다 명령이 실행될 수 있습니다.",
+    "pasteMultiline": "여러 줄({count}줄)을 붙여넣을까요? 줄바꿈마다 명령이 실행될 수 있습니다.",
     "paste": "붙여넣기"
   },
   "tabs": {
@@ -293,7 +292,12 @@
     "closeAllConfirm": "모든 탭을 닫을까요? 실행 중인 세션 {count}개가 종료됩니다.",
     "export": "파일로 저장",
     "renameLabel": "이름",
-    "admin": "관리자 권한"
+    "admin": "관리자 권한",
+    "saveTitle": "터미널 내용을 파일로 저장",
+    "saveLast": "마지막",
+    "saveAll": "전체",
+    "saveHint": "화면과 스크롤백을 합쳐 현재 {total}줄이 있습니다. 스크롤백 줄 수 설정을 넘는 이전 내용은 이미 지워져 저장할 수 없습니다.",
+    "saveInvalid": "1 이상의 정수를 입력하세요."
   },
   "menu": {
     "connect": "접속",

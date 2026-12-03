@@ -12,7 +12,6 @@
   },
   "app": {
     "profilesNotSaved": "Not saved because profiles.json could not be read",
-    "nothingToSave": "Nothing to save",
     "sftpNeedsSsh": "SFTP is only available in a connected SSH tab",
     "saveFailed": "Could not save ({path}): {error}",
     "export": "💾 Save"
@@ -280,7 +279,7 @@
   "term": {
     "ended": "[Session ended — right-click the tab to reconnect, or close it]",
     "searchPh": "Search",
-    "pasteMultiline": "Paste {n} lines? Each line may run as a command.",
+    "pasteMultiline": "Paste {count} lines? Each line break may run a command.",
     "paste": "Paste"
   },
   "tabs": {
@@ -293,7 +292,12 @@
     "closeAllConfirm": "Close all tabs? {count} running session(s) will end.",
     "export": "Save to file",
     "renameLabel": "Name",
-    "admin": "Administrator"
+    "admin": "Administrator",
+    "saveTitle": "Save terminal contents to a file",
+    "saveLast": "Last",
+    "saveAll": "All",
+    "saveHint": "There are {total} lines now, screen plus scrollback. Older output beyond the scrollback setting is already gone and cannot be saved.",
+    "saveInvalid": "Enter an integer of 1 or more."
   },
   "menu": {
     "connect": "Connect",

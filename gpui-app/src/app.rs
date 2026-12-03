@@ -2,7 +2,7 @@
 use crate::i18n::{t, t_args};
 use gpui::{AnyView, Context, Entity, Focusable, Window, div, prelude::*, px, rgb, rgba};
 
-use crate::dialogs::{ChooseEvent, ChooseView, ConfirmEvent, ConfirmView, ConnectingEvent, ConnectingView, Opt, PromptEvent, PromptView};
+use crate::dialogs::{ChooseEvent, ChooseView, ConfirmEvent, ConfirmView, ConnectingEvent, ConnectingView, Opt, PromptEvent, PromptView, SaveRangeEvent, SaveRangeView};
 use crate::master_form::{MasterEvent, MasterForm};
 use crate::profile_form::{FormEvent, ProfileForm};
 use crate::profiles::{self, Folder, Node, Profile};
@@ -407,7 +407,7 @@ impl AppView {
                 let lines = text.trim_end_matches(['\r', '\n']).split(['\r', '\n']).count();
                 let (text, tab) = (text.clone(), this.tabs.get(this.active).cloned());
                 this.confirm(
-                    t_args("term.pasteMultiline", &[("n", &lines.to_string())]),
+                    t_args("term.pasteMultiline", &[("count", &lines.to_string())]),
                     t("term.paste"),
                     Box::new(move |_, _, cx| {
                         if let Some(tab) = tab {
@@ -513,7 +513,7 @@ impl AppView {
             MenuAction::ExportTab(tab) => {
                 if let Some(ix) = self.tabs.iter().position(|t| *t == tab) {
                     self.active = ix;
-                    self.export_active(cx);
+                    self.export_active(window, cx);
                 }
             }
             MenuAction::Connect(p) => self.open_profile(&p, window, cx),
@@ -775,26 +775,37 @@ impl AppView {
     }
 
     /// 지금 탭의 터미널 내용(스크롤백 포함)을 텍스트 파일로 저장한다.
-    fn export_active(&mut self, cx: &mut Context<Self>) {
+    /// 탭 내용 저장: 범위를 고르고 → 저장 대화상자 `{이름}_{YYYYMMDD_HHmm}.txt`. 어느 쪽에서든 취소할 수 있다.
+    fn export_active(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(tab) = self.tabs.get(self.active) else { return };
-        let (text, name) = {
+        let (lines, title) = {
             let t = tab.read(cx);
-            (t.export_text(), format!("{}_{}.txt", crate::buffer::safe_file_name(&t.title), chrono::Local::now().format("%Y%m%d_%H%M%S")))
+            (t.export_lines(), t.title.clone())
         };
-        if text.is_empty() {
-            self.status = Some(t("app.nothingToSave").into());
-            return cx.notify();
-        }
+        let view = cx.new(|cx| SaveRangeView::new(lines.len(), 1000, cx));
+        cx.subscribe_in(&view, window, move |this, _, ev: &SaveRangeEvent, window, cx| {
+            this.close_modal(window, cx);
+            if let SaveRangeEvent::Done(last) = ev {
+                this.save_text(&title, crate::buffer::join(&lines, *last), window, cx);
+            }
+        })
+        .detach();
+        window.focus(&view.read(cx).first_focus(cx), cx);
+        self.modal = Some(view.into());
+        cx.notify();
+    }
+
+    fn save_text(&mut self, title: &str, text: String, window: &mut Window, cx: &mut Context<Self>) {
+        let name = format!("{}_{}.txt", crate::buffer::safe_file_name(title), chrono::Local::now().format("%Y%m%d_%H%M"));
         let dir = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME")).map(std::path::PathBuf::from).unwrap_or_default();
         let rx = cx.prompt_for_new_path(&dir, Some(&name));
-        cx.spawn(async move |this, cx| {
+        cx.spawn_in(window, async move |this, cx| {
             let Ok(Ok(Some(path))) = rx.await else { return };
-            let result = std::fs::write(&path, text).map_err(|e| t_args("app.saveFailed", &[("path", &path.display().to_string()), ("error", &e.to_string())]));
-            this.update(cx, |this, cx| {
-                this.status = result.err();
-                cx.notify();
-            })
-            .ok();
+            if let Err(e) = std::fs::write(&path, text) {
+                let msg = t_args("app.saveFailed", &[("path", &path.display().to_string()), ("error", &e.to_string())]);
+                // 실패는 확인 창으로 알린다 (기존 앱과 같다)
+                this.update_in(cx, |this, window, cx| this.confirm(msg, t("common.close"), Box::new(|_, _, _| {}), window, cx)).ok();
+            }
         })
         .detach();
     }
