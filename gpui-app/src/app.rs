@@ -1267,6 +1267,7 @@ impl AppView {
                 .px(px(4.))
                 .cursor_pointer()
                 .text_size(px(13.))
+                .text_color(rgb(text()))
                 .bg(if on { rgb(panel_bg()) } else { rgb(side_bg()) })
                 .when(on, |d| d.border_r_2().border_color(rgb(accent())))
                 .when(!on, |d| d.opacity(0.65).hover(|s| s.opacity(1.)))
