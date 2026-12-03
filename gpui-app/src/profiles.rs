@@ -112,6 +112,8 @@ pub enum DropPos {
     Before,
     After,
     Inside,
+    /// 열린 폴더의 맨 앞
+    First,
 }
 
 fn node_id(n: &Node) -> &str {
@@ -200,6 +202,10 @@ impl Folder {
                     f.open = true;
                     f.children.push(node);
                 }
+                (DropPos::First, Node::Folder(f)) => {
+                    f.open = true;
+                    f.children.insert(0, node);
+                }
                 (DropPos::After, _) => self.children.insert(i + 1, node),
                 _ => self.children.insert(i, node),
             }
@@ -227,6 +233,11 @@ impl Folder {
             return false;
         }
         let Some(node) = self.take(id) else { return false };
+        // 트리의 빈 곳: 루트 맨 끝
+        if target == "root" {
+            self.children.push(node);
+            return true;
+        }
         match self.insert_rel(target, node, pos) {
             Ok(()) => true,
             Err(node) => {

@@ -144,11 +144,12 @@
     "closeConfirm": "Close the '{name}' tab? The running session will end.",
     "close": "Close tab",
     "rename": "Rename",
-    "renameTitle": "Tab name",
+    "renameTitle": "Rename tab",
     "reconnect": "Reconnect",
-    "closeAll": "Close all",
+    "closeAll": "Close all tabs",
     "closeAllConfirm": "Close all tabs? {count} running session(s) will end.",
-    "export": "Save contents to file"
+    "export": "Save to file",
+    "renameLabel": "Name"
   },
   "menu": {
     "connect": "Connect",
@@ -162,5 +163,17 @@
     "resetDone": "The password vault was reset",
     "noVault": "There is no master password yet",
     "changed": "The master password was changed"
+  },
+  "delete": {
+    "confirm": "Delete '{name}'?",
+    "confirmWithChildren": "Delete '{name}' (including {count} profiles inside)?"
+  },
+  "folder": {
+    "newTitle": "New folder",
+    "renameTitle": "Rename folder"
+  },
+  "side": {
+    "sessions": "Sessions",
+    "sftp": "SFTP"
   }
 }

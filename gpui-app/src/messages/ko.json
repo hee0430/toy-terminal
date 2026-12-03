@@ -143,15 +143,16 @@
   "tabs": {
     "closeConfirm": "'{name}' 탭을 닫을까요? 실행 중인 세션이 종료됩니다.",
     "close": "탭 닫기",
-    "rename": "이름 변경",
-    "renameTitle": "탭 이름",
+    "rename": "이름 바꾸기",
+    "renameTitle": "탭 이름 바꾸기",
     "reconnect": "다시 연결",
-    "closeAll": "모두 닫기",
+    "closeAll": "모든 탭 닫기",
     "closeAllConfirm": "모든 탭을 닫을까요? 실행 중인 세션 {count}개가 종료됩니다.",
-    "export": "내용을 파일로 저장"
+    "export": "파일로 저장",
+    "renameLabel": "이름"
   },
   "menu": {
-    "connect": "연결",
+    "connect": "접속",
     "edit": "편집",
     "delete": "삭제",
     "addProfile": "세션 추가",
@@ -162,5 +163,17 @@
     "resetDone": "비밀번호 저장소를 초기화했습니다",
     "noVault": "아직 마스터 비밀번호가 없습니다",
     "changed": "마스터 비밀번호를 바꿨습니다"
+  },
+  "delete": {
+    "confirm": "'{name}' 을(를) 삭제할까요?",
+    "confirmWithChildren": "'{name}' (하위 {count}개 프로필 포함) 을(를) 삭제할까요?"
+  },
+  "folder": {
+    "newTitle": "새 폴더",
+    "renameTitle": "폴더 이름 변경"
+  },
+  "side": {
+    "sessions": "세션",
+    "sftp": "SFTP"
   }
 }

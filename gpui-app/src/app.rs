@@ -12,7 +12,7 @@ use crate::settings::{self, Look};
 use crate::settings_form::{SettingsEvent, SettingsForm};
 use crate::sftp_view::{SftpEvent, SftpView};
 use crate::terminal::{TerminalEvent, TerminalView};
-use crate::widgets::{selected, accent, danger, hover, hover2, line, panel_bg, side_bg, tab_active_bg, text, text_dim};
+use crate::widgets::{btn_hover, selected, accent, danger, hover, hover2, line, panel_bg, side_bg, tab_active_bg, text, text_dim};
 
 /// 탭을 끌어 순서를 바꿀 때 끄는 값
 #[derive(Clone)]
@@ -49,6 +49,7 @@ enum MenuAction {
     Reconnect(Entity<TerminalView>),
     CloseTab(Entity<TerminalView>),
     CloseAll,
+    Separator,
     ExportTab(Entity<TerminalView>),
     Connect(Profile),
     EditNode(Node),
@@ -235,7 +236,7 @@ impl AppView {
             close(self, window, cx);
         } else {
             let name = tab_title;
-            self.confirm(t_args("tabs.closeConfirm", &[("name", &name)]), t("tabs.close"), Box::new(close), window, cx);
+            self.confirm(t_args("tabs.closeConfirm", &[("name", &name)]), t("common.close"), Box::new(close), window, cx);
         }
     }
 
@@ -286,9 +287,10 @@ impl AppView {
                 if live == 0 {
                     close_all(self, window, cx);
                 } else {
-                    self.confirm(t_args("tabs.closeAllConfirm", &[("count", &live.to_string())]), t("tabs.close"), Box::new(close_all), window, cx);
+                    self.confirm(t_args("tabs.closeAllConfirm", &[("count", &live.to_string())]), t("common.close"), Box::new(close_all), window, cx);
                 }
             }
+            MenuAction::Separator => {}
             MenuAction::ExportTab(tab) => {
                 if let Some(ix) = self.tabs.iter().position(|t| *t == tab) {
                     self.active = ix;
@@ -296,28 +298,68 @@ impl AppView {
                 }
             }
             MenuAction::Connect(p) => self.open_profile(&p, window, cx),
-            MenuAction::EditNode(node) => {
-                let target = match &node {
-                    Node::Profile(p) => FormTarget::Profile(p.clone()),
-                    Node::Folder(f) => FormTarget::Folder { id: f.id.clone(), name: f.name.clone() },
-                };
-                self.show_form(target, "root".into(), window, cx);
-            }
+            MenuAction::EditNode(node) => match &node {
+                Node::Profile(p) => self.show_form(FormTarget::Profile(p.clone()), "root".into(), window, cx),
+                Node::Folder(f) => {
+                    let id = f.id.clone();
+                    self.ask_text(t("folder.renameTitle"), t("common.name"), &f.name, window, cx, move |this, name, _| {
+                        if let Some(f) = this.profiles.find_folder_mut(&id) {
+                            f.name = name;
+                        }
+                        this.persist();
+                    });
+                }
+            },
             MenuAction::DeleteNode(id) => {
-                let name = self.profiles.visible_rows().into_iter().find_map(|(_, n)| match n {
-                    Node::Profile(p) if p.id == id => Some(p.name.clone()),
-                    Node::Folder(f) if f.id == id => Some(f.name.clone()),
+                let found = self.profiles.visible_rows().into_iter().find_map(|(_, n)| match n {
+                    Node::Profile(p) if p.id == id => Some((p.name.clone(), 0usize, false)),
+                    Node::Folder(f) if f.id == id => {
+                        let mut ids = Vec::new();
+                        profile_ids(n, &mut ids);
+                        Some((f.name.clone(), ids.len(), !f.children.is_empty()))
+                    }
                     _ => None,
                 });
-                let msg = t_args("sidebar.deleteConfirm", &[("name", &name.unwrap_or_default())]);
+                let (name, count, has_children) = found.unwrap_or_default();
+                let msg = if has_children {
+                    t_args("delete.confirmWithChildren", &[("name", &name), ("count", &count.to_string())])
+                } else {
+                    t_args("delete.confirm", &[("name", &name)])
+                };
                 self.confirm(msg, t("common.delete"), Box::new(move |this, _, cx| this.delete_node(&id, cx)), window, cx);
             }
             MenuAction::AddProfile(parent) => self.show_form(FormTarget::Profile(Profile::new("", "powershell")), parent, window, cx),
             MenuAction::AddFolder(parent) => {
-                let id = profiles::new_id();
-                self.show_form(FormTarget::Folder { id, name: t("sidebar.newFolder") }, parent, window, cx)
+                self.ask_text(t("folder.newTitle"), t("common.name"), "", window, cx, move |this, name, _| {
+                    if let Some(p) = this.profiles.find_folder_mut(&parent) {
+                        p.open = true;
+                        p.children.push(Node::Folder(Folder { id: profiles::new_id(), name, open: true, children: vec![] }));
+                    }
+                    this.persist();
+                });
             }
         }
+        cx.notify();
+    }
+
+    /// 제목·라벨·한 줄 입력창을 띄우고, 비어 있지 않게 확인하면 `then`을 실행한다 (기존 `ask`).
+    fn ask_text(&mut self, title: String, label: String, initial: &str, window: &mut Window, cx: &mut Context<Self>, then: impl FnOnce(&mut AppView, String, &mut Context<AppView>) + 'static) {
+        let view = cx.new(|cx| PromptView::with(title, label, initial, false, cx));
+        let mut then = Some(then);
+        cx.subscribe_in(&view, window, move |this, _, ev: &PromptEvent, window, cx| {
+            this.close_modal(window, cx);
+            if let PromptEvent::Submit(v) = ev {
+                let v = v.trim().to_string();
+                if !v.is_empty() {
+                    if let Some(f) = then.take() {
+                        f(this, v, cx);
+                    }
+                }
+            }
+        })
+        .detach();
+        window.focus(&view.read(cx).first_focus(cx), cx);
+        self.modal = Some(view.into());
         cx.notify();
     }
 
@@ -656,59 +698,90 @@ impl AppView {
         cx.notify();
     }
 
-    fn sidebar(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
+    /// 한 글자씩 세로로 쌓은 글자 (기존의 세로쓰기 대신)
+    fn stacked(text: &str) -> gpui::Div {
+        div().flex().flex_col().items_center().children(text.chars().map(|c| div().child(c.to_string())))
+    }
+
+    fn sidebar(&mut self, ssh_active: bool, cx: &mut Context<Self>) -> impl IntoElement {
         let rows: Vec<(usize, Node)> = self.profiles.visible_rows().into_iter().map(|(d, n)| (d, n.clone())).collect();
-        // 왼쪽 세로 줄: 세션 목록, SFTP
-        let side_tab = |id: &'static str, icon: &'static str, on: bool| {
+        // 왼쪽 세로 탭 줄(26px): 세션 / SFTP(SSH 탭일 때만), 맨 아래 버전
+        let side_tab = |id: &'static str, label: String, on: bool| {
             div()
                 .id(id)
                 .flex()
                 .items_center()
                 .justify_center()
-                .h(px(40.))
                 .w_full()
+                .min_h(px(58.))
+                .py(px(12.))
+                .px(px(4.))
                 .cursor_pointer()
-                .text_size(px(16.))
-                .border_l_2()
-                .border_color(if on { rgb(accent()) } else { rgb(side_bg()) })
+                .text_size(px(13.))
                 .bg(if on { rgb(panel_bg()) } else { rgb(side_bg()) })
-                .hover(|s| s.bg(rgb(hover())))
-                .child(icon)
+                .when(on, |d| d.border_r_2().border_color(rgb(accent())))
+                .when(!on, |d| d.opacity(0.65).hover(|s| s.opacity(1.)))
+                .child(Self::stacked(&label))
         };
         let side = div()
             .flex_none()
-            .w(px(36.))
+            .w(px(26.))
             .h_full()
             .flex()
             .flex_col()
             .bg(rgb(side_bg()))
             .border_r_1()
             .border_color(rgb(line()))
-            .child(side_tab("side-sessions", "💻", true))
-            .child(side_tab("side-sftp", "📁", false).on_click(cx.listener(|this, _, window, cx| this.show_sftp(window, cx))));
+            .child(side_tab("side-sessions", t("side.sessions"), self.sidebar_open).on_click(cx.listener(|this, _, _, cx| {
+                // 이미 보던 탭을 다시 누르면 접고, 접힌 상태에서 누르면 펼친다
+                this.sidebar_open = !this.sidebar_open;
+                cx.notify();
+            })))
+            .when(ssh_active, |d| {
+                d.child(side_tab("side-sftp", t("side.sftp"), false).on_click(cx.listener(|this, _, window, cx| this.show_sftp(window, cx))))
+            })
+            .child(
+                div()
+                    .mt_auto()
+                    .pb(px(6.))
+                    .flex()
+                    .justify_center()
+                    .text_size(px(10.))
+                    .opacity(0.45)
+                    .child(Self::stacked(&format!("v{}", env!("CARGO_PKG_VERSION")))),
+            );
+        if !self.sidebar_open {
+            return div().flex().flex_row().h_full().flex_none().child(side);
+        }
 
+        let root_hint = matches!(&self.drop_hint, Some((h, _)) if h == "root");
         let list = div()
             .id("profile-list")
             .flex_1()
             .min_h_0()
+            .py(px(4.))
+            .flex()
+            .flex_col()
             .overflow_y_scroll()
+            .when(root_hint, |d| d.border_1().border_color(rgb(accent())))
             .on_mouse_down(gpui::MouseButton::Right, cx.listener(|this, ev: &gpui::MouseDownEvent, _, cx| {
                 let items = vec![(t("menu.addProfile"), MenuAction::AddProfile("root".into())), (t("menu.addFolder"), MenuAction::AddFolder("root".into()))];
                 this.open_menu(ev.position, items, cx);
             }))
             .children(rows.into_iter().enumerate().map(|(i, (depth, node))| {
-                let (id, title, open) = match &node {
-                    Node::Folder(f) => (f.id.clone(), f.name.clone(), f.open),
-                    Node::Profile(p) => (p.id.clone(), p.name.clone(), false),
+                let (id, title, open, has_children) = match &node {
+                    Node::Folder(f) => (f.id.clone(), f.name.clone(), f.open, !f.children.is_empty()),
+                    Node::Profile(p) => (p.id.clone(), p.name.clone(), false, false),
                 };
                 let icon = match &node {
-                    Node::Folder(_) => if open { "▾" } else { "▸" },
+                    Node::Folder(_) => if open { "▾ 📂" } else { "▸ 📁" },
                     Node::Profile(p) if p.is_ssh() => "🔐",
                     Node::Profile(_) => "💻",
                 };
                 let open_id = id.clone();
                 let open_node = node.clone();
                 let is_folder = matches!(node, Node::Folder(_));
+                let first_ok = is_folder && open && has_children;
                 let hint = self.drop_hint.as_ref().filter(|(h, _)| *h == id).map(|(_, p)| *p);
                 let (drag_id, hover_id, drop_id) = (id.clone(), id.clone(), id.clone());
                 let ghost = title.clone();
@@ -716,12 +789,16 @@ impl AppView {
                     Node::Folder(f) => vec![
                         (t("menu.addProfile"), MenuAction::AddProfile(f.id.clone())),
                         (t("menu.addFolder"), MenuAction::AddFolder(f.id.clone())),
+                        (String::new(), MenuAction::Separator),
                         (t("menu.edit"), MenuAction::EditNode(node.clone())),
+                        (String::new(), MenuAction::Separator),
                         (t("menu.delete"), MenuAction::DeleteNode(f.id.clone())),
                     ],
                     Node::Profile(p) => vec![
                         (t("menu.connect"), MenuAction::Connect(p.clone())),
+                        (String::new(), MenuAction::Separator),
                         (t("menu.edit"), MenuAction::EditNode(node.clone())),
+                        (String::new(), MenuAction::Separator),
                         (t("menu.delete"), MenuAction::DeleteNode(p.id.clone())),
                     ],
                 };
@@ -739,8 +816,8 @@ impl AppView {
                     .text_color(rgb(text()))
                     .hover(|s| s.bg(rgb(hover())))
                     .when(hint == Some(profiles::DropPos::Before), |d| d.border_t_2().border_color(rgb(accent())))
-                    .when(hint == Some(profiles::DropPos::After), |d| d.border_b_2().border_color(rgb(accent())))
-                    .when(hint == Some(profiles::DropPos::Inside), |d| d.bg(rgb(selected())))
+                    .when(matches!(hint, Some(profiles::DropPos::After | profiles::DropPos::First)), |d| d.border_b_2().border_color(rgb(accent())))
+                    .when(hint == Some(profiles::DropPos::Inside), |d| d.bg(rgb(selected())).border_1().border_color(rgb(accent())))
                     .on_drag(DraggedNode(drag_id, ghost.clone()), move |d, _, _, cx| {
                         let name = d.1.clone();
                         cx.new(|_| TabGhost(name))
@@ -751,7 +828,13 @@ impl AppView {
                         }
                         let rel = f32::from(ev.event.position.y - ev.bounds.origin.y) / f32::from(ev.bounds.size.height).max(1.);
                         let pos = if is_folder {
-                            if rel < 0.25 { profiles::DropPos::Before } else if rel > 0.75 { profiles::DropPos::After } else { profiles::DropPos::Inside }
+                            if rel < 0.25 {
+                                profiles::DropPos::Before
+                            } else if rel > 0.75 {
+                                if first_ok { profiles::DropPos::First } else { profiles::DropPos::After }
+                            } else {
+                                profiles::DropPos::Inside
+                            }
                         } else if rel < 0.5 {
                             profiles::DropPos::Before
                         } else {
@@ -774,7 +857,7 @@ impl AppView {
                         cx.notify();
                     }))
                     .child(div().flex_none().child(icon))
-                    .child(div().overflow_hidden().whitespace_nowrap().child(title))
+                    .child(div().flex_1().overflow_hidden().whitespace_nowrap().text_ellipsis().child(title))
                     .on_mouse_down(gpui::MouseButton::Right, cx.listener(move |this, ev: &gpui::MouseDownEvent, _, cx| {
                         cx.stop_propagation();
                         this.open_menu(ev.position, menu_items.clone(), cx)
@@ -793,26 +876,45 @@ impl AppView {
                             }
                         }
                     }))
-            }));
+            }))
+            // 트리의 빈 곳: 여기에 놓으면 루트 맨 끝으로 간다
+            .child(
+                div()
+                    .id("tree-empty")
+                    .flex_1()
+                    .min_h(px(12.))
+                    .on_drag_move(cx.listener(|this, ev: &gpui::DragMoveEvent<DraggedNode>, _, cx| {
+                        if !ev.bounds.contains(&ev.event.position) {
+                            return;
+                        }
+                        let next = Some(("root".to_string(), profiles::DropPos::Inside));
+                        if this.drop_hint != next {
+                            this.drop_hint = next;
+                            cx.notify();
+                        }
+                    }))
+                    .on_drop(cx.listener(|this, d: &DraggedNode, _, cx| {
+                        this.drop_hint = None;
+                        if this.profiles.move_node(&d.0, "root", profiles::DropPos::Inside) {
+                            this.persist();
+                        }
+                        cx.notify();
+                    })),
+            );
 
-        let status = div()
-            .flex_none()
-            .px_2()
-            .py_1()
-            .border_t_1()
-            .border_color(rgb(line()))
-            .text_size(px(12.))
-            .text_color(rgb(if self.status.is_some() { danger() } else { text_dim() }))
-            .child(self.status.clone().unwrap_or_else(|| t("sidebar.hint")));
+        // 하단 상태줄: 접속 중, 실패 등 (항상 위험색, 작은 글자)
+        let status = div().flex_none().px(px(8.)).py(px(4.)).min_h(px(18.)).text_size(px(11.)).opacity(0.8).text_color(rgb(danger())).child(self.status.clone().unwrap_or_default());
 
-        let pane = div().w(px(self.sidebar_w)).flex_none().h_full().flex().flex_col().bg(rgb(panel_bg())).child(list).child(status);
+        let pane = div().w(px(self.sidebar_w)).flex_none().h_full().flex().flex_col().bg(rgb(panel_bg())).border_r_1().border_color(rgb(line())).child(list).child(status);
         let splitter = div()
             .id("sidebar-splitter")
             .flex_none()
             .w(px(5.))
             .h_full()
+            .ml(px(-2.))
+            .mr(px(-2.))
             .cursor_col_resize()
-            .hover(|s| s.bg(rgb(accent())))
+            .hover(|s| s.bg(rgb(accent())).opacity(0.6))
             .on_mouse_down(gpui::MouseButton::Left, cx.listener(|this, ev: &gpui::MouseDownEvent, _, cx| {
                 if ev.click_count >= 2 {
                     this.sidebar_w = 260.;
@@ -946,8 +1048,8 @@ impl Render for AppView {
                                     if dead {
                                         items.push((t("tabs.reconnect"), MenuAction::Reconnect(tab.clone())));
                                     }
+                                    items.push((String::new(), MenuAction::Separator));
                                     items.push((t("tabs.export"), MenuAction::ExportTab(tab.clone())));
-                                    items.push((t("tabs.close"), MenuAction::CloseTab(tab.clone())));
                                     items.push((t("tabs.closeAll"), MenuAction::CloseAll));
                                     this.open_menu(ev.position, items, cx);
                                 })
@@ -966,7 +1068,8 @@ impl Render for AppView {
             .child(win_btn("win-close", "✕", gpui::WindowControlArea::Close, true));
 
         let content = div().flex().flex_row().flex_1().min_h_0().child(div().flex_1().min_w_0().h_full().when_some(self.tabs.get(self.active).cloned(), |d, t| d.child(t)));
-        let content = if self.sidebar_open { div().flex().flex_row().flex_1().min_h_0().child(self.sidebar(cx)).child(content) } else { content };
+        let ssh_active = self.tabs.get(self.active).is_some_and(|t| t.read(cx).is_ssh());
+        let content = div().flex().flex_row().flex_1().min_h_0().child(self.sidebar(ssh_active, cx)).child(content);
 
         div()
             .relative()
@@ -974,10 +1077,10 @@ impl Render for AppView {
             .flex()
             .flex_col()
             .bg(rgb(term_bg))
-            .on_mouse_move(cx.listener(|this, ev: &gpui::MouseMoveEvent, _, cx| {
+            .on_mouse_move(cx.listener(|this, ev: &gpui::MouseMoveEvent, window, cx| {
                 if this.resizing {
-                    let max = (f32::from(ev.position.x) - 36.).max(160.);
-                    this.sidebar_w = max.clamp(160., 700.);
+                    let limit = (f32::from(window.viewport_size().width) * 0.6).floor().clamp(160., 700.);
+                    this.sidebar_w = (f32::from(ev.position.x) - 26. - 1.).round().clamp(160., limit);
                     cx.notify();
                 }
             }))
@@ -1015,23 +1118,27 @@ impl Render for AppView {
                                 .absolute()
                                 .left(pos.x)
                                 .top(pos.y)
-                                .min_w(px(150.))
-                                .py_1()
-                                .rounded_md()
+                                .min_w(px(140.))
+                                .py(px(4.))
+                                .rounded(px(6.))
                                 .bg(rgb(panel_bg()))
                                 .border_1()
                                 .border_color(rgb(line()))
                                 .text_size(px(13.))
                                 .text_color(rgb(text()))
                                 .children(items.into_iter().enumerate().map(|(i, (label, action))| {
+                                    if matches!(action, MenuAction::Separator) {
+                                        return div().h(px(1.)).my(px(4.)).bg(rgb(line())).into_any_element();
+                                    }
                                     div()
                                         .id(("menu-item", i))
-                                        .px_3()
-                                        .py_1()
+                                        .px(px(14.))
+                                        .py(px(6.))
                                         .cursor_pointer()
-                                        .hover(|s| s.bg(rgb(hover())))
+                                        .hover(|s| s.bg(rgb(btn_hover())))
                                         .child(label)
                                         .on_click(cx.listener(move |this, _, window, cx| this.run_menu(action.clone(), window, cx)))
+                                        .into_any_element()
                                 })),
                         ),
                 )
