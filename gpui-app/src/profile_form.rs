@@ -4,6 +4,8 @@ use std::collections::HashSet;
 use crate::i18n::{t, t_args};
 use gpui::{App, Context, Entity, EventEmitter, FocusHandle, Focusable, KeyDownEvent, Window, div, prelude::*, px, rgb};
 
+use crate::icon_picker::{IconPicker, PickEvent};
+use crate::icons::{self, Icon};
 use crate::profiles::{Profile, format_forward, parse_forward};
 use crate::text_field::{TextField, TextFieldEvent};
 use crate::widgets::{btn, btn_hover, button, cancel_button, checkbox, danger, dialog_box, field, hover, label, line, ok_button, panel_bg, text, text_dim};
@@ -11,6 +13,8 @@ use crate::widgets::{btn, btn_hover, button, cancel_button, checkbox, danger, di
 pub enum FormEvent {
     /// 프로필, 새로 입력한 비밀번호(키 파일 암호, 비어 있으면 None), 저장된 비밀번호를 지울지
     Saved(Profile, Option<String>, bool),
+    /// 아이콘 선택 창에서 받은 아이콘 파일을 지웠다 (쓰던 프로필을 정리해야 한다)
+    ReleaseIcon(String),
     Cancelled,
 }
 
@@ -54,6 +58,9 @@ pub struct ProfileForm {
     /// 이 프로필의 비밀번호가 저장소에 있나
     has_saved: bool,
     open: Option<Sel>,
+    icon: Option<Icon>,
+    picker: Option<Entity<IconPicker>>,
+    icon_usage: std::collections::HashMap<String, usize>,
     error: Option<String>,
     focus_handle: FocusHandle,
 }
@@ -99,7 +106,7 @@ fn detect_shells() -> (bool, Vec<String>) {
 }
 
 impl ProfileForm {
-    pub fn new(p: Profile, editing: bool, cx: &mut Context<Self>) -> Self {
+    pub fn new(p: Profile, editing: bool, icon_usage: std::collections::HashMap<String, usize>, cx: &mut Context<Self>) -> Self {
         let mk = |ph: &str, cx: &mut Context<Self>| {
             let f = cx.new(|cx| TextField::new(ph, false, cx));
             // Enter는 저장 (기존 폼 제출과 같다)
@@ -154,6 +161,9 @@ impl ProfileForm {
             help_open: false,
             has_saved,
             open: None,
+            icon: p.icon(),
+            picker: None,
+            icon_usage,
             error: None,
             focus_handle: cx.focus_handle(),
             orig: p,
@@ -253,6 +263,34 @@ impl ProfileForm {
         cx.notify();
     }
 
+    /// 아이콘 선택 창을 연다. 고르면 이 창의 아이콘이 바뀌고, 지운 파일을 이 창이 쓰고 있었다면 함께 비운다.
+    fn open_picker(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let picker = cx.new(|cx| IconPicker::new(self.icon_usage.clone(), cx));
+        cx.subscribe_in(&picker, window, |this, _, ev: &PickEvent, window, cx| {
+            match ev {
+                PickEvent::Chosen(icon) => {
+                    this.icon = icon.clone();
+                    this.picker = None;
+                }
+                PickEvent::Release(file) => {
+                    if matches!(&this.icon, Some(Icon::File { file: f }) if f == file) {
+                        this.icon = None;
+                    }
+                    this.icon_usage.remove(file);
+                    cx.emit(FormEvent::ReleaseIcon(file.clone()));
+                    return;
+                }
+                PickEvent::Closed => this.picker = None,
+            }
+            window.focus(&this.focus_handle, cx);
+            cx.notify();
+        })
+        .detach();
+        window.focus(&picker.read(cx).first_focus(cx), cx);
+        self.picker = Some(picker);
+        cx.notify();
+    }
+
     fn fail(&mut self, msg: String, cx: &mut Context<Self>) {
         self.error = Some(msg);
         cx.notify();
@@ -295,6 +333,7 @@ impl ProfileForm {
         let mut p = self.orig.clone();
         p.name = name;
         p.kind = self.kind.clone();
+        p.set_icon(self.icon.clone());
         p.admin = if !ssh && !wsl && self.admin { Some(true) } else { None };
         p.distro = if wsl && !self.distro.is_empty() { Some(self.distro.clone()) } else { None };
         if ssh {
@@ -371,6 +410,9 @@ impl Focusable for ProfileForm {
 
 impl Render for ProfileForm {
     fn render(&mut self, _w: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if let Some(p) = &self.picker {
+            return div().child(p.clone()).into_any_element();
+        }
         let ssh = self.kind == "ssh";
         let wsl = self.kind == "wsl";
         let hint = |s: String| div().text_size(px(11.)).text_color(rgb(text_dim())).child(s);
@@ -390,6 +432,26 @@ impl Render for ProfileForm {
             let opts = self.distros.iter().map(|d| (d.clone(), d.clone())).collect();
             body = body.child(field(t("profile.field.distro"), self.select("distro".into(), Sel::Distro, self.distro.clone(), opts, cx)));
         }
+        // 아이콘: 미리보기 + [변경]
+        let default_emoji = if ssh { "🔐" } else { "💻" };
+        body = body.child(
+            div()
+                .flex()
+                .flex_row()
+                .justify_between()
+                .items_center()
+                .my_1()
+                .child(div().text_size(px(13.)).child(t("profile.field.icon")))
+                .child(
+                    div()
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .gap_1()
+                        .child(div().min_w(px(26.)).flex().justify_center().child(icons::icon_element(self.icon.as_ref(), default_emoji, 16.)))
+                        .child(button("icon-change", t("common.change"), false).on_click(cx.listener(|this, _, window, cx| this.open_picker(window, cx)))),
+                ),
+        );
         if !ssh && !wsl {
             body = body.child(checkbox("admin", t("profile.field.admin"), self.admin).on_click(cx.listener(|this, _, _, cx| {
                 this.admin = !this.admin;
@@ -513,5 +575,6 @@ impl Render for ProfileForm {
                     .child(ok_button("save", t("common.save"), false).on_click(cx.listener(|this, _, _, cx| this.save(cx)))),
             )
             .text_color(rgb(text()))
+            .into_any_element()
     }
 }

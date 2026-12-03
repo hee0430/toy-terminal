@@ -7,7 +7,8 @@
     "delete": "Delete",
     "name": "Name",
     "profile": "Profile",
-    "folder": "Folder"
+    "folder": "Folder",
+    "change": "Change"
   },
   "app": {
     "profilesNotSaved": "Not saved because profiles.json could not be read",
@@ -167,7 +168,8 @@
     "closeAll": "Close all tabs",
     "closeAllConfirm": "Close all tabs? {count} running session(s) will end.",
     "export": "Save to file",
-    "renameLabel": "Name"
+    "renameLabel": "Name",
+    "admin": "Administrator"
   },
   "menu": {
     "connect": "Connect",
@@ -216,5 +218,23 @@
     "trust": "Trust and connect",
     "once": "Connect this time only",
     "replace": "Replace fingerprint and connect"
+  },
+  "icon": {
+    "pickTitle": "Choose an icon",
+    "tabBuiltin": "Built-in icons",
+    "tabSaved": "Saved icons",
+    "tabUrl": "URL",
+    "savedEmpty": "No saved icons yet. You can download one in the URL tab.",
+    "delete": "Delete this icon file",
+    "deleteConfirm": "Delete this icon file?",
+    "deleteInUse": "{count} session(s) use this icon. If you delete it, they will switch to the default icon. Delete it?",
+    "search": "Search icon names",
+    "more": "Show more",
+    "urlLabel": "Image URL",
+    "urlHint": "Downloads a png, jpg, gif, webp or ico image (max 1 MB, no SVG) and saves it in the icons folder next to this program.",
+    "download": "Download",
+    "downloading": "Downloading...",
+    "failed": "Could not get the icon: {error}",
+    "reset": "Reset to default"
   }
 }

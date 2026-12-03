@@ -643,10 +643,18 @@ impl AppView {
     }
 
     fn show_form(&mut self, profile: Profile, editing: bool, parent: String, window: &mut Window, cx: &mut Context<Self>) {
-        let form = cx.new(|cx| ProfileForm::new(profile, editing, cx));
+        let usage = self.profiles.icon_usage();
+        let form = cx.new(|cx| ProfileForm::new(profile, editing, usage, cx));
         cx.subscribe_in(&form, window, move |this, _, ev: &FormEvent, window, cx| {
             match ev {
                 FormEvent::Cancelled => {}
+                // 받은 아이콘 파일을 지웠다: 쓰던 프로필을 기본 아이콘으로 되돌리고 저장한다 (창은 그대로 둔다)
+                FormEvent::ReleaseIcon(file) => {
+                    if this.profiles.release_icon(file) {
+                        this.persist();
+                    }
+                    return;
+                }
                 FormEvent::Saved(p, password, clear) => {
                     if !this.profiles.replace_profile(p) {
                         if let Some(f) = this.profiles.find_folder_mut(&parent) {
@@ -983,11 +991,11 @@ impl AppView {
                     Node::Folder(f) => (f.id.clone(), f.name.clone(), f.open, !f.children.is_empty()),
                     Node::Profile(p) => (p.id.clone(), p.name.clone(), false, false),
                 };
-                let icon = match &node {
-                    Node::Folder(_) => if open { "▾ 📂" } else { "▸ 📁" },
-                    Node::Profile(p) if p.is_ssh() => "🔐",
-                    Node::Profile(_) => "💻",
+                let icon: gpui::AnyElement = match &node {
+                    Node::Folder(_) => div().flex_none().child(if open { "▾ 📂" } else { "▸ 📁" }).into_any_element(),
+                    Node::Profile(p) => crate::icons::icon_element(p.icon().as_ref(), if p.is_ssh() { "🔐" } else { "💻" }, 13.),
                 };
+                let admin = matches!(&node, Node::Profile(p) if p.admin == Some(true));
                 let open_id = id.clone();
                 let open_node = node.clone();
                 let is_folder = matches!(node, Node::Folder(_));
@@ -1066,8 +1074,17 @@ impl AppView {
                         }
                         cx.notify();
                     }))
-                    .child(div().flex_none().child(icon))
-                    .child(div().flex_1().overflow_hidden().whitespace_nowrap().text_ellipsis().child(title))
+                    .child(icon)
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .flex()
+                            .flex_row()
+                            .items_center()
+                            .child(div().min_w_0().overflow_hidden().whitespace_nowrap().text_ellipsis().child(title))
+                            .when(admin, |d| d.child(div().flex_none().ml(px(5.)).opacity(0.75).child(crate::icons::icon_element(Some(&crate::icons::Icon::Fa { name: "fas fa-shield".into() }), "", 11.)))),
+                    )
                     .on_mouse_down(gpui::MouseButton::Right, cx.listener(move |this, ev: &gpui::MouseDownEvent, _, cx| {
                         cx.stop_propagation();
                         this.open_menu(ev.position, menu_items.clone(), cx)
@@ -1231,17 +1248,27 @@ impl Render for AppView {
                             .drag_over::<DraggedTab>(|s, _, _, _| s.bg(rgb(hover2())))
                             .on_drop(cx.listener(move |this, d: &DraggedTab, window, cx| this.move_tab(d.0, i, window, cx)))
                             .when(unread, |d| d.child(div().flex_none().size(px(7.)).rounded_full().bg(rgb(accent()))))
+                            .when_some(tab.read(cx).profile.as_ref().and_then(|p| p.icon()), |d, icon| d.child(crate::icons::icon_element(Some(&icon), "", 16.)))
                             .child(
                                 div()
                                     .w(px(113.))
                                     .flex_none()
-                                    .overflow_hidden()
-                                    .whitespace_nowrap()
+                                    .flex()
+                                    .flex_row()
+                                    .items_center()
                                     .text_size(px(13.))
-                                    .when(active, |d| d.font_weight(gpui::FontWeight::BOLD))
-                                    .when(!active, |d| d.opacity(0.7))
-                                    .when(dead, |d| d.line_through())
-                                    .child(tab.read(cx).title.clone()),
+                                    .child(
+                                        div()
+                                            .flex_1()
+                                            .min_w_0()
+                                            .overflow_hidden()
+                                            .whitespace_nowrap()
+                                            .when(active, |d| d.font_weight(gpui::FontWeight::BOLD))
+                                            .when(!active, |d| d.opacity(0.7))
+                                            .when(dead, |d| d.line_through())
+                                            .child(tab.read(cx).title.clone()),
+                                    )
+                                    .when(tab.read(cx).admin, |d| d.child(div().flex_none().ml(px(5.)).opacity(0.75).child(crate::icons::icon_element(Some(&crate::icons::Icon::Fa { name: "fas fa-shield".into() }), "", 11.)))),
                             )
                             .child(div().id(("close", i)).px_1().opacity(0.6).child("×").hover(|s| s.bg(rgb(hover2())).opacity(1.)).on_click({
                                 let tab = tab.clone();

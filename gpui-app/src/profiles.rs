@@ -54,6 +54,18 @@ impl Profile {
         Profile { id: new_id(), name: name.into(), kind: kind.into(), ..Default::default() }
     }
 
+    /// 아이콘. 모르는 형식의 값은 없는 것으로 보되, 저장할 때 지워지지 않게 원본은 `extra`에 그대로 둔다.
+    pub fn icon(&self) -> Option<crate::icons::Icon> {
+        self.extra.get("icon").and_then(|v| serde_json::from_value(v.clone()).ok())
+    }
+
+    pub fn set_icon(&mut self, icon: Option<crate::icons::Icon>) {
+        match icon.and_then(|i| serde_json::to_value(i).ok()) {
+            Some(v) => self.extra.insert("icon".into(), v),
+            None => self.extra.remove("icon"),
+        };
+    }
+
     pub fn is_ssh(&self) -> bool {
         self.kind == "ssh"
     }
@@ -131,6 +143,42 @@ impl Folder {
             Node::Folder(f) => f.find_profile(id),
             _ => None,
         })
+    }
+
+    /// 받은 아이콘 파일을 쓰는 프로필 수 (파일 이름별)
+    pub fn icon_usage(&self) -> std::collections::HashMap<String, usize> {
+        let mut m = std::collections::HashMap::new();
+        self.walk_profiles(&mut |p| {
+            if let Some(crate::icons::Icon::File { file }) = p.icon() {
+                *m.entry(file).or_insert(0) += 1;
+            }
+        });
+        m
+    }
+
+    fn walk_profiles(&self, f: &mut impl FnMut(&Profile)) {
+        for n in &self.children {
+            match n {
+                Node::Profile(p) => f(p),
+                Node::Folder(c) => c.walk_profiles(f),
+            }
+        }
+    }
+
+    /// 이 파일을 아이콘으로 쓰던 프로필을 기본 아이콘으로 되돌린다. 바꾼 게 있으면 true
+    pub fn release_icon(&mut self, file: &str) -> bool {
+        let mut changed = false;
+        for n in &mut self.children {
+            match n {
+                Node::Profile(p) if matches!(p.icon(), Some(crate::icons::Icon::File { file: f }) if f == file) => {
+                    p.set_icon(None);
+                    changed = true;
+                }
+                Node::Folder(c) => changed |= c.release_icon(file),
+                _ => {}
+            }
+        }
+        changed
     }
 
     pub fn find_folder_mut(&mut self, id: &str) -> Option<&mut Folder> {
@@ -420,6 +468,21 @@ mod tests {
         assert!(p.uses_key());
         p.use_key = Some(false);
         assert!(!p.uses_key());
+    }
+
+    #[test]
+    fn 아이콘은_기존_앱_형식으로_읽고_쓰고_모르는_형식은_없는_것으로_본다() {
+        use crate::icons::Icon;
+        let mut p = Profile::new("x", "ssh");
+        assert_eq!(p.icon(), None);
+        p.set_icon(Some(Icon::Fa { name: "fas fa-desktop".into() }));
+        assert_eq!(serde_json::to_value(&p).unwrap()["icon"], serde_json::json!({"type": "fa", "name": "fas fa-desktop"}));
+        p.set_icon(Some(Icon::File { file: "a.png".into() }));
+        assert_eq!(serde_json::to_value(&p).unwrap()["icon"], serde_json::json!({"type": "file", "file": "a.png"}));
+        p.extra.insert("icon".into(), serde_json::json!({"type": "emoji"}));
+        assert_eq!(p.icon(), None);
+        p.set_icon(None);
+        assert!(!p.extra.contains_key("icon"));
     }
 
     #[test]
