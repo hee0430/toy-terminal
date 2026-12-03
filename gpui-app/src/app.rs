@@ -9,7 +9,7 @@ use crate::profiles::{self, Folder, Node, Profile};
 use crate::secrets::{MIN_MASTER_LEN, Secrets};
 use crate::ssh::SshParams;
 use crate::settings::{self, Look};
-use crate::settings_form::{SettingsEvent, SettingsForm};
+use crate::settings_form::{SettingsEvent, SettingsForm, VaultInfo};
 use crate::sftp_view::{SftpEvent, SftpView};
 use crate::terminal::{TerminalEvent, TerminalView};
 use crate::widgets::{btn_hover, selected, accent, danger, hover, hover2, line, panel_bg, side_bg, tab_active_bg, text, text_dim};
@@ -81,6 +81,9 @@ pub struct AppView {
     sidebar_open: bool,
     /// 접속 중인 SSH 탭(아직 화면에 붙지 않음). 접속 중에는 다른 접속을 막는다.
     pending: Option<Entity<TerminalView>>,
+    /// 열려 있는 설정 창. 다른 대화상자(마스터 비밀번호 등)가 그 위에 뜨면 `under`에 맡겨 두었다가 닫을 때 되돌린다.
+    settings_form: Option<Entity<SettingsForm>>,
+    under: Option<gpui::AnyView>,
     connecting: bool,
     sidebar_w: f32,
     tab_scroll: gpui::ScrollHandle,
@@ -124,6 +127,8 @@ impl AppView {
             profiles_ok,
             sidebar_open: true,
             pending: None,
+            settings_form: None,
+            under: None,
             connecting: false,
             sidebar_w: sidebar_w0,
             tab_scroll: gpui::ScrollHandle::new(),
@@ -808,38 +813,55 @@ impl AppView {
         cx.notify();
     }
 
+    fn vault_info(&self) -> VaultInfo {
+        VaultInfo { exists: matches!(self.secrets.exists(), Ok(true)), unlocked: self.secrets.is_unlocked(), count: self.secrets.ids().len() }
+    }
+
+    /// 비밀번호 저장소 작업이 끝났다: 열려 있는 설정 창에 상태와 결과를 알린다 (없으면 상태줄에)
+    fn vault_done(&mut self, msg: String, cx: &mut Context<Self>) {
+        let info = self.vault_info();
+        match self.settings_form.clone() {
+            Some(f) => f.update(cx, |f, cx| f.set_vault(info, Some(msg), cx)),
+            None => self.status = Some(msg),
+        }
+        cx.notify();
+    }
+
     fn show_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let current = cx.global::<Look>().settings.clone();
-        let form = cx.new(|cx| SettingsForm::new(current, cx));
+        let info = self.vault_info();
+        let form = cx.new(|cx| SettingsForm::new(current, info, cx));
         cx.subscribe_in(&form, window, |this, _, ev: &SettingsEvent, window, cx| {
             match ev {
-                SettingsEvent::Saved(s) => this.apply_settings((**s).clone(), cx),
+                SettingsEvent::Changed(s) => return this.apply_settings((**s).clone(), cx),
+                // 설정 창 위에 대화상자를 띄운다. 그 대화상자를 닫으면 설정 창으로 돌아온다.
                 SettingsEvent::ChangeMaster => {
-                    this.close_modal(window, cx);
+                    this.under = this.modal.take();
                     return this.change_master(window, cx);
                 }
                 SettingsEvent::ResetVault => {
-                    this.close_modal(window, cx);
+                    this.under = this.modal.take();
                     return this.confirm(
-                        t("vault.resetConfirm"),
-                        t("common.delete"),
+                        t("settings.vault.resetConfirm"),
+                        t("settings.vault.reset"),
                         Box::new(|this, _, cx| {
-                            this.status = Some(match this.secrets.reset() {
-                                Ok(()) => t("vault.resetDone"),
+                            let msg = match this.secrets.reset() {
+                                Ok(()) => t("settings.vault.resetDone"),
                                 Err(e) => e,
-                            });
-                            cx.notify();
+                            };
+                            this.vault_done(msg, cx);
                         }),
                         window,
                         cx,
                     );
                 }
-                SettingsEvent::Cancelled => {}
+                SettingsEvent::Closed => this.settings_form = None,
             }
             this.close_modal(window, cx);
         })
         .detach();
         window.focus(&form.focus_handle(cx), cx);
+        self.settings_form = Some(form.clone());
         self.modal = Some(form.into());
         cx.notify();
     }
@@ -883,8 +905,8 @@ impl AppView {
                 };
                 match result {
                     Ok(()) => {
-                        this.status = Some(t("vault.changed"));
                         this.close_modal(window, cx);
+                        this.vault_done(t("settings.vault.changed"), cx);
                     }
                     Err(e) => handle.update(cx, |f, cx| f.set_error(e, cx)),
                 }
@@ -909,9 +931,14 @@ impl AppView {
     }
 
     fn close_modal(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.modal = None;
-        if let Some(tab) = self.tabs.get(self.active) {
-            window.focus(&tab.focus_handle(cx), cx);
+        self.modal = self.under.take();
+        match (&self.modal, &self.settings_form) {
+            (Some(_), Some(f)) => window.focus(&f.focus_handle(cx), cx),
+            _ => {
+                if let Some(tab) = self.tabs.get(self.active) {
+                    window.focus(&tab.focus_handle(cx), cx);
+                }
+            }
         }
         cx.notify();
     }

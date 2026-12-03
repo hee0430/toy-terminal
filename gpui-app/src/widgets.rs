@@ -109,6 +109,13 @@ pub fn checkbox(id: impl Into<ElementId>, caption: impl Into<gpui::SharedString>
     div().id(id).flex().flex_row().items_center().gap_2().cursor_pointer().text_size(px(13.)).child(mark).child(caption.into())
 }
 
+/// 라디오 단추 + 글자 (눌러서 고른다)
+pub fn radio(id: impl Into<ElementId>, caption: impl Into<gpui::SharedString>, on: bool) -> Stateful<Div> {
+    let ring = div().flex_none().w(px(14.)).h(px(14.)).flex().items_center().justify_center().rounded_full().border_1().border_color(rgb(if on { accent() } else { line() }));
+    let ring = if on { ring.child(div().w(px(8.)).h(px(8.)).rounded_full().bg(rgb(accent()))) } else { ring };
+    div().id(id).flex().flex_row().items_center().gap_2().cursor_pointer().text_size(px(13.)).child(ring).child(caption.into())
+}
+
 /// 라벨 위, 입력창 아래로 쌓은 한 칸
 pub fn field(text: impl AsRef<str>, input: impl IntoElement) -> Div {
     div().flex().flex_col().gap_1().child(label(text.as_ref().to_string())).child(input)

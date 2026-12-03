@@ -66,40 +66,164 @@
   },
   "settings": {
     "title": "Settings",
-    "font": "Font",
-    "fontSize": "Font size (8-32)",
-    "scrollback": "Scrollback lines (1000-50000)",
-    "keepalive": "SSH keep-alive interval (seconds, 0 = off)",
-    "theme": "Theme",
-    "dark": "Dark",
-    "light": "Light",
-    "system": "System",
-    "scheme": "Color scheme",
-    "schemeSearch": "Search color schemes by name",
-    "schemeAuto": "Use auto",
-    "schemeAutoLabel": "Auto (follows theme)",
-    "highlight": "Keyword highlight",
-    "on": "On",
-    "off": "Off",
-    "language": "Language",
-    "note": "Font and colors apply to open tabs right away. Scrollback lines apply to tabs opened afterwards.",
-    "words": "Highlighted words",
-    "wordsHelp": "Word · text color · background (#RRGGBB, empty = none) · Aa = case sensitive",
-    "addWord": "Add word",
-    "wordPh": "Word",
-    "errColor": "Color must be #RRGGBB: {value}",
-    "errWordLen": "A word must be at most {n} characters",
-    "editor": "External editor path (empty = Windows default editor)",
-    "editorPh": "e.g. C:\\Program Files\\Notepad++\\notepad++.exe",
-    "dblclick": "Double-click on SFTP files",
-    "dblEditDownload": "Edit + download",
-    "dblEdit": "Edit only",
-    "dblNone": "None",
-    "vault": "Password vault and data",
-    "changeMaster": "Change master password",
-    "resetVault": "Reset vault",
-    "openData": "Open data folder",
-    "restore": "Restore defaults"
+    "vault": {
+      "heading": "Saved passwords",
+      "none": "No master password yet. You set one the first time you save a password in a profile.",
+      "state": "{count} saved password(s) · {lock}",
+      "locked": "locked",
+      "unlocked": "unlocked",
+      "change": "Change master password",
+      "reset": "Delete all (if you forgot the master password)",
+      "oldTitle": "Current master password",
+      "oldLabel": "Enter the current master password",
+      "newTitle": "New master password",
+      "changed": "Master password changed",
+      "resetConfirm": "This deletes all saved passwords and the master password. It cannot be undone. Continue?",
+      "resetDone": "All saved passwords were deleted. You will set a new master password the next time you save one",
+      "hint": "The master password is not stored anywhere. You are asked once, the first time a saved password is needed after the app starts, and it is remembered until the app closes. They are stored in secrets.json in the app data folder (next to the executable)."
+    },
+    "highlight": {
+      "heading": "Keyword highlight",
+      "enabled": "Keyword highlight",
+      "on": "On",
+      "off": "Off",
+      "add": "Add word",
+      "word": "Word to highlight",
+      "color": "Text color",
+      "bg": "Background color",
+      "useBg": "Use background color",
+      "case": "Match case",
+      "caseHint": "When on, case matters (ERROR and error are different)",
+      "hint": "Finds these words in new terminal output and colors them (up to {max}). It applies to output that arrives after a change; text already on screen stays as it is. It does not apply in full-screen programs such as vim, and a word split across a wrapped line may be missed."
+    },
+    "general": {
+      "heading": "General",
+      "scrollback": "Scrollback lines",
+      "hint": "Scrollback is kept in memory per tab, 1,000 to 50,000 lines (default 10,000). Lowering it drops the older lines right away.",
+      "reset": "Reset to default",
+      "keepalive": "Keep-alive signal (seconds)",
+      "keepaliveHint": "0 turns it off. When the server is quiet, a signal is sent at this interval to stop the connection from being dropped; after 3 unanswered signals the connection is closed. Use {min} seconds or more. Applies to tabs you connect from now on.",
+      "openData": "Open data folder",
+      "openDataHint": "Opens the folder that holds your sessions (profiles.json), settings and host fingerprints. When backing up or moving to another PC, copy the saved passwords (secrets.json) too.",
+      "openDataFailed": "Could not open the folder: {error}"
+    },
+    "menu": {
+      "general": "General",
+      "colors": "Colors",
+      "font": "Font",
+      "highlight": "Highlight",
+      "editor": "Editor",
+      "language": "Language",
+      "help": "Help",
+      "about": "About"
+    },
+    "help": {
+      "connect": {
+        "title": "Connecting",
+        "body": "Double-click a session in the list to connect. You can cancel while connecting.\nPasswords can be saved encrypted with a master password, and key-file authentication is supported.\nFor a disconnected tab, right-click > Reconnect reopens the same session."
+      },
+      "tabs": {
+        "title": "Tabs and split view",
+        "body": "Right-click a tab to rename it, use split view or simultaneous input, or close all tabs.\nDrag tabs to reorder them.\nSplit view holds up to 4 sessions; drag the borders to resize."
+      },
+      "terminal": {
+        "title": "Terminal",
+        "body": "Ctrl+F: search in the terminal\nCtrl+mouse wheel: change the font size\nSelecting with the mouse copies, and right-click pastes. Multi-line pastes ask for confirmation first."
+      },
+      "sidebar": {
+        "title": "Left panel",
+        "body": "Click the active vertical tab (Sessions, SFTP, AI) again to collapse the panel; click any tab to expand it.\nDrag the panel border to resize it, or double-click it to restore the default width."
+      },
+      "tools": {
+        "title": "SFTP and AI assistant",
+        "body": "SFTP works only in SSH tabs; drag files from Explorer to upload.\nThe AI assistant needs an OpenAI-compatible server connected in Settings > AI. Your questions and terminal content are sent to that server."
+      },
+      "data": {
+        "title": "Stored files",
+        "body": "Stored next to the executable.\nprofiles.json (sessions), settings.json (settings), known_hosts.json (server fingerprints), secrets.json (encrypted passwords)\nThe master password is stored nowhere, so it cannot be recovered if forgotten."
+      }
+    },
+    "about": {
+      "version": "Version",
+      "copy": "Copy",
+      "copied": "Copied",
+      "components": "Open-source components",
+      "componentsList": "Tauri — app framework\nxterm.js — terminal view\nrussh, russh-sftp — SSH, SFTP\nportable-pty — local shells (ConPTY)\nFont Awesome Free — icons\niTerm2-Color-Schemes — color schemes\nJetBrains Mono — font\nCascadia Mono — font\nD2Coding — font"
+    },
+    "font": {
+      "heading": "Terminal font",
+      "family": "Font name",
+      "placeholder": "Empty = default font",
+      "size": "Font size",
+      "bundled": "Built-in fonts",
+      "sample": "The quick brown fox 0O 1lI {}[]() ~/$ ls -al",
+      "hint": "You can also type a font name that is not in the list. A font that is not installed falls back to the default font. Size is 8 to 32.",
+      "reset": "Reset to default"
+    },
+    "editor": {
+      "heading": "SFTP file editor",
+      "placeholder": "Empty = the Windows default edit program",
+      "hint": "Files you edit from the SFTP list (right-click) open in this program. If empty, Windows opens the program registered for 'edit' of that file type, or Notepad if there is none (files such as .bat are only opened for editing, never run). Example: C:\\Program Files\\Notepad++\\notepad++.exe",
+      "filterExe": "Executables",
+      "dblclick": "Double-click on a file (folders always open)",
+      "dblEditDownload": "Edit if editable, otherwise download",
+      "dblEdit": "Edit only if editable (do nothing otherwise)",
+      "dblNone": "Do nothing"
+    },
+    "theme": {
+      "heading": "Appearance",
+      "dark": "Dark mode",
+      "light": "Light mode",
+      "system": "Follow system setting"
+    },
+    "colors": {
+      "heading": "Terminal color scheme",
+      "search": "Search color schemes",
+      "auto": "Match app theme (default)",
+      "custom": "My color scheme",
+      "createCustom": "Create my own",
+      "edit": "Edit",
+      "editorTitle": "Edit my color scheme",
+      "invalidHex": "Enter a value like #RRGGBB",
+      "noResult": "No results",
+      "filter": {
+        "all": "All",
+        "dark": "Dark",
+        "light": "Light"
+      },
+      "loadFailed": "Could not load color schemes: {error}",
+      "field": {
+        "background": "Background",
+        "foreground": "Foreground",
+        "cursor": "Cursor",
+        "selection": "Selection"
+      }
+    },
+    "ansi": {
+      "black": "Black",
+      "red": "Red",
+      "green": "Green",
+      "yellow": "Yellow",
+      "blue": "Blue",
+      "purple": "Magenta",
+      "cyan": "Cyan",
+      "white": "White",
+      "brightBlack": "Bright black",
+      "brightRed": "Bright red",
+      "brightGreen": "Bright green",
+      "brightYellow": "Bright yellow",
+      "brightBlue": "Bright blue",
+      "brightPurple": "Bright magenta",
+      "brightCyan": "Bright cyan",
+      "brightWhite": "Bright white"
+    },
+    "language": {
+      "heading": "Language",
+      "system": "Follow system setting",
+      "ko": "한국어",
+      "en": "English"
+    },
+    "saveFailed": "Could not save settings: {error}"
   },
   "master": {
     "title": "Master password",
