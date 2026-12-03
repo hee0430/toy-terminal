@@ -32,6 +32,7 @@ pub struct EditCtx {
 #[derive(Clone)]
 pub enum SftpAct {
     Edit(String),
+    Rename(String),
     Download,
     Delete,
     Mkdir,
@@ -62,7 +63,7 @@ pub enum SftpEvent {
     /// 제목 + 본문 + 버튼들. 고른 버튼의 값으로 콜백을 부른다.
     Choose { title: String, lines: Vec<String>, options: Vec<(String, String, Opt)>, then: Callback },
     /// 한 줄 입력. 확인하면 입력값으로 콜백을 부른다.
-    Prompt { title: String, label: String, then: Callback },
+    Prompt { title: String, label: String, initial: String, then: Callback },
 }
 
 const FLASH_MS: u64 = 4000;
@@ -430,7 +431,8 @@ impl SftpView {
 
     fn upload_files(&mut self, files: Vec<PathBuf>, cx: &mut Context<Self>) {
         let Some(s) = self.sftp.clone() else { return };
-        let base = self.path.clone();
+        // 기존처럼 경로 입력창의 글자를 기준으로 올린다 (엔터 치기 전에 고쳐 둔 경로도 그대로)
+        let base = self.path_field.read(cx).text().to_string();
         // 지금 올리는 파일 이름. 파일마다 "업로드 중: 이름"으로 메시지를 갱신한다.
         let current = Arc::new(std::sync::Mutex::new(String::new()));
         let shown = current.clone();
@@ -455,7 +457,7 @@ impl SftpView {
                 Err(e) => this.flash(t_args("sftp.error", &[("error", &e)]), 0, cx),
                 Ok(()) => {
                     this.flash(t("sftp.uploaded"), FLASH_MS, cx);
-                    this.refresh(Some(this.path.clone()), true, None, cx);
+                    this.refresh(None, true, None, cx);
                 }
             })
             .ok();
@@ -545,14 +547,35 @@ impl SftpView {
         cx.emit(SftpEvent::Prompt {
             title: t("sftp.mkdir"),
             label: t("sftp.mkdirLabel"),
+            initial: String::new(),
             then: Callback::new(|this, name, cx| {
                 // 이름은 다듬지 않는다 (기존 앱과 같다). 비었을 때만 무시한다.
                 let Some(s) = this.sftp.clone() else { return };
                 if name.is_empty() {
                     return;
                 }
-                let full = sftp::join(&this.path, &name);
+                let full = sftp::join(this.path_field.read(cx).text(), &name);
                 this.io(async move { sftp::mkdir(&s, &full).await }, cx, |this, res, cx| match res {
+                    Ok(()) => this.refresh(None, true, None, cx),
+                    Err(e) => this.flash(t_args("sftp.error", &[("error", &e)]), 0, cx),
+                });
+            }),
+        });
+    }
+
+    /// 한 항목의 이름을 바꾼다 (현재 이름이 채워진 입력창, 같은 이름이 있으면 오류)
+    fn rename_entry(&mut self, old: String, cx: &mut Context<Self>) {
+        let dir = self.path.clone();
+        cx.emit(SftpEvent::Prompt {
+            title: t("sftp.rename"),
+            label: t("sftp.renameLabel"),
+            initial: old.clone(),
+            then: Callback::new(move |this, new, cx| {
+                let Some(s) = this.sftp.clone() else { return };
+                if new.is_empty() || new == old {
+                    return;
+                }
+                this.io(async move { sftp::rename(&s, &dir, &old, &new).await }, cx, |this, res, cx| match res {
                     Ok(()) => this.refresh(Some(this.path.clone()), true, None, cx),
                     Err(e) => this.flash(t_args("sftp.error", &[("error", &e)]), 0, cx),
                 });
@@ -582,15 +605,11 @@ impl SftpView {
                     },
                     cx,
                     |this, res, cx| {
-                        let err = res.err();
-                        this.refresh(Some(this.path.clone()), true, None, cx);
-                        if let Some(e) = err {
-                            cx.spawn(async move |this, cx| {
-                                cx.background_executor().timer(Duration::from_millis(300)).await;
-                                this.update(cx, |this, cx| this.flash(t_args("sftp.error", &[("error", &e)]), 0, cx)).ok();
-                            })
-                            .detach();
+                        // 기존과 같은 순서: 오류를 알리고 바로 목록을 새로 읽는다 (목록 문구가 오류 문구를 덮는다)
+                        if let Err(e) = res {
+                            this.flash(t_args("sftp.error", &[("error", &e)]), 0, cx);
                         }
+                        this.refresh(Some(this.path.clone()), true, None, cx);
                     },
                 );
             }),
@@ -638,6 +657,7 @@ impl SftpView {
     pub fn act(&mut self, act: SftpAct, cx: &mut Context<Self>) {
         match act {
             SftpAct::Edit(name) => self.edit_remote(name, cx),
+            SftpAct::Rename(name) => self.rename_entry(name, cx),
             SftpAct::Download => {
                 let items = self.selected_entries();
                 self.download_items(items, cx)
@@ -719,6 +739,7 @@ impl Render for SftpView {
                 .bg(rgb(crate::widgets::btn()))
                 .when(enabled, |d| d.cursor_pointer().hover(|s| s.bg(rgb(crate::widgets::btn_hover()))))
                 .when(!enabled, |d| d.opacity(0.4))
+                .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())
                 .child(div().text_color(rgb(color)).child(crate::icons::icon_element(Some(&crate::icons::Icon::Fa { name: fa.into() }), "", 14.)))
         };
         let text_btn = |id: &'static str, label: &'static str| {
@@ -737,6 +758,7 @@ impl Render for SftpView {
                 .bg(rgb(crate::widgets::btn()))
                 .cursor_pointer()
                 .hover(|s| s.bg(rgb(crate::widgets::btn_hover())))
+                .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())
                 .child(label)
         };
         let dark = crate::widgets::is_dark();
@@ -752,7 +774,7 @@ impl Render for SftpView {
                 let p = parent_path(&this.path);
                 this.refresh(Some(p), true, None, cx);
             })))
-            .child(div().flex_1().min_w_0().child(self.path_field.clone()))
+            .child(div().flex_1().min_w_0().on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation()).child(self.path_field.clone()))
             .child(text_btn("sftp-refresh", "⟳").tooltip(tip(t("sftp.refresh"))).on_click(cx.listener(|this, _, _, cx| this.refresh(None, true, None, cx))));
 
         let rows = self.entries.iter().enumerate().map(|(i, e)| {
@@ -779,7 +801,8 @@ impl Render for SftpView {
                 .when(!is_dir, |d| d.child(div().flex_none().text_size(px(11.)).opacity(0.55).child(human(e.size))))
                 .on_click(cx.listener(move |this, ev: &gpui::ClickEvent, window, cx| {
                     window.focus(&this.focus_handle, cx);
-                    if ev.click_count() >= 2 {
+                    // 두 번째 클릭에서만 연다 (세 번째 클릭부터는 보통 클릭, 기존 dblclick과 같다)
+                    if ev.click_count() == 2 {
                         return this.open_entry(entry.clone(), cx);
                     }
                     let m = ev.modifiers();
@@ -796,6 +819,9 @@ impl Render for SftpView {
                     let mut items = Vec::new();
                     if count == 1 && !menu_entry.is_dir && crate::edit::is_editable(&menu_entry.name, menu_entry.size) {
                         items.push((t("sftp.menuEdit"), SftpAct::Edit(menu_entry.name.clone())));
+                    }
+                    if count == 1 {
+                        items.push((t("sftp.rename"), SftpAct::Rename(menu_entry.name.clone())));
                     }
                     items.push((if count > 1 { t_args("sftp.downloadCount", &[("count", &count.to_string())]) } else { t("sftp.download") }, SftpAct::Download));
                     items.push((t("common.delete"), SftpAct::Delete));
@@ -819,11 +845,7 @@ impl Render for SftpView {
             .flex_1()
             .min_h_0()
             .overflow_y_scroll()
-            .children(rows)
-            // 빈 곳 우클릭: 새 폴더/업로드 (행은 자기 메뉴를 처리하고 여기까지 오지 않는다)
-            .on_mouse_down(MouseButton::Right, cx.listener(|_, ev: &gpui::MouseDownEvent, _, cx| {
-                cx.emit(SftpEvent::Menu(ev.position, vec![(t("sftp.mkdir"), SftpAct::Mkdir), (t("sftp.upload"), SftpAct::Upload)]));
-            }));
+            .children(rows);
 
         let foot = div()
             .flex()
@@ -857,6 +879,10 @@ impl Render for SftpView {
             .text_color(rgb(text()))
             .bg(rgb(panel_bg()))
             .drag_over::<ExternalPaths>(|s, _, _, _| s.border_2().border_color(rgb(accent())))
+            // 빈 곳 우클릭: 패널 전체에서 새 폴더/업로드 (행, 버튼, 입력창은 자기 것을 처리하고 여기까지 오지 않는다)
+            .on_mouse_down(MouseButton::Right, cx.listener(|_, ev: &gpui::MouseDownEvent, _, cx| {
+                cx.emit(SftpEvent::Menu(ev.position, vec![(t("sftp.mkdir"), SftpAct::Mkdir), (t("sftp.upload"), SftpAct::Upload)]));
+            }))
             // 마우스 뒤로(3)/앞으로(4) 버튼과 Alt+←/→는 패널에서만 쓴다 (터미널의 vim, readline과 겹치지 않게)
             .on_mouse_up(MouseButton::Navigate(NavigationDirection::Back), cx.listener(|this, _, _, cx| this.history(-1, cx)))
             .on_mouse_up(MouseButton::Navigate(NavigationDirection::Forward), cx.listener(|this, _, _, cx| this.history(1, cx)))

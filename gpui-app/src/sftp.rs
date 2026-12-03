@@ -292,6 +292,27 @@ pub async fn mkdir(sftp: &SftpSession, path: &str) -> Result<(), String> {
     sftp.create_dir(path.to_string()).await.map_err(|e| e.to_string())
 }
 
+/// 이름 바꾸기에 쓸 새 이름을 검사한다. 비었거나 경로 구분자가 있거나 `.`/`..`이면 오류.
+pub fn check_new_name(new: &str) -> Result<(), String> {
+    if new.is_empty() || new == "." || new == ".." || new.contains(['/', '\\', '\0']) {
+        return Err(format!("올바르지 않은 이름입니다: {new}"));
+    }
+    Ok(())
+}
+
+/// `dir` 안의 `old`를 `new`로 바꾼다. 같은 이름이 이미 있으면 덮어쓰지 않고 오류를 돌려준다.
+pub async fn rename(sftp: &SftpSession, dir: &str, old: &str, new: &str) -> Result<(), String> {
+    check_new_name(new)?;
+    if new == old {
+        return Ok(());
+    }
+    let to = join(dir, new);
+    if sftp.metadata(to.clone()).await.is_ok() {
+        return Err(format!("{to}: 이미 있는 이름입니다"));
+    }
+    sftp.rename(join(dir, old), to.clone()).await.map_err(|e| format!("{to}: {e}"))
+}
+
 pub async fn remove(sftp: &SftpSession, path: &str, is_dir: bool) -> Result<(), String> {
     let r = if is_dir { sftp.remove_dir(path.to_string()).await } else { sftp.remove_file(path.to_string()).await };
     r.map_err(|e| format!("{path}: {e}"))
@@ -299,8 +320,18 @@ pub async fn remove(sftp: &SftpSession, path: &str, is_dir: bool) -> Result<(), 
 
 #[cfg(test)]
 mod tests {
-    use super::{join, normalize, safe_name, walk_local};
+    use super::{check_new_name, join, normalize, safe_name, walk_local};
     use std::path::PathBuf;
+
+    #[test]
+    fn 새_이름은_경로_구분자와_점을_거절한다() {
+        for ok in ["a.txt", "새 이름", ".hidden", "a..b"] {
+            assert!(check_new_name(ok).is_ok(), "{ok:?}");
+        }
+        for bad in ["", ".", "..", "a/b", "a\\b", "a\0b"] {
+            assert!(check_new_name(bad).is_err(), "{bad:?}");
+        }
+    }
 
     #[test]
     fn walk_local_lists_files_and_parents_first() {

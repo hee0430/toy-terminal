@@ -215,6 +215,8 @@
     "altScreenBody": "vim 같은 프로그램이 실행 중입니다. 지금 설정 명령을 넣으면 그 프로그램에 입력됩니다. 프로그램이 끝난 뒤에 적용할까요?",
     "waitApply": "끝난 뒤 적용",
     "menuEdit": "편집",
+    "rename": "이름 변경",
+    "renameLabel": "새 이름",
     "edit": {
       "tooBig": "'{name}'은(는) {size}라서 편집할 수 없습니다 ({max}MB 이하만 편집할 수 있습니다)",
       "opening": "내려받는 중: {name}",

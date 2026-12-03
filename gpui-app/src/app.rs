@@ -470,18 +470,18 @@ impl AppView {
 
     /// 제목·라벨·한 줄 입력창. 확인하면 Some(입력), 취소(Esc 포함)하면 None으로 `then`을 실행한다.
     fn ask_input(&mut self, title: String, label: String, password: bool, window: &mut Window, cx: &mut Context<Self>, then: impl FnOnce(&mut AppView, Option<String>, &mut Window, &mut Context<AppView>) + 'static) {
-        self.ask_input_ext(title, label, password, Vec::new(), None, window, cx, then)
+        self.ask_input_ext(title, label, String::new(), password, Vec::new(), None, window, cx, then)
     }
 
     /// 안내 항목(`notes`)과 처음부터 보일 오류가 붙는 입력창 (기존 `ask`의 notes·error)
     #[allow(clippy::too_many_arguments)]
-    fn ask_input_ext(&mut self, title: String, label: String, password: bool, notes: Vec<String>, error: Option<String>, window: &mut Window, cx: &mut Context<Self>, then: impl FnOnce(&mut AppView, Option<String>, &mut Window, &mut Context<AppView>) + 'static) {
+    fn ask_input_ext(&mut self, title: String, label: String, initial: String, password: bool, notes: Vec<String>, error: Option<String>, window: &mut Window, cx: &mut Context<Self>, then: impl FnOnce(&mut AppView, Option<String>, &mut Window, &mut Context<AppView>) + 'static) {
         // 입력창이 이어질 때 앞 입력창을 닫으며 되돌려 놓은 설정 창을, 다음 입력창 밑으로 다시 맡겨 둔다
         if self.modal.is_some() {
             self.under = self.modal.take();
         }
         let view = cx.new(|cx| {
-            let mut v = PromptView::with(title, label, "", password, cx).notes(notes);
+            let mut v = PromptView::with(title, label, &initial, password, cx).notes(notes);
             if let Some(e) = error {
                 v.set_error(e, cx);
             }
@@ -909,7 +909,7 @@ impl AppView {
     }
 
     fn unlock_loop(&mut self, error: Option<String>, then: After, window: &mut Window, cx: &mut Context<Self>) {
-        self.ask_input_ext(t("vault.unlockTitle"), t("vault.masterLabel"), true, vec![t("vault.unlockNote")], error, window, cx, move |this, pw, window, cx| {
+        self.ask_input_ext(t("vault.unlockTitle"), t("vault.masterLabel"), String::new(), true, vec![t("vault.unlockNote")], error, window, cx, move |this, pw, window, cx| {
             let Some(pw) = pw else { return then(this, window, cx) };
             match this.secrets.unlock(&pw) {
                 Ok(()) => then(this, window, cx),
@@ -929,7 +929,7 @@ impl AppView {
     ) {
         let notes = vec![t("vault.noteLength"), t("vault.noteLost")];
         let again_title = title.clone();
-        self.ask_input_ext(title, t("vault.masterLabel"), true, notes, error, window, cx, move |this, pw, window, cx| {
+        self.ask_input_ext(title, t("vault.masterLabel"), String::new(), true, notes, error, window, cx, move |this, pw, window, cx| {
             let Some(pw) = pw else { return then(this, None, window, cx) };
             let retry_title = again_title.clone();
             this.ask_input(again_title, t("vault.confirmLabel"), true, window, cx, move |this, again, window, cx| match again {
@@ -1210,9 +1210,9 @@ impl AppView {
                 let (view, then) = (view.clone(), then.clone());
                 this.choose_dialog(title.clone(), lines.clone(), options.clone(), Box::new(move |_, v, _, cx| view.update(cx, |view, cx| then.call(view, v, cx))), window, cx);
             }
-            SftpEvent::Prompt { title, label, then } => {
+            SftpEvent::Prompt { title, label, initial, then } => {
                 let (view, then) = (view.clone(), then.clone());
-                this.ask_input(title.clone(), label.clone(), false, window, cx, move |_, answer, _, cx| {
+                this.ask_input_ext(title.clone(), label.clone(), initial.clone(), false, Vec::new(), None, window, cx, move |_, answer, _, cx| {
                     if let Some(a) = answer {
                         view.update(cx, |v, cx| then.call(v, a, cx));
                     }

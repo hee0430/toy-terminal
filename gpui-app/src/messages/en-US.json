@@ -215,6 +215,8 @@
     "altScreenBody": "A program such as vim is running. Typing the setup command now would send it to that program. Apply after it exits?",
     "waitApply": "Apply after it exits",
     "menuEdit": "Edit",
+    "rename": "Rename",
+    "renameLabel": "New name",
     "edit": {
       "tooBig": "'{name}' is {size} and cannot be edited (only files up to {max} MB can be edited)",
       "opening": "Downloading: {name}",
