@@ -175,5 +175,28 @@
   "side": {
     "sessions": "세션",
     "sftp": "SFTP"
+  },
+  "connect": {
+    "uac": "UAC 승인 대기 중...",
+    "connecting": "연결 중...",
+    "progress": "{name}에 접속하는 중입니다...",
+    "keyPassTitle": "키 암호",
+    "keyPassLabel": "{name} 키 파일에 암호가 설정되어 있습니다. 키 암호를 입력하세요",
+    "userTitle": "계정",
+    "userLabel": "{host}에 접속할 계정(사용자 이름)",
+    "passwordTitle": "비밀번호",
+    "failed": "접속 실패: {error}"
+  },
+  "hostkey": {
+    "newTitle": "처음 접속하는 서버입니다",
+    "newGuide": "서버 관리자에게 받은 지문과 같은지 확인하세요. 신뢰하면 저장해 두고 다음부터 비교합니다.",
+    "changedTitle": "서버 지문이 달라졌습니다",
+    "changedWarn": "저장된 지문과 다릅니다. 서버를 다시 설치했거나, 중간에서 누군가 가로채고 있을 수 있습니다.",
+    "fingerprint": "지문: {value}",
+    "savedFingerprint": "저장된 지문: {value}",
+    "currentFingerprint": "현재 지문: {value}",
+    "trust": "신뢰하고 접속",
+    "once": "이번만 접속",
+    "replace": "지문 교체하고 접속"
   }
 }

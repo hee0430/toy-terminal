@@ -19,6 +19,23 @@ pub enum UiMsg {
     Ask { text: String, secret: bool, reply: oneshot::Sender<Option<String>> },
     /// 세션이 끝났다
     Closed,
+    /// 인증과 셸 열기까지 끝나 접속이 성공했다
+    Connected,
+    /// 접속하지 못했다 (셸이 열리기 전의 실패)
+    Failed(String),
+    /// 처음 보는 서버이거나 지문이 달라졌다: 사용자에게 어떻게 할지 묻는다
+    HostKey { host_id: String, algorithm: String, fingerprint: String, old: Option<String>, reply: oneshot::Sender<HostKeyAnswer> },
+    /// 암호가 걸린 키 파일의 암호를 묻는다. 취소하면 None.
+    KeyPass { name: String, reply: oneshot::Sender<Option<String>> },
+}
+
+/// 호스트 키 확인에 대한 사용자의 답
+pub enum HostKeyAnswer {
+    Cancel,
+    /// 신뢰하고 지문을 저장한다 (달라진 경우엔 교체)
+    Trust,
+    /// 이번만 접속한다
+    Once,
 }
 
 pub type Ui = std::sync::mpsc::Sender<UiMsg>;
@@ -158,14 +175,19 @@ async fn start_local_forward(handle: Arc<Handle<Client>>, f: &Forward) -> Result
 
 /// 접속하고 셸을 연 뒤, 세션이 끝날 때까지 입출력을 중계한다. 끝나면 `UiMsg::Closed`를 보낸다.
 pub async fn run(params: SshParams, ui: Ui, mut rx: UnboundedReceiver<Input>) {
-    if let Err(e) = run_inner(&params, &ui, &mut rx).await {
+    let connected = std::sync::atomic::AtomicBool::new(false);
+    if let Err(e) = run_inner(&params, &ui, &mut rx, &connected).await {
+        if !connected.load(std::sync::atomic::Ordering::SeqCst) {
+            // 셸이 열리기 전의 실패는 탭을 만들지 않고 알리기만 한다
+            let _ = ui.send(UiMsg::Failed(e));
+            return;
+        }
         let _ = ui.send(UiMsg::Output(format!("\r\n\x1b[31m{e}\x1b[0m\r\n").into_bytes()));
     }
     let _ = ui.send(UiMsg::Closed);
 }
 
-async fn run_inner(params: &SshParams, ui: &Ui, rx: &mut UnboundedReceiver<Input>) -> Result<(), String> {
-    let _ = ui.send(UiMsg::Output(format!("{}@{}:{} 에 접속하는 중...\r\n", params.user, params.host, params.port).into_bytes()));
+async fn run_inner(params: &SshParams, ui: &Ui, rx: &mut UnboundedReceiver<Input>, connected: &std::sync::atomic::AtomicBool) -> Result<(), String> {
     let remote_forwards: RemoteForwards = Arc::new(Mutex::new(HashMap::new()));
     let handle = connect(ui, params, remote_forwards.clone()).await.map_err(|e| format!("{e:#}"))?;
     let handle = Arc::new(handle);
@@ -194,6 +216,8 @@ async fn run_inner(params: &SshParams, ui: &Ui, rx: &mut UnboundedReceiver<Input
         .await
         .map_err(|e| e.to_string())?;
     channel.request_shell(true).await.map_err(|e| e.to_string())?;
+    connected.store(true, std::sync::atomic::Ordering::SeqCst);
+    let _ = ui.send(UiMsg::Connected);
 
     if !skipped_ports.is_empty() {
         let ports = skipped_ports.iter().map(u16::to_string).collect::<Vec<_>>().join(", ");
@@ -279,13 +303,20 @@ async fn connect(ui: &Ui, p: &SshParams, remote_forwards: RemoteForwards) -> any
     let key = match p.key_path.as_deref().filter(|s| !s.is_empty()) {
         Some(path) => {
             let mut passphrase = p.passphrase.clone().filter(|s| !s.is_empty());
-            let key = match load_key(path, passphrase.as_deref()) {
-                Err(e) if e == KEY_ENCRYPTED => {
-                    passphrase = ask(ui, format!("키 암호 ({path}): "), true).await;
-                    let pass = passphrase.clone().filter(|s| !s.is_empty()).ok_or_else(|| anyhow::anyhow!("키 암호를 입력하지 않아 접속을 취소했습니다"))?;
-                    load_key(path, Some(&pass))
+            // 암호가 필요하거나 틀리면 취소할 때까지 다시 묻는다 (기존 앱과 같다)
+            let key = loop {
+                match load_key(path, passphrase.as_deref()) {
+                    Err(e) if e == KEY_ENCRYPTED || e.contains("암호가 틀렸") => {
+                        let name = std::path::Path::new(path).file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| path.to_string());
+                        let (tx, rx) = oneshot::channel();
+                        ui.send(UiMsg::KeyPass { name, reply: tx }).map_err(|_| anyhow::anyhow!("접속을 취소했습니다"))?;
+                        match rx.await.ok().flatten().filter(|s| !s.is_empty()) {
+                            Some(pass) => passphrase = Some(pass),
+                            None => anyhow::bail!("키 암호를 입력하지 않아 접속을 취소했습니다"),
+                        }
+                    }
+                    other => break other,
                 }
-                other => other,
             };
             Some(key.map_err(anyhow::Error::msg)?)
         }

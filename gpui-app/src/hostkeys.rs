@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use crate::ssh::{Ui, ask};
+use crate::ssh::{HostKeyAnswer, Ui, UiMsg};
 
 #[derive(Debug, PartialEq)]
 pub enum Verdict {
@@ -64,22 +64,17 @@ pub async fn verify(ui: &Ui, host: &str, port: u16, algorithm: String, fingerpri
         Verdict::Changed(old) => Some(old),
     };
 
-    let mut text = String::new();
-    match &old {
-        Some(old) => text.push_str(&format!(
-            "\r\n\x1b[1;31m[경고] {host_id} 서버의 지문이 저장된 값과 다릅니다. 중간자 공격일 수 있습니다.\x1b[0m\r\n  저장된 지문: {old}\r\n  현재 지문:   {fingerprint}\r\n"
-        )),
-        None => text.push_str(&format!("\r\n[처음 접속하는 서버] {host_id}\r\n  {algorithm} {fingerprint}\r\n")),
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    if ui.send(UiMsg::HostKey { host_id: host_id.clone(), algorithm, fingerprint: fingerprint.clone(), old, reply: tx }).is_err() {
+        return Ok(false);
     }
-    text.push_str("신뢰하고 저장하려면 y, 이번만 접속하려면 o, 취소하려면 Enter: ");
-
-    match ask(ui, text, false).await.as_deref() {
-        Some("y") | Some("Y") => {
+    match rx.await.unwrap_or(HostKeyAnswer::Cancel) {
+        HostKeyAnswer::Trust => {
             remember(&host_id, &fingerprint)?;
             Ok(true)
         }
-        Some("o") | Some("O") => Ok(true),
-        _ => Ok(false),
+        HostKeyAnswer::Once => Ok(true),
+        HostKeyAnswer::Cancel => Ok(false),
     }
 }
 

@@ -2,7 +2,7 @@
 use crate::i18n::{t, t_args};
 use gpui::{AnyView, Context, Entity, Focusable, Window, div, prelude::*, px, rgb, rgba};
 
-use crate::dialogs::{ConfirmEvent, ConfirmView, PromptEvent, PromptView};
+use crate::dialogs::{ChooseEvent, ChooseView, ConfirmEvent, ConfirmView, ConnectingEvent, ConnectingView, Opt, PromptEvent, PromptView};
 use crate::master_form::{MasterEvent, MasterForm};
 use crate::profile_form::{FormEvent, FormTarget, ProfileForm};
 use crate::profiles::{self, Folder, Node, Profile};
@@ -42,6 +42,11 @@ fn profile_ids(node: &Node, out: &mut Vec<String>) {
     }
 }
 
+/// 접속 중인 탭의 이름
+fn title_of(this: &AppView, cx: &Context<AppView>) -> String {
+    this.pending.as_ref().map(|t| t.read(cx).title.clone()).unwrap_or_default()
+}
+
 /// 우클릭 메뉴 항목이 하는 일
 #[derive(Clone)]
 enum MenuAction {
@@ -74,6 +79,9 @@ pub struct AppView {
     /// profiles.json을 읽지 못했으면 false. 이때 저장하면 깨진 파일을 덮어쓰므로 저장을 막는다.
     profiles_ok: bool,
     sidebar_open: bool,
+    /// 접속 중인 SSH 탭(아직 화면에 붙지 않음). 접속 중에는 다른 접속을 막는다.
+    pending: Option<Entity<TerminalView>>,
+    connecting: bool,
     sidebar_w: f32,
     tab_scroll: gpui::ScrollHandle,
     /// 프로필을 끌고 있을 때 놓일 자리 (대상 id, 앞/뒤/안)
@@ -115,6 +123,8 @@ impl AppView {
             profiles,
             profiles_ok,
             sidebar_open: true,
+            pending: None,
+            connecting: false,
             sidebar_w: sidebar_w0,
             tab_scroll: gpui::ScrollHandle::new(),
             drop_hint: None,
@@ -132,6 +142,11 @@ impl AppView {
 
     fn open_profile(&mut self, p: &Profile, window: &mut Window, cx: &mut Context<Self>) {
         if p.is_ssh() {
+            if self.connecting {
+                return;
+            }
+            self.connecting = true;
+            self.status = None;
             let params = SshParams {
                 host: p.host.clone().unwrap_or_default(),
                 port: p.port.unwrap_or(22),
@@ -141,23 +156,10 @@ impl AppView {
                 keepalive_secs: cx.global::<Look>().settings.keepalive as u64,
                 ..Default::default()
             };
-            let (title, id) = (p.name.clone(), p.id.clone());
-            let has_saved = !p.uses_key() && self.secrets.ids().contains(&id);
+            let title = p.name.clone();
+            let id = p.id.clone();
             let profile = Some(p.clone());
-            if has_saved {
-                // 저장된 비밀번호가 있으면 잠금을 풀고 쓴다. 풀지 못하면 접속 화면에서 직접 묻는다.
-                self.with_unlock(
-                    window,
-                    cx,
-                    Box::new(move |this, window, cx| {
-                        let mut params = params;
-                        params.password = this.secrets.get(&id).ok().flatten();
-                        this.open_ssh(title, params, profile, window, cx);
-                    }),
-                );
-            } else {
-                self.open_ssh(title, params, profile, window, cx);
-            }
+            self.ssh_ask_user(title, id, params, profile, window, cx);
         } else {
             let (program, args) = p.local_command();
             let title = p.name.clone();
@@ -166,10 +168,194 @@ impl AppView {
         }
     }
 
+    /// 명령줄(`--ssh`)로 받은 접속
     fn open_ssh(&mut self, title: String, params: SshParams, profile: Option<Profile>, window: &mut Window, cx: &mut Context<Self>) {
+        self.connecting = true;
+        self.ssh_ask_password(title, String::new(), params, profile, window, cx);
+    }
+
+    /// 접속 흐름 1: 계정이 저장돼 있지 않으면 묻는다 (취소하면 중단)
+    fn ssh_ask_user(&mut self, title: String, id: String, params: SshParams, profile: Option<Profile>, window: &mut Window, cx: &mut Context<Self>) {
+        if !params.user.is_empty() {
+            return self.ssh_ask_password(title, id, params, profile, window, cx);
+        }
+        let label = t_args("connect.userLabel", &[("host", &params.host)]);
+        self.ask_input(t("connect.userTitle"), label, false, window, cx, move |this, answer, window, cx| {
+            match answer.map(|a| a.trim().to_string()).filter(|a| !a.is_empty()) {
+                Some(user) => {
+                    let mut params = params;
+                    params.user = user;
+                    this.ssh_ask_password(title, id, params, profile, window, cx);
+                }
+                None => this.connecting = false,
+            }
+        });
+    }
+
+    /// 접속 흐름 2: 키를 쓰지 않으면 저장된 비밀번호(마스터로 풀어서)나 입력창으로 비밀번호를 얻는다
+    fn ssh_ask_password(&mut self, title: String, id: String, params: SshParams, profile: Option<Profile>, window: &mut Window, cx: &mut Context<Self>) {
+        let has_key = params.key_path.as_deref().is_some_and(|k| !k.is_empty());
+        if has_key || params.password.is_some() {
+            return self.ssh_spawn(title, params, profile, window, cx);
+        }
+        let ask = move |this: &mut AppView, params: SshParams, profile: Option<Profile>, title: String, window: &mut Window, cx: &mut Context<AppView>| {
+            let label = format!("{}@{}", params.user, params.host);
+            this.ask_input(t("connect.passwordTitle"), label, true, window, cx, move |this, answer, window, cx| match answer.filter(|a| !a.is_empty()) {
+                Some(pw) => {
+                    let mut params = params;
+                    params.password = Some(pw);
+                    this.ssh_spawn(title, params, profile, window, cx);
+                }
+                None => this.connecting = false,
+            });
+        };
+        if !id.is_empty() && self.secrets.ids().contains(&id) {
+            // 저장된 비밀번호가 있으면 잠금을 풀고 쓴다. 풀지 못하면 직접 묻는다.
+            self.with_unlock(
+                window,
+                cx,
+                Box::new(move |this, window, cx| {
+                    let mut params = params;
+                    params.password = this.secrets.get(&id).ok().flatten();
+                    if params.password.is_some() {
+                        this.ssh_spawn(title, params, profile, window, cx);
+                    } else {
+                        ask(this, params, profile, title, window, cx);
+                    }
+                }),
+            );
+        } else {
+            ask(self, params, profile, title, window, cx);
+        }
+    }
+
+    /// 접속 흐름 3: 탭을 만들어 접속을 시작하고 "접속 중" 모달을 띄운다. 성공해야 탭이 화면에 붙는다.
+    fn ssh_spawn(&mut self, title: String, params: SshParams, profile: Option<Profile>, window: &mut Window, cx: &mut Context<Self>) {
         let title = if title.is_empty() { format!("{}@{}", params.user, params.host) } else { title };
-        let tab = cx.new(|cx| TerminalView::new_ssh(title, params, cx));
-        self.add_tab(tab, profile, window, cx);
+        self.status = Some(t("connect.connecting"));
+        let tab = cx.new(|cx| TerminalView::new_ssh(title.clone(), params, cx));
+        let id = tab.entity_id();
+        cx.subscribe_in(&tab, window, move |this, _, ev: &TerminalEvent, window, cx| {
+            // 취소했거나 다른 접속으로 넘어갔으면 무시
+            if this.pending.as_ref().map(|p| p.entity_id()) != Some(id) {
+                return;
+            }
+            match ev {
+                TerminalEvent::SshConnected => {
+                    let tab = this.pending.take().unwrap();
+                    this.connecting = false;
+                    this.status = None;
+                    this.close_modal(window, cx);
+                    this.add_tab(tab, profile.clone(), window, cx);
+                }
+                TerminalEvent::SshFailed(e) => {
+                    this.pending = None;
+                    this.connecting = false;
+                    this.status = Some(t_args("connect.failed", &[("error", e)]));
+                    this.close_modal(window, cx);
+                }
+                TerminalEvent::HostKey { host_id, algorithm, fingerprint, old, reply } => {
+                    let (title, mut lines, options) = match old {
+                        None => (
+                            t("hostkey.newTitle"),
+                            vec![format!("{host_id} ({algorithm})"), t_args("hostkey.fingerprint", &[("value", fingerprint)]), t("hostkey.newGuide")],
+                            vec![
+                                ("cancel".to_string(), t("common.cancel"), Opt::Cancel),
+                                ("trust".to_string(), t("hostkey.trust"), Opt::Ok),
+                            ],
+                        ),
+                        Some(old) => (
+                            t("hostkey.changedTitle"),
+                            vec![
+                                format!("{host_id} ({algorithm})"),
+                                t("hostkey.changedWarn"),
+                                t_args("hostkey.savedFingerprint", &[("value", old)]),
+                                t_args("hostkey.currentFingerprint", &[("value", fingerprint)]),
+                            ],
+                            vec![
+                                ("cancel".to_string(), t("common.cancel"), Opt::Cancel),
+                                ("once".to_string(), t("hostkey.once"), Opt::Plain),
+                                ("trust".to_string(), t("hostkey.replace"), Opt::Ok),
+                            ],
+                        ),
+                    };
+                    lines.retain(|l| !l.is_empty());
+                    let view = cx.new(|cx| ChooseView::new(title, lines, options, cx));
+                    let reply = reply.clone_handle();
+                    let name = title_of(this, cx);
+                    cx.subscribe_in(&view, window, move |this, _, ev: &ChooseEvent, window, cx| {
+                        let ChooseEvent::Picked(v) = ev;
+                        reply.send(match v.as_str() {
+                            "trust" => crate::ssh::HostKeyAnswer::Trust,
+                            "once" => crate::ssh::HostKeyAnswer::Once,
+                            _ => crate::ssh::HostKeyAnswer::Cancel,
+                        });
+                        // 취소하면 접속이 곧 실패로 돌아온다. 그 전까지 "접속 중"을 보인다
+                        this.show_connecting(name.clone(), window, cx);
+                    })
+                    .detach();
+                    window.focus(&view.focus_handle(cx), cx);
+                    this.modal = Some(view.into());
+                    cx.notify();
+                }
+                TerminalEvent::KeyPass { name: file, reply } => {
+                    let reply = reply.clone_handle();
+                    let label = t_args("connect.keyPassLabel", &[("name", file)]);
+                    let view = cx.new(|cx| PromptView::with(t("connect.keyPassTitle"), label, "", true, cx));
+                    let name = title_of(this, cx);
+                    cx.subscribe_in(&view, window, move |this, _, ev: &PromptEvent, window, cx| {
+                        reply.send(match ev {
+                            PromptEvent::Submit(v) if !v.is_empty() => Some(v.clone()),
+                            _ => None,
+                        });
+                        this.show_connecting(name.clone(), window, cx);
+                    })
+                    .detach();
+                    window.focus(&view.read(cx).first_focus(cx), cx);
+                    this.modal = Some(view.into());
+                    cx.notify();
+                }
+                _ => {}
+            }
+        })
+        .detach();
+        self.pending = Some(tab);
+        self.show_connecting(title, window, cx);
+    }
+
+    /// "접속 중" 모달 (취소하면 접속 작업과 탭을 버린다)
+    fn show_connecting(&mut self, name: String, window: &mut Window, cx: &mut Context<Self>) {
+        let view = cx.new(|cx| ConnectingView::new(t_args("connect.progress", &[("name", &name)]), cx));
+        cx.subscribe_in(&view, window, |this, _, _: &ConnectingEvent, window, cx| {
+            this.pending = None;
+            this.connecting = false;
+            this.status = None;
+            this.close_modal(window, cx);
+        })
+        .detach();
+        window.focus(&view.focus_handle(cx), cx);
+        self.modal = Some(view.into());
+        cx.notify();
+    }
+
+    /// 제목·라벨·한 줄 입력창. 확인하면 Some(입력), 취소(Esc 포함)하면 None으로 `then`을 실행한다.
+    fn ask_input(&mut self, title: String, label: String, password: bool, window: &mut Window, cx: &mut Context<Self>, then: impl FnOnce(&mut AppView, Option<String>, &mut Window, &mut Context<AppView>) + 'static) {
+        let view = cx.new(|cx| PromptView::with(title, label, "", password, cx));
+        let mut then = Some(then);
+        cx.subscribe_in(&view, window, move |this, _, ev: &PromptEvent, window, cx| {
+            this.close_modal(window, cx);
+            let answer = match ev {
+                PromptEvent::Submit(v) => Some(v.clone()),
+                PromptEvent::Cancel => None,
+            };
+            if let Some(f) = then.take() {
+                f(this, answer, window, cx);
+            }
+        })
+        .detach();
+        window.focus(&view.read(cx).first_focus(cx), cx);
+        self.modal = Some(view.into());
+        cx.notify();
     }
 
     fn add_tab(&mut self, tab: Entity<TerminalView>, profile: Option<Profile>, window: &mut Window, cx: &mut Context<Self>) {
@@ -184,6 +370,8 @@ impl AppView {
                 }
             }
             TerminalEvent::Unread => cx.notify(),
+            // 접속 단계의 이벤트는 접속을 시작한 곳(`ssh_spawn`)이 따로 받는다
+            TerminalEvent::SshConnected | TerminalEvent::SshFailed(_) | TerminalEvent::HostKey { .. } | TerminalEvent::KeyPass { .. } => {}
             TerminalEvent::ConfirmPaste(text) => {
                 let lines = text.trim_end_matches(['\r', '\n']).split(['\r', '\n']).count();
                 let (text, tab) = (text.clone(), this.tabs.get(this.active).cloned());

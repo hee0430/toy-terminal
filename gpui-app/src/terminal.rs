@@ -32,11 +32,37 @@ use crate::text_field::{TextField, TextFieldEvent};
 use crate::settings::{Look, Palette, hex_u32};
 use crate::ssh::{self, SshParams, UiMsg};
 
+/// 이벤트로 내보내는 한 번만 쓸 수 있는 답장 통로 (이벤트는 참조로 전달되므로 꺼내 쓰게 감싼다)
+pub(crate) struct Reply<T>(Arc<std::sync::Mutex<Option<tokio::sync::oneshot::Sender<T>>>>);
+
+impl<T> Reply<T> {
+    fn new(tx: tokio::sync::oneshot::Sender<T>) -> Self {
+        Reply(Arc::new(std::sync::Mutex::new(Some(tx))))
+    }
+
+    pub(crate) fn clone_handle(&self) -> Self {
+        Reply(self.0.clone())
+    }
+
+    pub(crate) fn send(&self, v: T) {
+        if let Some(tx) = self.0.lock().unwrap().take() {
+            let _ = tx.send(v);
+        }
+    }
+}
+
 pub(crate) enum TerminalEvent {
     /// 줄바꿈이 든 붙여넣기: 확인을 받은 뒤 `paste_confirmed`로 보낸다
     ConfirmPaste(String),
     /// 보이지 않던 탭에 새 출력이 생겼다
     Unread,
+    /// SSH 접속이 성공했다 / 실패했다 (탭이 화면에 붙기 전 접속 단계)
+    SshConnected,
+    SshFailed(String),
+    /// 호스트 키를 어떻게 할지 묻는다
+    HostKey { host_id: String, algorithm: String, fingerprint: String, old: Option<String>, reply: Reply<ssh::HostKeyAnswer> },
+    /// 키 파일 암호를 묻는다
+    KeyPass { name: String, reply: Reply<Option<String>> },
     /// Ctrl+휠: 글자 크기를 이만큼 바꾸자는 요청
     Zoom(i32),
 }
@@ -130,6 +156,8 @@ pub(crate) struct TerminalView {
     selecting: bool,
     scroll_acc: f32,
     _poll: gpui::Task<()>,
+    /// SSH 접속 작업. 탭을 버리면(접속 취소 포함) 함께 멈춘다
+    ssh_task: Option<tokio::task::JoinHandle<()>>,
     /// 화면에 보이는 탭인가, 보이지 않는 동안 새 출력이 있었나 (탭의 파란 점)
     pub(crate) visible: bool,
     pub(crate) unread: bool,
@@ -173,6 +201,7 @@ impl TerminalView {
             selecting: false,
             scroll_acc: 0.0,
             _poll: poll,
+            ssh_task: None,
             visible: true,
             unread: false,
             edit_key: format!("t{}", crate::profiles::new_id().replace(|c: char| !c.is_ascii_alphanumeric(), "")),
@@ -219,8 +248,10 @@ impl TerminalView {
         params.rows = LINES as u16;
         let (ui_tx, ui_rx) = channel::<UiMsg>();
         let (input_tx, input_rx) = tokio::sync::mpsc::unbounded_channel();
-        ssh::runtime().spawn(ssh::run(params, ui_tx, input_rx));
-        Self::build(title, term, rx, Transport::Ssh(input_tx), Some(ui_rx), cx)
+        let task = ssh::runtime().spawn(ssh::run(params, ui_tx, input_rx));
+        let mut view = Self::build(title, term, rx, Transport::Ssh(input_tx), Some(ui_rx), cx);
+        view.ssh_task = Some(task);
+        view
     }
 
     /// SSH 탭이면 이 접속 위에 SFTP 채널을 열어 달라고 요청하고 결과를 기다리는 쪽을 돌려준다.
@@ -301,6 +332,14 @@ impl TerminalView {
                     self.feed(text.as_bytes());
                     self.prompt = Some(Prompt { secret, buf: String::new(), reply: Some(reply) });
                 }
+                UiMsg::Connected => cx.emit(TerminalEvent::SshConnected),
+                UiMsg::Failed(e) => {
+                    self.transport = Transport::None;
+                    self.closed = true;
+                    cx.emit(TerminalEvent::SshFailed(e));
+                }
+                UiMsg::HostKey { host_id, algorithm, fingerprint, old, reply } => cx.emit(TerminalEvent::HostKey { host_id, algorithm, fingerprint, old, reply: Reply::new(reply) }),
+                UiMsg::KeyPass { name, reply } => cx.emit(TerminalEvent::KeyPass { name, reply: Reply::new(reply) }),
                 UiMsg::Closed => {
                     self.transport = Transport::None;
                     self.closed = true;
@@ -764,6 +803,9 @@ impl EventEmitter<TerminalEvent> for TerminalView {}
 impl Drop for TerminalView {
     fn drop(&mut self) {
         // 탭이 닫히면 이 탭의 파일 편집 감시를 멈추고 임시 파일을 지운다
+        if let Some(t) = &self.ssh_task {
+            t.abort();
+        }
         for c in self.edit_cancels.lock().unwrap().iter() {
             c.store(true, std::sync::atomic::Ordering::SeqCst);
         }

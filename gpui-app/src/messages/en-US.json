@@ -175,5 +175,28 @@
   "side": {
     "sessions": "Sessions",
     "sftp": "SFTP"
+  },
+  "connect": {
+    "uac": "Waiting for UAC approval...",
+    "connecting": "Connecting...",
+    "progress": "Connecting to {name}...",
+    "keyPassTitle": "Key passphrase",
+    "keyPassLabel": "The key file for {name} has a passphrase. Enter it",
+    "userTitle": "Account",
+    "userLabel": "Account (user name) for {host}",
+    "passwordTitle": "Password",
+    "failed": "Connection failed: {error}"
+  },
+  "hostkey": {
+    "newTitle": "First connection to this server",
+    "newGuide": "Check that the fingerprint matches the one from the server administrator. If you trust it, it is saved and compared from now on.",
+    "changedTitle": "The server fingerprint has changed",
+    "changedWarn": "It differs from the saved one. The server may have been reinstalled, or someone may be intercepting the connection.",
+    "fingerprint": "Fingerprint: {value}",
+    "savedFingerprint": "Saved fingerprint: {value}",
+    "currentFingerprint": "Current fingerprint: {value}",
+    "trust": "Trust and connect",
+    "once": "Connect this time only",
+    "replace": "Replace fingerprint and connect"
   }
 }
