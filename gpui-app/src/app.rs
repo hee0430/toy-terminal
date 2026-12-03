@@ -12,7 +12,7 @@ use crate::settings::{self, Look};
 use crate::settings_form::{SettingsEvent, SettingsForm, VaultInfo};
 use crate::sftp_view::{SftpAct, SftpEvent, SftpView};
 use crate::terminal::{TerminalEvent, TerminalView};
-use crate::widgets::{btn_hover, selected, accent, danger, hover, hover2, line, panel_bg, side_bg, tab_active_bg, text, text_dim};
+use crate::widgets::{btn_hover, selected, accent, danger, hover, hover2, line, panel_bg, side_bg, tab_active_bg, text};
 
 /// 탭을 끌어 순서를 바꿀 때 끄는 값
 #[derive(Clone)]
@@ -66,7 +66,6 @@ fn title_of(this: &AppView, cx: &Context<AppView>) -> String {
 enum MenuAction {
     RenameTab(Entity<TerminalView>),
     Reconnect(Entity<TerminalView>),
-    CloseTab(Entity<TerminalView>),
     CloseAll,
     Separator,
     ExportTab(Entity<TerminalView>),
@@ -555,7 +554,6 @@ impl AppView {
         match action {
             MenuAction::RenameTab(tab) => self.rename_tab(tab, window, cx),
             MenuAction::Reconnect(tab) => self.reconnect(tab, window, cx),
-            MenuAction::CloseTab(tab) => self.request_close(tab, window, cx),
             MenuAction::CloseAll => {
                 let live = self.tabs.iter().filter(|t| !t.read(cx).is_dead()).count();
                 let close_all = |this: &mut AppView, _window: &mut Window, cx: &mut Context<AppView>| {

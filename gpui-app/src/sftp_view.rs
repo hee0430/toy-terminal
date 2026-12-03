@@ -19,7 +19,7 @@ use crate::sftp::{self, DownloadPlan, Entry, RemoteItem, UploadPlan};
 use crate::ssh;
 use crate::terminal::{TerminalEvent, TerminalView};
 use crate::text_field::{TextField, TextFieldEvent};
-use crate::widgets::{accent, checkbox, hover, line, panel_bg, selected, text};
+use crate::widgets::{accent, checkbox, hover, line, panel_bg, selected, text, tip};
 
 /// 파일 편집(더블클릭)에 필요한 것: 감시 결과를 보낼 곳, 탭 키, 이 탭의 감시 깃발 목록
 pub struct EditCtx {
@@ -727,12 +727,12 @@ impl Render for SftpView {
             .items_center()
             .gap_1()
             .p(px(6.))
-            .child(text_btn("sftp-up", "↑").on_click(cx.listener(|this, _, _, cx| {
+            .child(text_btn("sftp-up", "↑").tooltip(tip(t("sftp.up"))).on_click(cx.listener(|this, _, _, cx| {
                 let p = parent_path(&this.path);
                 this.refresh(Some(p), true, None, cx);
             })))
             .child(div().flex_1().min_w_0().child(self.path_field.clone()))
-            .child(text_btn("sftp-refresh", "⟳").on_click(cx.listener(|this, _, _, cx| this.refresh(None, true, None, cx))));
+            .child(text_btn("sftp-refresh", "⟳").tooltip(tip(t("sftp.refresh"))).on_click(cx.listener(|this, _, _, cx| this.refresh(None, true, None, cx))));
 
         let rows = self.entries.iter().enumerate().map(|(i, e)| {
             let sel = self.selected.contains(&i);
@@ -811,15 +811,16 @@ impl Render for SftpView {
             .gap_1()
             .p(px(6.))
             .child({
-                let mut b = icon_btn("sftp-download", "fas fa-circle-arrow-down", c_down, sel_count > 0).on_click(cx.listener(|this, _, _, cx| this.act(SftpAct::Download, cx)));
+                let title = if sel_count > 1 { t_args("sftp.downloadCount", &[("count", &sel_count.to_string())]) } else { t("sftp.downloadTitle") };
+                let mut b = icon_btn("sftp-download", "fas fa-circle-arrow-down", c_down, sel_count > 0).tooltip(tip(title)).on_click(cx.listener(|this, _, _, cx| this.act(SftpAct::Download, cx)));
                 if sel_count > 1 {
                     // 여러 개를 골랐을 때만 개수를 옆에 작게 보여 준다
                     b = b.child(div().text_size(px(11.)).child(sel_count.to_string()));
                 }
                 b
             })
-            .child(icon_btn("sftp-upload", "fas fa-circle-arrow-up", c_up, true).on_click(cx.listener(|this, _, _, cx| this.act(SftpAct::Upload, cx))))
-            .child(icon_btn("sftp-mkdir", "fas fa-folder-plus", c_folder, true).on_click(cx.listener(|this, _, _, cx| this.act(SftpAct::Mkdir, cx))))
+            .child(icon_btn("sftp-upload", "fas fa-circle-arrow-up", c_up, true).tooltip(tip(t("sftp.upload"))).on_click(cx.listener(|this, _, _, cx| this.act(SftpAct::Upload, cx))))
+            .child(icon_btn("sftp-mkdir", "fas fa-folder-plus", c_folder, true).tooltip(tip(t("sftp.mkdir"))).on_click(cx.listener(|this, _, _, cx| this.act(SftpAct::Mkdir, cx))))
             .child(div().flex_1().min_w_0().overflow_hidden().whitespace_nowrap().text_ellipsis().text_right().text_size(px(11.)).opacity(0.8).child(self.message.clone()));
 
         let follow = checkbox("sftp-follow", t("sftp.follow"), self.follow).on_click(cx.listener(|this, _, _, cx| this.toggle_follow(cx)));

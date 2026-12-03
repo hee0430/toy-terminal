@@ -6,22 +6,11 @@
     "ok": "확인",
     "delete": "삭제",
     "name": "이름",
-    "profile": "프로필",
-    "folder": "폴더",
     "change": "변경"
   },
   "app": {
     "profilesNotSaved": "profiles.json을 읽지 못한 상태라 저장하지 않았습니다",
-    "saveFailed": "저장하지 못했습니다 ({path}): {error}",
-    "export": "💾 저장"
-  },
-  "sidebar": {
-    "addProfile": "+ 프로필",
-    "addFolder": "+ 폴더",
-    "newFolder": "새 폴더",
-    "confirmDelete": "삭제?",
-    "deleteConfirm": "‘{name}’을(를) 삭제할까요?",
-    "hint": "더블클릭하여 접속"
+    "saveFailed": "저장하지 못했습니다 ({path}): {error}"
   },
   "profile": {
     "newTitle": "새 프로필",
@@ -72,9 +61,6 @@
       "unlocked": "잠금 해제됨",
       "change": "마스터 비밀번호 변경",
       "reset": "전체 삭제 (마스터 비밀번호를 잊었을 때)",
-      "oldTitle": "현재 마스터 비밀번호",
-      "oldLabel": "현재 마스터 비밀번호를 입력하세요",
-      "newTitle": "새 마스터 비밀번호",
       "changed": "마스터 비밀번호를 바꿨습니다",
       "resetConfirm": "저장된 비밀번호를 모두 지우고 마스터 비밀번호도 없앱니다. 되돌릴 수 없습니다. 계속할까요?",
       "resetDone": "저장된 비밀번호를 모두 지웠습니다. 다음에 저장할 때 새 마스터 비밀번호를 정합니다",
@@ -87,11 +73,7 @@
       "off": "미사용",
       "add": "단어 추가",
       "word": "강조할 단어",
-      "color": "글자색",
-      "bg": "배경색",
-      "useBg": "배경색 사용",
       "case": "대소문자",
-      "caseHint": "켜면 대소문자를 구분합니다 (ERROR와 error를 다르게 봄)",
       "hint": "터미널에 새로 나오는 출력에서 이 단어를 찾아 색을 입힙니다(최대 {max}개). 바꾼 뒤부터 나오는 출력에 적용되고, 이미 화면에 있는 글자는 그대로입니다. vim 같은 전체 화면 프로그램에서는 적용되지 않으며, 화면 폭 때문에 줄이 접힌 곳에 걸친 단어는 놓칠 수 있습니다."
     },
     "general": {
@@ -162,7 +144,6 @@
       "heading": "SFTP 파일 편집기",
       "placeholder": "비워 두면 Windows 기본 편집 프로그램",
       "hint": "SFTP 목록에서 파일을 우클릭해 편집하면 이 프로그램으로 엽니다. 비워 두면 Windows가 그 파일 형식의 '편집'에 지정한 프로그램으로, 없으면 메모장으로 엽니다(.bat 같은 파일도 실행하지 않고 편집으로만 엽니다). 예: C:\\Program Files\\Notepad++\\notepad++.exe",
-      "filterExe": "실행 파일",
       "dblclick": "파일 더블클릭 동작 (폴더는 항상 열립니다)",
       "dblEditDownload": "편집 가능한 파일은 편집, 그 밖의 파일은 다운로드",
       "dblEdit": "편집 가능한 파일만 편집 (그 밖의 파일은 아무 동작 없음)",
@@ -189,7 +170,6 @@
         "dark": "다크",
         "light": "라이트"
       },
-      "loadFailed": "색상 구성을 불러오지 못했습니다: {error}",
       "field": {
         "background": "배경",
         "foreground": "글자",
@@ -220,8 +200,7 @@
       "system": "시스템 설정에 따름",
       "ko": "한국어",
       "en": "English"
-    },
-    "saveFailed": "설정을 저장하지 못했습니다: {error}"
+    }
   },
   "master": {
     "title": "마스터 비밀번호",
@@ -293,15 +272,12 @@
   },
   "tabs": {
     "closeConfirm": "'{name}' 탭을 닫을까요? 실행 중인 세션이 종료됩니다.",
-    "close": "탭 닫기",
     "rename": "이름 바꾸기",
     "renameTitle": "탭 이름 바꾸기",
     "reconnect": "다시 연결",
     "closeAll": "모든 탭 닫기",
     "closeAllConfirm": "모든 탭을 닫을까요? 실행 중인 세션 {count}개가 종료됩니다.",
     "export": "파일로 저장",
-    "renameLabel": "이름",
-    "admin": "관리자 권한",
     "saveTitle": "터미널 내용을 파일로 저장",
     "saveLast": "마지막",
     "saveAll": "전체",
@@ -322,10 +298,7 @@
     "addFolder": "폴더 추가"
   },
   "vault": {
-    "resetConfirm": "저장된 모든 비밀번호와 마스터 비밀번호를 지웁니다. 되돌릴 수 없습니다. 계속할까요?",
-    "resetDone": "비밀번호 저장소를 초기화했습니다",
-    "noVault": "아직 마스터 비밀번호가 없습니다",
-    "changed": "마스터 비밀번호를 바꿨습니다"
+    "noVault": "아직 마스터 비밀번호가 없습니다"
   },
   "delete": {
     "confirm": "'{name}' 을(를) 삭제할까요?",
@@ -368,7 +341,6 @@
     "tabSaved": "받은 아이콘",
     "tabUrl": "URL",
     "savedEmpty": "받아 둔 아이콘이 없습니다. URL 탭에서 내려받을 수 있습니다.",
-    "delete": "이 아이콘 파일 지우기",
     "deleteConfirm": "이 아이콘 파일을 지울까요?",
     "deleteInUse": "이 아이콘을 쓰는 세션이 {count}개 있습니다. 지우면 그 세션들은 기본 아이콘으로 바뀝니다. 지울까요?",
     "search": "아이콘 이름 검색",

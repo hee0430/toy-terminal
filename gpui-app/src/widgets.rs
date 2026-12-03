@@ -1,7 +1,7 @@
 //! 여러 화면이 같이 쓰는 작은 부품과 색. 색은 기존 앱(src/style.css)의 어두운/밝은 테마 값을 그대로 쓴다.
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use gpui::{Div, ElementId, Stateful, div, prelude::*, px, rgb};
+use gpui::{AnyView, App, Context, Div, ElementId, Render, Stateful, Window, div, prelude::*, px, rgb};
 
 static DARK: AtomicBool = AtomicBool::new(true);
 
@@ -107,6 +107,20 @@ pub fn checkbox(id: impl Into<ElementId>, caption: impl Into<gpui::SharedString>
     let mark = div().flex_none().w(px(14.)).h(px(14.)).flex().items_center().justify_center().rounded_sm().border_1().border_color(rgb(line()));
     let mark = if on { mark.bg(rgb(accent())).border_color(rgb(accent())).text_color(rgb(0xffffff)).text_size(px(10.)).child("✓") } else { mark };
     div().id(id).flex().flex_row().items_center().gap_2().cursor_pointer().text_size(px(13.)).child(mark).child(caption.into())
+}
+
+/// 마우스를 올리면 뜨는 설명 (기존의 title 툴팁)
+pub struct Tip(gpui::SharedString);
+
+impl Render for Tip {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div().px(px(8.)).py(px(4.)).rounded(px(4.)).bg(rgb(panel_bg())).border_1().border_color(rgb(line())).text_size(px(12.)).text_color(rgb(text())).child(self.0.clone())
+    }
+}
+
+/// `.tooltip(tip(글))`로 쓴다
+pub fn tip(caption: String) -> impl Fn(&mut Window, &mut App) -> AnyView + 'static {
+    move |_, cx| cx.new(|_| Tip(caption.clone().into())).into()
 }
 
 /// 라디오 단추 + 글자 (눌러서 고른다)
