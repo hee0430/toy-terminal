@@ -1247,9 +1247,9 @@ impl AppView {
         cx.notify();
     }
 
-    /// 한 글자씩 세로로 쌓은 글자 (기존의 세로쓰기 대신)
-    fn stacked(text: &str) -> gpui::Div {
-        div().flex().flex_col().items_center().children(text.chars().map(|c| div().child(c.to_string())))
+    /// 세로쓰기 글자 (한글은 똑바로 쌓고 영문은 눕힌다)
+    fn stacked(text: &str, size: f32) -> gpui::Canvas<()> {
+        crate::vtext::vertical_text(text, size, rgb(crate::widgets::text()).into())
     }
 
     fn sidebar(&mut self, ssh_active: bool, cx: &mut Context<Self>) -> impl IntoElement {
@@ -1271,7 +1271,7 @@ impl AppView {
                 .bg(if on { rgb(panel_bg()) } else { rgb(side_bg()) })
                 .when(on, |d| d.border_r_2().border_color(rgb(accent())))
                 .when(!on, |d| d.opacity(0.65).hover(|s| s.opacity(1.)))
-                .child(Self::stacked(&label))
+                .child(Self::stacked(&label, 13.))
         };
         let side = div()
             .flex_none()
@@ -1310,7 +1310,7 @@ impl AppView {
                     .justify_center()
                     .text_size(px(10.))
                     .opacity(0.45)
-                    .child(Self::stacked(&format!("v{}", env!("CARGO_PKG_VERSION")))),
+                    .child(Self::stacked(&format!("v{}", env!("CARGO_PKG_VERSION")), 10.)),
             );
         if !self.sidebar_open {
             return div().flex().flex_row().h_full().flex_none().child(side);
@@ -1560,7 +1560,7 @@ impl Render for AppView {
         let scroll_btn = |id: &'static str, glyph: &'static str, dir: f32| {
             let scroll = scroll.clone();
             let at_end = if dir < 0. { scroll.offset().x >= px(0.) } else { scroll.offset().x <= -scroll.max_offset().x };
-            div().id(id).flex().items_center().justify_center().w(px(26.)).h_full().flex_none().text_size(px(18.)).when(!overflow, |d| d.invisible()).when(at_end, |d| d.opacity(0.35)).when(!at_end, |d| d.cursor_pointer().hover(|s| s.bg(rgb(hover())))).child(glyph).on_click(move |_, _, cx| {
+            div().id(id).flex().items_center().justify_center().w(px(26.)).h_full().flex_none().text_size(px(18.)).when(!overflow, |d| d.hidden()).when(at_end, |d| d.opacity(0.35)).when(!at_end, |d| d.cursor_pointer().hover(|s| s.bg(rgb(hover())))).child(glyph).on_click(move |_, _, cx| {
                 let mut o = scroll.offset();
                 o.x = (o.x - px(dir * 170.)).min(px(0.)).max(-scroll.max_offset().x);
                 scroll.set_offset(o);
@@ -1781,6 +1781,8 @@ impl Render for AppView {
                                         .cursor_pointer()
                                         .hover(|s| s.bg(rgb(btn_hover())))
                                         .child(label)
+                                        // 항목을 누르는 동안 바깥 판의 "누르면 닫기"가 먼저 메뉴를 지우지 않게 한다
+                                        .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
                                         .on_click(cx.listener(move |this, _, window, cx| this.run_menu(action.clone(), window, cx)))
                                         .into_any_element()
                                 })),
@@ -1788,7 +1790,22 @@ impl Render for AppView {
                 )
             })
             .when_some(self.modal.clone(), |d, form| {
-                d.child(div().absolute().top_0().left_0().size_full().flex().items_center().justify_center().bg(rgba(0x000000aa)).occlude().child(form))
+                d.child(
+                    div()
+                        .key_context("Modal")
+                        .on_action(|_: &crate::text_field::FocusNext, window, cx| window.focus_next(cx))
+                        .on_action(|_: &crate::text_field::FocusPrev, window, cx| window.focus_prev(cx))
+                        .absolute()
+                        .top_0()
+                        .left_0()
+                        .size_full()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .bg(rgba(0x000000aa))
+                        .occlude()
+                        .child(form),
+                )
             })
     }
 }

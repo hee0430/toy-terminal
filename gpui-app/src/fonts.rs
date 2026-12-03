@@ -5,6 +5,9 @@ use std::borrow::Cow;
 
 use gpui::App;
 
+/// 세로 탭 글자를 그릴 때 윤곽선을 읽는 글꼴 (한글과 영문이 모두 있다)
+pub const UI_FONT: &[u8] = include_bytes!("../assets/fonts/d2coding-regular.ttf");
+
 const FONTS: [&[u8]; 9] = [
     include_bytes!("../assets/fonts/d2coding-regular.ttf"),
     include_bytes!("../assets/fonts/d2coding-bold.ttf"),

@@ -78,7 +78,7 @@ pub fn label(text: impl Into<gpui::SharedString>) -> Div {
 
 /// 기본 버튼. primary면 초록(확인·저장)으로 칠한다.
 pub fn button(id: impl Into<ElementId>, caption: impl Into<gpui::SharedString>, primary: bool) -> Stateful<Div> {
-    let base = div().id(id).px_3().py_1().rounded_sm().cursor_pointer().text_size(px(13.)).border_1().child(caption.into());
+    let base = div().id(id).tab_index(0).px_3().py_1().rounded_sm().cursor_pointer().text_size(px(13.)).border_1().child(caption.into()).focus_visible(|s| s.border_color(rgb(accent())));
     if primary {
         base.text_color(rgb(0xffffff)).bg(rgb(BTN_GREEN)).border_color(rgb(BTN_GREEN)).hover(|s| s.opacity(0.85))
     } else {
@@ -88,13 +88,13 @@ pub fn button(id: impl Into<ElementId>, caption: impl Into<gpui::SharedString>, 
 
 /// 대화상자 취소 버튼 (회색, 흰 글자)
 pub fn cancel_button(id: impl Into<ElementId>, caption: impl Into<gpui::SharedString>) -> Stateful<Div> {
-    div().id(id).px_3().py_1().rounded_sm().cursor_pointer().text_size(px(13.)).text_color(rgb(0xffffff)).bg(rgb(BTN_GRAY)).hover(|s| s.opacity(0.85)).child(caption.into())
+    div().id(id).tab_index(0).px_3().py_1().rounded_sm().border_1().border_color(gpui::transparent_black()).cursor_pointer().text_size(px(13.)).text_color(rgb(0xffffff)).bg(rgb(BTN_GRAY)).focus_visible(|s| s.border_color(rgb(accent()))).hover(|s| s.opacity(0.85)).child(caption.into())
 }
 
 /// 대화상자 확인 버튼. danger면 빨강(삭제), 아니면 초록.
 pub fn ok_button(id: impl Into<ElementId>, caption: impl Into<gpui::SharedString>, danger: bool) -> Stateful<Div> {
     let c = if danger { BTN_RED } else { BTN_GREEN };
-    div().id(id).px_3().py_1().rounded_sm().cursor_pointer().text_size(px(13.)).text_color(rgb(0xffffff)).bg(rgb(c)).hover(|s| s.opacity(0.85)).child(caption.into())
+    div().id(id).tab_index(0).px_3().py_1().rounded_sm().border_1().border_color(gpui::transparent_black()).cursor_pointer().text_size(px(13.)).text_color(rgb(0xffffff)).bg(rgb(c)).focus_visible(|s| s.border_color(rgb(accent()))).hover(|s| s.opacity(0.85)).child(caption.into())
 }
 
 /// 대화상자 바깥 틀: 폭, 패널 배경, 1px 테두리, 둥근 모서리 8
@@ -106,7 +106,7 @@ pub fn dialog_box(width: f32) -> Div {
 pub fn checkbox(id: impl Into<ElementId>, caption: impl Into<gpui::SharedString>, on: bool) -> Stateful<Div> {
     let mark = div().flex_none().w(px(14.)).h(px(14.)).flex().items_center().justify_center().rounded_sm().border_1().border_color(rgb(line()));
     let mark = if on { mark.bg(rgb(accent())).border_color(rgb(accent())).text_color(rgb(0xffffff)).text_size(px(10.)).child("✓") } else { mark };
-    div().id(id).flex().flex_row().items_center().gap_2().cursor_pointer().text_size(px(13.)).child(mark).child(caption.into())
+    div().id(id).tab_index(0).flex().flex_row().items_center().gap_2().rounded_sm().border_1().border_color(gpui::transparent_black()).focus_visible(|s| s.border_color(rgb(accent()))).cursor_pointer().text_size(px(13.)).child(mark).child(caption.into())
 }
 
 /// 마우스를 올리면 뜨는 설명 (기존의 title 툴팁)
@@ -127,7 +127,7 @@ pub fn tip(caption: String) -> impl Fn(&mut Window, &mut App) -> AnyView + 'stat
 pub fn radio(id: impl Into<ElementId>, caption: impl Into<gpui::SharedString>, on: bool) -> Stateful<Div> {
     let ring = div().flex_none().w(px(14.)).h(px(14.)).flex().items_center().justify_center().rounded_full().border_1().border_color(rgb(if on { accent() } else { line() }));
     let ring = if on { ring.child(div().w(px(8.)).h(px(8.)).rounded_full().bg(rgb(accent()))) } else { ring };
-    div().id(id).flex().flex_row().items_center().gap_2().cursor_pointer().text_size(px(13.)).child(ring).child(caption.into())
+    div().id(id).tab_index(0).flex().flex_row().items_center().gap_2().rounded_sm().border_1().border_color(gpui::transparent_black()).focus_visible(|s| s.border_color(rgb(accent()))).cursor_pointer().text_size(px(13.)).child(ring).child(caption.into())
 }
 
 /// 라벨 위, 입력창 아래로 쌓은 한 칸

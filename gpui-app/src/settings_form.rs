@@ -530,6 +530,7 @@ impl SettingsForm {
                 cx.processor(|this, range: Range<usize>, _window, cx| range.map(|ix| this.scheme_row(ix, cx)).collect::<Vec<AnyElement>>()),
             )
             .track_scroll(&self.list_scroll)
+            .w_full()
             .h(px(300.))
             .into_any_element()
         };
@@ -555,6 +556,7 @@ impl SettingsForm {
         let family = self.family();
         div()
             .id(("scheme", ix))
+            .w_full()
             .h(px(ROW_H))
             .flex_none()
             .p(px(6.))

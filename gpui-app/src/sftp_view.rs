@@ -66,6 +66,8 @@ pub enum SftpEvent {
 }
 
 const FLASH_MS: u64 = 4000;
+/// 패널의 정사각 버튼 크기 (논리 픽셀). 위쪽(↑ ⟳)과 아래쪽(다운로드 등)이 같다.
+const BTN: f32 = 30.;
 
 fn human(n: u64) -> String {
     const U: [&str; 4] = ["B", "KB", "MB", "GB"];
@@ -693,9 +695,12 @@ impl Render for SftpView {
                 .flex()
                 .flex_row()
                 .items_center()
+                .justify_center()
                 .gap_1()
-                .px(px(9.))
-                .py(px(4.))
+                // 위쪽 버튼과 같은 크기 (논리 픽셀)
+                .min_w(px(BTN))
+                .h(px(BTN))
+                .px(px(4.))
                 .rounded(px(4.))
                 .border_1()
                 .border_color(rgb(line()))
@@ -708,8 +713,12 @@ impl Render for SftpView {
             div()
                 .id(id)
                 .flex_none()
-                .px(px(9.))
-                .py(px(4.))
+                .flex()
+                .items_center()
+                .justify_center()
+                // 가로세로 30px(논리 픽셀), 글자(아이콘) 크기는 기본 그대로
+                .w(px(BTN))
+                .h(px(BTN))
                 .rounded(px(4.))
                 .border_1()
                 .border_color(rgb(line()))
