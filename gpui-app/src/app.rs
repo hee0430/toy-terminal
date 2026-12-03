@@ -96,6 +96,8 @@ pub struct AppView {
     edit_tx: std::sync::mpsc::Sender<crate::edit::EditEvent>,
     _edit_poll: gpui::Task<()>,
     menu: Option<MenuState>,
+    /// 우클릭 메뉴가 떠 있는 동안의 키 포커스 (Esc로 닫기)
+    menu_focus: gpui::FocusHandle,
     secrets: Secrets,
     tabs: Vec<Entity<TerminalView>>,
     active: usize,
@@ -158,6 +160,7 @@ impl AppView {
             edit_tx,
             _edit_poll: edit_poll,
             menu: None,
+            menu_focus: cx.focus_handle(),
             secrets: Secrets::default(),
             tabs: Vec::new(),
             active: 0,
@@ -1513,8 +1516,11 @@ impl AppView {
 }
 
 impl Render for AppView {
-    fn render(&mut self, _w: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let term_bg = cx.global::<Look>().palette.bg;
+        if self.menu.is_some() && !self.menu_focus.is_focused(window) {
+            window.focus(&self.menu_focus, cx);
+        }
         // 보이는 탭만 "보임"으로 표시하고, 지금 탭의 안 읽음 점은 지운다
         let shown = self.visible_tabs();
         for tab in self.tabs.iter() {
@@ -1695,7 +1701,7 @@ impl Render for AppView {
                 div().id("open-settings").flex().items_center().px_3().flex_none().cursor_pointer().child("⚙").hover(|s| s.bg(rgb(hover()))).on_click(cx.listener(|this, _, window, cx| this.show_settings(window, cx))),
             )
             .child(win_btn("win-min", "—", gpui::WindowControlArea::Min, false))
-            .child(win_btn("win-max", if _w.is_maximized() { "❐" } else { "☐" }, gpui::WindowControlArea::Max, false))
+            .child(win_btn("win-max", if window.is_maximized() { "❐" } else { "☐" }, gpui::WindowControlArea::Max, false))
             .child(win_btn("win-close", "✕", gpui::WindowControlArea::Close, true));
 
         let content = self.terms(term_bg, cx);
@@ -1742,14 +1748,31 @@ impl Render for AppView {
             .child(tab_bar)
             .child(content)
             .when_some(self.menu.as_ref().map(|m| (m.pos, m.items.clone())), |d, (pos, items)| {
-                // 바깥을 누르면 닫히는 투명 판 위에 메뉴를 띄운다
+                // 메뉴 크기를 어림해서 창 밖으로 나가지 않게 한다
+                let widest = items.iter().map(|(l, _)| l.chars().map(|c| if c.is_ascii() { 8. } else { 14. }).sum::<f32>()).fold(0., f32::max);
+                let (w, h) = ((widest + 28.).max(140.), items.iter().map(|(_, a)| if matches!(a, MenuAction::Separator) { 9. } else { 31. }).sum::<f32>() + 8.);
+                let vp = window.viewport_size();
+                let pos = gpui::point(
+                    px(f32::from(pos.x).min(f32::from(vp.width) - w - 4.).max(0.)),
+                    px(f32::from(pos.y).min(f32::from(vp.height) - h - 4.).max(0.)),
+                );
+                // 바깥을 누르면 닫히는 투명 판 위에 메뉴를 띄운다. 판은 눌림을 막지 않아서, 바깥을 우클릭하면 닫히면서 그 자리의 메뉴가 바로 열린다.
                 d.child(
                     div()
                         .absolute()
                         .top_0()
                         .left_0()
                         .size_full()
-                        .occlude()
+                        .track_focus(&self.menu_focus)
+                        .on_key_down(cx.listener(|this, ev: &gpui::KeyDownEvent, window, cx| {
+                            if ev.keystroke.key == "escape" {
+                                this.menu = None;
+                                if let Some(tab) = this.tabs.get(this.active) {
+                                    window.focus(&tab.focus_handle(cx), cx);
+                                }
+                                cx.notify();
+                            }
+                        }))
                         .on_mouse_down(gpui::MouseButton::Left, cx.listener(|this, _, _, cx| {
                             this.menu = None;
                             cx.notify();

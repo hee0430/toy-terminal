@@ -19,31 +19,35 @@ pub struct ConfirmView {
     message: String,
     ok_label: String,
     focus_handle: FocusHandle,
+    /// 취소·확인 버튼의 포커스. 처음엔 취소에 있고, Enter는 포커스된 버튼을 누른다 (기존 대화상자와 같다)
+    no_focus: FocusHandle,
+    yes_focus: FocusHandle,
 }
 
 impl EventEmitter<ConfirmEvent> for ConfirmView {}
 
 impl ConfirmView {
     pub fn new(message: String, ok_label: String, cx: &mut Context<Self>) -> Self {
-        Self { message, ok_label, focus_handle: cx.focus_handle() }
+        Self { message, ok_label, focus_handle: cx.focus_handle(), no_focus: cx.focus_handle().tab_index(0).tab_stop(true), yes_focus: cx.focus_handle().tab_index(0).tab_stop(true) }
     }
 }
 
 impl Focusable for ConfirmView {
     fn focus_handle(&self, _: &App) -> FocusHandle {
-        self.focus_handle.clone()
+        self.no_focus.clone()
     }
 }
 
 impl Render for ConfirmView {
     fn render(&mut self, _w: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let (no_focus, yes_focus) = (self.no_focus.clone(), self.yes_focus.clone());
         // 라벨이 "삭제"일 때만 빨강 (기존 앱 규칙)
         let danger = self.ok_label == t("common.delete");
         dialog_box(380.)
             .track_focus(&self.focus_handle)
-            .on_key_down(cx.listener(|_, ev: &KeyDownEvent, _, cx| match ev.keystroke.key.as_str() {
+            .on_key_down(cx.listener(|this, ev: &KeyDownEvent, window, cx| match ev.keystroke.key.as_str() {
                 "escape" => cx.emit(ConfirmEvent::No),
-                "enter" => cx.emit(ConfirmEvent::Yes),
+                "enter" => cx.emit(if this.yes_focus.is_focused(window) { ConfirmEvent::Yes } else { ConfirmEvent::No }),
                 _ => {}
             }))
             .child(div().my_2().text_size(px(13.)).child(self.message.clone()))
@@ -54,8 +58,8 @@ impl Render for ConfirmView {
                     .justify_between()
                     .gap_2()
                     .mt_2()
-                    .child(cancel_button("confirm-no", t("common.cancel")).on_click(cx.listener(|_, _, _, cx| cx.emit(ConfirmEvent::No))))
-                    .child(ok_button("confirm-yes", self.ok_label.clone(), danger).on_click(cx.listener(|_, _, _, cx| cx.emit(ConfirmEvent::Yes)))),
+                    .child(cancel_button("confirm-no", t("common.cancel")).track_focus(&no_focus).on_click(cx.listener(|_, _, _, cx| cx.emit(ConfirmEvent::No))))
+                    .child(ok_button("confirm-yes", self.ok_label.clone(), danger).track_focus(&yes_focus).on_click(cx.listener(|_, _, _, cx| cx.emit(ConfirmEvent::Yes)))),
             )
     }
 }
