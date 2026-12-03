@@ -1,9 +1,14 @@
-//! 작은 대화상자 둘: 예/아니오 확인, 한 줄 이름 입력.
-use gpui::{App, Context, Entity, EventEmitter, FocusHandle, Focusable, Window, div, prelude::*, px, rgb};
+//! 공통 대화상자: 예/아니오 확인, 한 줄 입력, 여러 선택지, "접속 중". 모양은 기존 앱(src/ui.ts, style.css)을 따른다:
+//! 취소는 회색으로 왼쪽 끝, 확인은 초록(삭제면 빨강)으로 오른쪽 끝. Esc는 취소, Enter는 확인.
+use std::time::Duration;
+
+use gpui::{
+    Animation, AnimationExt, App, Context, Entity, EventEmitter, FocusHandle, Focusable, KeyDownEvent, Window, div, prelude::*, px, rgb,
+};
 
 use crate::i18n::t;
 use crate::text_field::{TextField, TextFieldEvent};
-use crate::widgets::{danger, panel_bg, text, button, line};
+use crate::widgets::{cancel_button, dialog_box, ok_button, text, text_dim};
 
 pub enum ConfirmEvent {
     Yes,
@@ -32,27 +37,25 @@ impl Focusable for ConfirmView {
 
 impl Render for ConfirmView {
     fn render(&mut self, _w: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        div()
+        // 라벨이 "삭제"일 때만 빨강 (기존 앱 규칙)
+        let danger = self.ok_label == t("common.delete");
+        dialog_box(380.)
             .track_focus(&self.focus_handle)
-            .w(px(420.))
-            .p_4()
-            .flex()
-            .flex_col()
-            .gap_3()
-            .rounded_md()
-            .bg(rgb(panel_bg()))
-            .border_1()
-            .border_color(rgb(line()))
-            .text_color(rgb(text()))
-            .child(div().text_size(px(13.)).text_color(rgb(if self.ok_label == t("common.delete") { danger() } else { text() })).child(self.message.clone()))
+            .on_key_down(cx.listener(|_, ev: &KeyDownEvent, _, cx| match ev.keystroke.key.as_str() {
+                "escape" => cx.emit(ConfirmEvent::No),
+                "enter" => cx.emit(ConfirmEvent::Yes),
+                _ => {}
+            }))
+            .child(div().my_2().text_size(px(13.)).child(self.message.clone()))
             .child(
                 div()
                     .flex()
                     .flex_row()
-                    .justify_end()
+                    .justify_between()
                     .gap_2()
-                    .child(button("confirm-no", t("common.cancel"), false).on_click(cx.listener(|_, _, _, cx| cx.emit(ConfirmEvent::No))))
-                    .child(button("confirm-yes", self.ok_label.clone(), true).on_click(cx.listener(|_, _, _, cx| cx.emit(ConfirmEvent::Yes)))),
+                    .mt_2()
+                    .child(cancel_button("confirm-no", t("common.cancel")).on_click(cx.listener(|_, _, _, cx| cx.emit(ConfirmEvent::No))))
+                    .child(ok_button("confirm-yes", self.ok_label.clone(), danger).on_click(cx.listener(|_, _, _, cx| cx.emit(ConfirmEvent::Yes)))),
             )
     }
 }
@@ -62,9 +65,13 @@ pub enum PromptEvent {
     Cancel,
 }
 
+/// 제목 + 라벨 + 한 줄 입력 (기존 `ask`). 비밀번호면 가려서 보인다.
 pub struct PromptView {
     title: String,
+    label: String,
     field: Entity<TextField>,
+    error: Option<String>,
+    notes: Vec<String>,
     focus_handle: FocusHandle,
 }
 
@@ -72,16 +79,30 @@ impl EventEmitter<PromptEvent> for PromptView {}
 
 impl PromptView {
     pub fn new(title: String, initial: &str, cx: &mut Context<Self>) -> Self {
-        let field = cx.new(|cx| TextField::new("", false, cx));
+        Self::with(title, t("common.name"), initial, false, cx)
+    }
+
+    pub fn with(title: String, label: String, initial: &str, password: bool, cx: &mut Context<Self>) -> Self {
+        let field = cx.new(|cx| TextField::new("", password, cx));
         field.update(cx, |f, cx| f.set_text(initial, cx));
         cx.subscribe(&field, |this, field, ev: &TextFieldEvent, cx| {
             if matches!(ev, TextFieldEvent::Enter) {
-                cx.emit(PromptEvent::Submit(field.read(cx).text().trim().to_string()));
+                cx.emit(PromptEvent::Submit(field.read(cx).text().to_string()));
                 let _ = this;
             }
         })
         .detach();
-        Self { title, field, focus_handle: cx.focus_handle() }
+        Self { title, label, field, error: None, notes: Vec::new(), focus_handle: cx.focus_handle() }
+    }
+
+    pub fn notes(mut self, notes: Vec<String>) -> Self {
+        self.notes = notes;
+        self
+    }
+
+    pub fn set_error(&mut self, msg: String, cx: &mut Context<Self>) {
+        self.error = Some(msg);
+        cx.notify();
     }
 
     pub fn first_focus(&self, cx: &App) -> FocusHandle {
@@ -97,31 +118,130 @@ impl Focusable for PromptView {
 
 impl Render for PromptView {
     fn render(&mut self, _w: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        div()
+        dialog_box(380.)
             .track_focus(&self.focus_handle)
-            .w(px(380.))
-            .p_4()
-            .flex()
-            .flex_col()
-            .gap_3()
-            .rounded_md()
-            .bg(rgb(panel_bg()))
-            .border_1()
-            .border_color(rgb(line()))
-            .text_color(rgb(text()))
-            .child(div().text_size(px(13.)).child(self.title.clone()))
-            .child(self.field.clone())
+            .on_key_down(cx.listener(|_, ev: &KeyDownEvent, _, cx| {
+                if ev.keystroke.key == "escape" {
+                    cx.emit(PromptEvent::Cancel);
+                }
+            }))
+            .child(div().text_size(px(16.)).font_weight(gpui::FontWeight::BOLD).child(self.title.clone()))
+            .child(div().flex().flex_col().gap_1().my_1().child(div().text_size(px(13.)).child(self.label.clone())).child(self.field.clone()))
+            .when_some(self.error.clone(), |d, e| d.child(div().text_size(px(12.)).text_color(rgb(crate::widgets::danger())).child(e)))
+            .children(self.notes.iter().map(|n| div().text_size(px(11.)).text_color(rgb(text_dim())).child(format!("• {n}"))))
             .child(
                 div()
                     .flex()
                     .flex_row()
-                    .justify_end()
+                    .justify_between()
                     .gap_2()
-                    .child(button("prompt-cancel", t("common.cancel"), false).on_click(cx.listener(|_, _, _, cx| cx.emit(PromptEvent::Cancel))))
-                    .child(button("prompt-ok", t("common.ok"), true).on_click(cx.listener(|this, _, _, cx| {
-                        let v = this.field.read(cx).text().trim().to_string();
+                    .mt_2()
+                    .child(cancel_button("prompt-cancel", t("common.cancel")).on_click(cx.listener(|_, _, _, cx| cx.emit(PromptEvent::Cancel))))
+                    .child(ok_button("prompt-ok", t("common.ok"), false).on_click(cx.listener(|this, _, _, cx| {
+                        let v = this.field.read(cx).text().to_string();
                         cx.emit(PromptEvent::Submit(v));
                     }))),
             )
+    }
+}
+
+/// 선택지 하나의 종류
+#[derive(Clone, Copy, PartialEq)]
+pub enum Opt {
+    /// 회색 취소 (Esc도 이 값)
+    Cancel,
+    Plain,
+    /// 초록 확인
+    Ok,
+}
+
+pub enum ChooseEvent {
+    Picked(String),
+}
+
+/// 제목 + 본문 줄 + 여러 버튼 (기존 `choose`). Esc는 취소 값.
+pub struct ChooseView {
+    title: String,
+    lines: Vec<String>,
+    options: Vec<(String, String, Opt)>,
+    focus_handle: FocusHandle,
+}
+
+impl EventEmitter<ChooseEvent> for ChooseView {}
+
+impl ChooseView {
+    pub fn new(title: String, lines: Vec<String>, options: Vec<(String, String, Opt)>, cx: &mut Context<Self>) -> Self {
+        Self { title, lines, options, focus_handle: cx.focus_handle() }
+    }
+}
+
+impl Focusable for ChooseView {
+    fn focus_handle(&self, _: &App) -> FocusHandle {
+        self.focus_handle.clone()
+    }
+}
+
+impl Render for ChooseView {
+    fn render(&mut self, _w: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let cancel_value = self.options.iter().find(|o| o.2 == Opt::Cancel).map(|o| o.0.clone()).unwrap_or_default();
+        dialog_box(380.)
+            .track_focus(&self.focus_handle)
+            .on_key_down(cx.listener(move |_, ev: &KeyDownEvent, _, cx| {
+                if ev.keystroke.key == "escape" {
+                    cx.emit(ChooseEvent::Picked(cancel_value.clone()));
+                }
+            }))
+            .child(div().text_size(px(16.)).font_weight(gpui::FontWeight::BOLD).child(self.title.clone()))
+            .child(div().flex().flex_col().gap_1().my_2().text_size(px(13.)).children(self.lines.iter().map(|l| div().child(l.clone()))))
+            .child(div().flex().flex_row().justify_between().gap_2().mt_2().children(self.options.iter().enumerate().map(|(i, (value, label, kind))| {
+                let v = value.clone();
+                let on = cx.listener(move |_, _, _, cx| cx.emit(ChooseEvent::Picked(v.clone())));
+                match kind {
+                    Opt::Cancel => cancel_button(("choose", i), label.clone()).on_click(on),
+                    Opt::Ok => ok_button(("choose", i), label.clone(), false).on_click(on),
+                    Opt::Plain => crate::widgets::button(("choose", i), label.clone(), false).on_click(on),
+                }
+            })))
+    }
+}
+
+pub enum ConnectingEvent {
+    Cancel,
+}
+
+/// "접속 중" 모달: 돌아가는 고리와 문구, 취소 버튼. Esc로는 닫히지 않는다 (기존 앱 규칙).
+pub struct ConnectingView {
+    message: String,
+    focus_handle: FocusHandle,
+}
+
+impl EventEmitter<ConnectingEvent> for ConnectingView {}
+
+impl ConnectingView {
+    pub fn new(message: String, cx: &mut Context<Self>) -> Self {
+        Self { message, focus_handle: cx.focus_handle() }
+    }
+}
+
+impl Focusable for ConnectingView {
+    fn focus_handle(&self, _: &App) -> FocusHandle {
+        self.focus_handle.clone()
+    }
+}
+
+impl Render for ConnectingView {
+    fn render(&mut self, _w: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // GPUI엔 회전이 없어, 고리 모양 글자를 0.9초에 한 바퀴 돌려 돌아가는 것처럼 보인다
+        let spinner = div().text_size(px(28.)).text_color(rgb(text())).h(px(34.)).with_animation(
+            "spinner",
+            Animation::new(Duration::from_millis(900)).repeat(),
+            |el, delta| el.child(["◜", "◝", "◞", "◟"][((delta * 4.0) as usize).min(3)]),
+        );
+        dialog_box(300.)
+            .track_focus(&self.focus_handle)
+            .items_center()
+            .child(div().my_2().child(spinner))
+            .child(div().text_size(px(13.)).text_color(rgb(text())).child(self.message.clone()))
+            .child(div().mt_2().child(cancel_button("connecting-cancel", t("common.cancel")).on_click(cx.listener(|_, _, _, cx| cx.emit(ConnectingEvent::Cancel)))))
     }
 }

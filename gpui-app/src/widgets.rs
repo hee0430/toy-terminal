@@ -86,6 +86,22 @@ pub fn button(id: impl Into<ElementId>, caption: impl Into<gpui::SharedString>, 
     }
 }
 
+/// 대화상자 취소 버튼 (회색, 흰 글자)
+pub fn cancel_button(id: impl Into<ElementId>, caption: impl Into<gpui::SharedString>) -> Stateful<Div> {
+    div().id(id).px_3().py_1().rounded_sm().cursor_pointer().text_size(px(13.)).text_color(rgb(0xffffff)).bg(rgb(BTN_GRAY)).hover(|s| s.opacity(0.85)).child(caption.into())
+}
+
+/// 대화상자 확인 버튼. danger면 빨강(삭제), 아니면 초록.
+pub fn ok_button(id: impl Into<ElementId>, caption: impl Into<gpui::SharedString>, danger: bool) -> Stateful<Div> {
+    let c = if danger { BTN_RED } else { BTN_GREEN };
+    div().id(id).px_3().py_1().rounded_sm().cursor_pointer().text_size(px(13.)).text_color(rgb(0xffffff)).bg(rgb(c)).hover(|s| s.opacity(0.85)).child(caption.into())
+}
+
+/// 대화상자 바깥 틀: 폭, 패널 배경, 1px 테두리, 둥근 모서리 8
+pub fn dialog_box(width: f32) -> Div {
+    div().w(px(width)).p_4().flex().flex_col().gap_2().rounded_lg().bg(rgb(panel_bg())).border_1().border_color(rgb(line())).text_color(rgb(text()))
+}
+
 /// 라벨 위, 입력창 아래로 쌓은 한 칸
 pub fn field(text: impl AsRef<str>, input: impl IntoElement) -> Div {
     div().flex().flex_col().gap_1().child(label(text.as_ref().to_string())).child(input)
