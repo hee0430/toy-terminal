@@ -2,13 +2,12 @@
 //! 기본 아이콘은 Font Awesome 글자(글꼴을 앱에 넣어 둔다), 받은 아이콘은 URL의 이미지를 한 번 내려받아
 //! 데이터 폴더의 `icons/`에 저장한 파일이다. SVG는 스크립트를 담을 수 있어 지원하지 않는다.
 //! 형식은 확장자나 Content-Type이 아니라 파일 앞부분 바이트로 판별한다.
-use std::borrow::Cow;
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::OnceLock;
 use std::time::Duration;
 
-use gpui::{AnyElement, App, FontWeight, div, img, prelude::*, px};
+use gpui::{AnyElement, FontWeight, div, img, prelude::*, px};
 use serde::{Deserialize, Serialize};
 
 const MAX_BYTES: usize = 1024 * 1024;
@@ -24,15 +23,7 @@ pub enum Icon {
 
 // ---------- Font Awesome ----------
 
-const SOLID: &[u8] = include_bytes!("../assets/fonts/fa-solid-900.ttf");
-const REGULAR: &[u8] = include_bytes!("../assets/fonts/fa-regular-400.ttf");
-const BRANDS: &[u8] = include_bytes!("../assets/fonts/fa-brands-400.ttf");
 const TABLE: &str = include_str!("../assets/fa-icons.json");
-
-/// 아이콘 글꼴을 등록한다 (시작할 때 한 번)
-pub fn register_fonts(cx: &mut App) {
-    let _ = cx.text_system().add_fonts(vec![Cow::Borrowed(SOLID), Cow::Borrowed(REGULAR), Cow::Borrowed(BRANDS)]);
-}
 
 /// 목록의 한 항목: 이름, 스타일 접두사들("fas,far"), 검색어, 글자
 pub struct FaEntry {

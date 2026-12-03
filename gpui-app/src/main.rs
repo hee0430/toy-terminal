@@ -5,6 +5,7 @@ mod app;
 mod buffer;
 mod dialogs;
 mod edit;
+mod fonts;
 mod highlight;
 mod icon_picker;
 mod i18n;
@@ -62,7 +63,7 @@ fn main() {
         };
         cx.set_global(settings::Look { load_error, ..settings::Look::new(settings, dark) });
         text_field::bind_keys(cx);
-        icons::register_fonts(cx);
+        fonts::register(cx);
         let bounds = Bounds::centered(None, size(px(1100.), px(700.)), cx);
         cx.open_window(
             WindowOptions {
