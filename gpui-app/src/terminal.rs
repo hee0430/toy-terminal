@@ -56,6 +56,8 @@ pub(crate) enum TerminalEvent {
     ConfirmPaste(String),
     /// 보이지 않던 탭에 새 출력이 생겼다
     Unread,
+    /// 검색줄이 새로 열렸다 (검색줄은 창에 하나라서 다른 칸의 것은 앱이 닫는다)
+    SearchOpened,
     /// SSH 접속이 성공했다 / 실패했다 (탭이 화면에 붙기 전 접속 단계)
     SshConnected,
     SshFailed(String),
@@ -79,6 +81,13 @@ pub(crate) fn sanitize_paste(text: &str) -> String {
 
 const COLS: usize = 100;
 const LINES: usize = 30;
+
+/// 마지막으로 그린 터미널의 칸 수 (새 탭이 이 크기로 열리게 한다. 아직 없으면 COLS x LINES)
+static LAST_DIMS: std::sync::Mutex<Option<(usize, usize)>> = std::sync::Mutex::new(None);
+
+fn initial_dims() -> (usize, usize) {
+    LAST_DIMS.lock().ok().and_then(|d| *d).unwrap_or((COLS, LINES))
+}
 const DEFAULT_LINE_HEIGHT: f32 = 22.0;
 
 #[derive(Clone)]
@@ -163,6 +172,9 @@ pub(crate) struct TerminalView {
     preedit: String,
     metrics: Option<Metrics>,
     selecting: bool,
+    /// 드래그 중 마지막 마우스 위치와, 마지막으로 자동 스크롤한 시각 (창 밖으로 나가도 계속 스크롤하려고)
+    drag_pos: Option<gpui::Point<Pixels>>,
+    drag_tick: std::time::Instant,
     /// 마우스 보고 중 눌린 버튼 (0 왼쪽, 2 오른쪽)과 마지막으로 보고한 칸
     mouse_btn: Option<u8>,
     mouse_last: Option<(usize, usize)>,
@@ -243,6 +255,8 @@ impl TerminalView {
             preedit: String::new(),
             metrics: None,
             selecting: false,
+            drag_pos: None,
+            drag_tick: std::time::Instant::now(),
             mouse_btn: None,
             mouse_last: None,
             scroll_acc: 0.0,
@@ -272,7 +286,7 @@ impl TerminalView {
         let listener = Listener(tx);
         let term = Arc::new(FairMutex::new(Term::new(
             Config { scrolling_history: scrollback, ..Config::default() },
-            &Dims { cols: COLS, lines: LINES },
+            &{ let (cols, lines) = initial_dims(); Dims { cols, lines } },
             listener.clone(),
         )));
         (term, listener, rx)
@@ -295,8 +309,8 @@ impl TerminalView {
             ..Default::default()
         };
         let window_size = WindowSize {
-            num_lines: LINES as u16,
-            num_cols: COLS as u16,
+            num_lines: initial_dims().1 as u16,
+            num_cols: initial_dims().0 as u16,
             cell_width: 10,
             cell_height: DEFAULT_LINE_HEIGHT as u16,
         };
@@ -310,8 +324,7 @@ impl TerminalView {
     /// SSH 서버에 접속한다. 접속은 비동기로 진행되고, 진행 상황과 질문이 이 화면에 나온다.
     pub(crate) fn new_ssh(title: String, mut params: SshParams, cx: &mut Context<Self>) -> Self {
         let (term, _listener, rx) = Self::new_term(cx.global::<Look>().settings.scrollback as usize);
-        params.cols = COLS as u16;
-        params.rows = LINES as u16;
+        (params.cols, params.rows) = (initial_dims().0 as u16, initial_dims().1 as u16);
         let (ui_tx, ui_rx) = channel::<UiMsg>();
         let (input_tx, input_rx) = tokio::sync::mpsc::unbounded_channel();
         let task = ssh::runtime().spawn(ssh::run(params, ui_tx, input_rx));
@@ -326,7 +339,7 @@ impl TerminalView {
         let (term, _listener, rx) = Self::new_term(cx.global::<Look>().settings.scrollback as usize);
         let (ui_tx, ui_rx) = channel::<UiMsg>();
         let (input_tx, input_rx) = tokio::sync::mpsc::unbounded_channel();
-        let task = ssh::runtime().spawn(crate::admin::run(shell, COLS as u16, LINES as u16, ui_tx, input_rx));
+        let task = ssh::runtime().spawn(crate::admin::run(shell, initial_dims().0 as u16, initial_dims().1 as u16, ui_tx, input_rx));
         let mut view = Self::build(title, term, rx, Transport::Ssh(input_tx), Some(ui_rx), cx);
         view.ssh_task = Some(task);
         view.admin = true;
@@ -435,6 +448,9 @@ impl TerminalView {
                     self.feed(format!("\r\n\x1b[90m{}\x1b[0m\r\n", crate::i18n::t("term.ended")).as_bytes());
                 }
             }
+        }
+        if self.drag_autoscroll(cx) {
+            dirty = true;
         }
         if self.pending_hook && !self.in_alt_screen() {
             self.inject_hook();
@@ -576,6 +592,7 @@ impl TerminalView {
             if !query.is_empty() {
                 self.recompute_search(true, cx);
             }
+            cx.emit(TerminalEvent::SearchOpened);
         }
         if let Some(s) = &self.search {
             window.focus(&s.field.focus_handle(cx), cx);
@@ -749,6 +766,17 @@ impl TerminalView {
         let Some((p, side)) = self.cell_at(ev.position) else {
             return;
         };
+        // Shift+클릭: 있던 선택의 끝을 여기로 늘린다
+        if ev.modifiers.shift && ev.click_count == 1 {
+            let mut term = self.term.lock();
+            if let Some(sel) = term.selection.as_mut() {
+                sel.update(p, side);
+                drop(term);
+                self.selecting = true;
+                cx.notify();
+                return;
+            }
+        }
         let ty = match ev.click_count {
             2 => SelectionType::Semantic,
             3 => SelectionType::Lines,
@@ -778,6 +806,7 @@ impl TerminalView {
         if !self.selecting {
             return;
         }
+        self.drag_pos = Some(ev.position);
         if let Some((p, side)) = self.cell_at(ev.position) {
             if let Some(sel) = self.term.lock().selection.as_mut() {
                 sel.update(p, side);
@@ -794,13 +823,66 @@ impl TerminalView {
             return;
         }
         self.selecting = false;
+        self.drag_pos = None;
         // 클릭만 하고 끌지 않았으면 빈 선택이므로 지운다
         let mut term = self.term.lock();
         match term.selection_to_string() {
-            Some(t) if !t.is_empty() => cx.write_to_clipboard(ClipboardItem::new_string(t)), // 드래그로 고르면 바로 복사
+            Some(t) if !t.is_empty() => {
+                // 기존처럼 선택이 멈추고 200ms 뒤에 복사한다 (그 사이 선택이 풀리면 복사하지 않는다)
+                cx.spawn(async move |this, cx| {
+                    cx.background_executor().timer(Duration::from_millis(200)).await;
+                    this.update(cx, |v, cx| {
+                        if let Some(t) = v.term.lock().selection_to_string().filter(|t| !t.is_empty()) {
+                            cx.write_to_clipboard(ClipboardItem::new_string(t));
+                        }
+                    })
+                    .ok();
+                })
+                .detach();
+            }
             _ => term.selection = None,
         }
         cx.notify();
+    }
+
+    /// 드래그 중 마우스가 터미널 밖에 있을 때의 이동 (선택 끝을 가장자리 칸으로)
+    fn drag_move(&mut self, pos: gpui::Point<Pixels>, cx: &mut Context<Self>) {
+        if !self.selecting {
+            return;
+        }
+        self.drag_pos = Some(pos);
+        if let Some((p, side)) = self.cell_at(pos) {
+            if let Some(sel) = self.term.lock().selection.as_mut() {
+                sel.update(p, side);
+            }
+            cx.notify();
+        }
+    }
+
+    /// 드래그 중 마우스가 위·아래로 벗어나 있으면 50ms마다 버퍼를 스크롤한다 (xterm.js와 같은 속도 식).
+    fn drag_autoscroll(&mut self, cx: &mut Context<Self>) -> bool {
+        let (Some(pos), Some(m)) = (self.drag_pos, self.metrics) else { return false };
+        if !self.selecting || self.drag_tick.elapsed() < Duration::from_millis(50) {
+            return false;
+        }
+        let height = f32::from(m.line_h) * m.dims.lines as f32;
+        let mut offset = f32::from(pos.y - m.origin.y);
+        if (0.0..=height).contains(&offset) {
+            return false;
+        }
+        if offset > 0.0 {
+            offset -= height;
+        }
+        let offset = offset.clamp(-50.0, 50.0) / 50.0;
+        let amount = offset.signum() as i32 + (offset * 14.0).round() as i32;
+        self.drag_tick = std::time::Instant::now();
+        {
+            let mut term = self.term.lock();
+            // 위로 벗어나면 과거 쪽으로, 아래로 벗어나면 최근 쪽으로
+            term.scroll_display(Scroll::Delta(-amount));
+        }
+        self.drag_move(pos, cx);
+        true
     }
 
     /// 우클릭: 선택이 있으면 복사해 두고 선택을 풀고, 바로 붙여넣는다.
@@ -823,7 +905,12 @@ impl TerminalView {
 
     fn scroll(&mut self, ev: &ScrollEvent, _w: &mut Window, cx: &mut Context<Self>) {
         let line_h = self.metrics.map_or(DEFAULT_LINE_HEIGHT, |m| f32::from(m.line_h));
-        let dy = f32::from(ev.delta.pixel_delta(px(line_h)).y) / line_h;
+        // 기존(웹뷰)은 휠 한 칸(윈도우 기본 3줄)을 100px로 보고 칸 높이로 나눈다. Alt를 누르면 5배(xterm 기본)
+        let px_y = match ev.delta {
+            gpui::ScrollDelta::Pixels(p) => f32::from(p.y),
+            gpui::ScrollDelta::Lines(l) => l.y * 100.0 / 3.0,
+        };
+        let dy = px_y / line_h * if ev.modifiers.alt { 5.0 } else { 1.0 };
         if ev.modifiers.control {
             // Ctrl+휠: 글자 크기 (위로 돌리면 키운다)
             if dy != 0.0 {
@@ -1135,8 +1222,20 @@ impl gpui::Element for TerminalElement {
             lines: ((f32::from(bounds.size.height) / f32::from(line_h)).floor() as usize).max(1),
         };
         let metrics = Metrics { origin: bounds.origin, cell_w, line_h, dims };
+        // 드래그 선택 중에는 마우스가 터미널 밖으로 나가도 위치를 받는다 (밖으로 끌면 자동 스크롤)
+        if self.view.read(cx).selecting {
+            let view = self.view.clone();
+            window.on_mouse_event(move |ev: &MouseMoveEvent, phase, _w, cx| {
+                if phase == gpui::DispatchPhase::Capture {
+                    view.update(cx, |v, cx| v.drag_move(ev.position, cx));
+                }
+            });
+        }
         let (term_arc, preedit) = self.view.update(cx, |v, _| {
             let changed = v.metrics.is_none_or(|m| m.dims != dims);
+            if let Ok(mut d) = LAST_DIMS.lock() {
+                *d = Some((dims.cols, dims.lines));
+            }
             v.metrics = Some(metrics);
             if changed {
                 v.term.lock().resize(dims);

@@ -495,6 +495,13 @@ impl AppView {
                 }
             }
             TerminalEvent::Unread => cx.notify(),
+            TerminalEvent::SearchOpened => {
+                for other in this.tabs.clone() {
+                    if other != *src {
+                        other.update(cx, |t, cx| t.dismiss_search(cx));
+                    }
+                }
+            }
             // 접속 단계의 이벤트는 접속을 시작한 곳(`ssh_spawn`)이 따로 받는다
             TerminalEvent::SshConnected | TerminalEvent::SshFailed(_) | TerminalEvent::HostKey { .. } | TerminalEvent::KeyPass { .. } => {}
             // 셸 위치는 그 탭의 SFTP 패널이 직접 받는다
@@ -511,7 +518,8 @@ impl AppView {
             }
             TerminalEvent::ConfirmPaste(text) => {
                 let lines = text.trim_end_matches(['\r', '\n']).split(['\r', '\n']).count();
-                let (text, tab) = (text.clone(), this.tabs.get(this.active).cloned());
+                // 확인을 기다리는 동안 활성 칸이 바뀌어도 붙여넣기를 시작한 칸에 보낸다
+                let (text, tab) = (text.clone(), Some(src.clone()));
                 this.confirm(
                     t_args("term.pasteMultiline", &[("count", &lines.to_string())]),
                     t("term.paste"),
