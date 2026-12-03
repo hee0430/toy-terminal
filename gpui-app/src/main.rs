@@ -53,6 +53,8 @@ fn main() {
     let initial_ssh = parse_cli(&args);
     edit::cleanup_stale();
     application().run(move |cx: &mut App| {
+        // 끝낼 때도 임시 편집 파일을 지운다
+        cx.on_app_quit(|_| async { edit::cleanup_stale() }).detach();
         let (settings, load_error) = match settings::load() {
             Ok(s) => (s, None),
             Err(e) => (settings::Settings::default(), Some(e)),

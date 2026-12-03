@@ -287,6 +287,11 @@ pub async fn mkdirs(sftp: &SftpSession, paths: &[String]) -> Result<(), String> 
     Ok(())
 }
 
+/// 폴더 하나를 만든다. 이미 있으면 서버의 오류를 그대로 돌려준다.
+pub async fn mkdir(sftp: &SftpSession, path: &str) -> Result<(), String> {
+    sftp.create_dir(path.to_string()).await.map_err(|e| e.to_string())
+}
+
 pub async fn remove(sftp: &SftpSession, path: &str, is_dir: bool) -> Result<(), String> {
     let r = if is_dir { sftp.remove_dir(path.to_string()).await } else { sftp.remove_file(path.to_string()).await };
     r.map_err(|e| format!("{path}: {e}"))

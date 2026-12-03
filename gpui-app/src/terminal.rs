@@ -157,6 +157,8 @@ pub(crate) struct TerminalView {
     parser: Processor<StdSyncHandler>,
     prompt: Option<Prompt>,
     closed: bool,
+    /// SSH 프로필로 연 탭 (관리자 셸은 아니다)
+    ssh_tab: bool,
     // IME 조합 중인 글자 (아직 셸로 보내지 않음)
     preedit: String,
     metrics: Option<Metrics>,
@@ -237,6 +239,7 @@ impl TerminalView {
             parser: Processor::new(),
             prompt: None,
             closed: false,
+            ssh_tab: false,
             preedit: String::new(),
             metrics: None,
             selecting: false,
@@ -314,6 +317,7 @@ impl TerminalView {
         let task = ssh::runtime().spawn(ssh::run(params, ui_tx, input_rx));
         let mut view = Self::build(title, term, rx, Transport::Ssh(input_tx), Some(ui_rx), cx);
         view.ssh_task = Some(task);
+        view.ssh_tab = true;
         view
     }
 
@@ -331,7 +335,8 @@ impl TerminalView {
 
     /// SSH 탭이면 이 접속 위에 SFTP 채널을 열어 달라고 요청하고 결과를 기다리는 쪽을 돌려준다.
     pub fn is_ssh(&self) -> bool {
-        matches!(self.transport, Transport::Ssh(_)) && !self.admin
+        // 끊긴 뒤에도 SSH 탭이다 (SFTP 탭이 사라지지 않고 오류를 보여 준다)
+        self.ssh_tab
     }
 
     pub fn request_sftp(&self) -> Option<tokio::sync::oneshot::Receiver<Result<std::sync::Arc<russh_sftp::client::SftpSession>, String>>> {

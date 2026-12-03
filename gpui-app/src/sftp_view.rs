@@ -431,24 +431,36 @@ impl SftpView {
     fn upload_files(&mut self, files: Vec<PathBuf>, cx: &mut Context<Self>) {
         let Some(s) = self.sftp.clone() else { return };
         let base = self.path.clone();
-        self.flash(t_args("sftp.uploading", &[("name", &files.first().and_then(|f| f.file_name()).map(|n| n.to_string_lossy().into_owned()).unwrap_or_default())]), 0, cx);
-        self.io(
-            async move {
-                for local in &files {
-                    let name = local.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-                    sftp::upload(&s, local, &sftp::join(&base, &name)).await?;
+        // 지금 올리는 파일 이름. 파일마다 "업로드 중: 이름"으로 메시지를 갱신한다.
+        let current = Arc::new(std::sync::Mutex::new(String::new()));
+        let shown = current.clone();
+        let task = ssh::runtime().spawn(async move {
+            for local in &files {
+                let name = local.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                *current.lock().unwrap() = name.clone();
+                sftp::upload(&s, local, &sftp::join(&base, &name)).await?;
+            }
+            Ok::<(), String>(())
+        });
+        cx.spawn(async move |this, cx| {
+            while !task.is_finished() {
+                let name = shown.lock().unwrap().clone();
+                if !name.is_empty() && this.update(cx, |this, cx| this.flash(t_args("sftp.uploading", &[("name", &name)]), 0, cx)).is_err() {
+                    return;
                 }
-                Ok(())
-            },
-            cx,
-            |this, res, cx| match res {
+                cx.background_executor().timer(Duration::from_millis(150)).await;
+            }
+            let res = task.await.unwrap_or_else(|e| Err(e.to_string()));
+            this.update(cx, |this, cx| match res {
                 Err(e) => this.flash(t_args("sftp.error", &[("error", &e)]), 0, cx),
                 Ok(()) => {
                     this.flash(t("sftp.uploaded"), FLASH_MS, cx);
                     this.refresh(Some(this.path.clone()), true, None, cx);
                 }
-            },
-        );
+            })
+            .ok();
+        })
+        .detach();
     }
 
     /// 탐색기에서 끌어다 놓은 파일과 폴더(하위 전체)를 서버의 dest 폴더로 올린다.
@@ -534,13 +546,13 @@ impl SftpView {
             title: t("sftp.mkdir"),
             label: t("sftp.mkdirLabel"),
             then: Callback::new(|this, name, cx| {
-                let name = name.trim().to_string();
+                // 이름은 다듬지 않는다 (기존 앱과 같다). 비었을 때만 무시한다.
                 let Some(s) = this.sftp.clone() else { return };
                 if name.is_empty() {
                     return;
                 }
                 let full = sftp::join(&this.path, &name);
-                this.io(async move { sftp::mkdirs(&s, &[full]).await }, cx, |this, res, cx| match res {
+                this.io(async move { sftp::mkdir(&s, &full).await }, cx, |this, res, cx| match res {
                     Ok(()) => this.refresh(Some(this.path.clone()), true, None, cx),
                     Err(e) => this.flash(t_args("sftp.error", &[("error", &e)]), 0, cx),
                 });
@@ -612,7 +624,7 @@ impl SftpView {
         if mode == "none" {
             return;
         }
-        if crate::edit::is_editable(&e.name, e.size) {
+        if !e.is_dir && crate::edit::is_editable(&e.name, e.size) {
             return self.edit_remote(e.name, cx);
         }
         if e.size > crate::edit::MAX_EDIT_BYTES && crate::edit::has_text_name(&e.name) {
@@ -782,7 +794,7 @@ impl Render for SftpView {
                     }
                     let count = this.selected.len();
                     let mut items = Vec::new();
-                    if count == 1 && crate::edit::is_editable(&menu_entry.name, menu_entry.size) {
+                    if count == 1 && !menu_entry.is_dir && crate::edit::is_editable(&menu_entry.name, menu_entry.size) {
                         items.push((t("sftp.menuEdit"), SftpAct::Edit(menu_entry.name.clone())));
                     }
                     items.push((if count > 1 { t_args("sftp.downloadCount", &[("count", &count.to_string())]) } else { t("sftp.download") }, SftpAct::Download));
