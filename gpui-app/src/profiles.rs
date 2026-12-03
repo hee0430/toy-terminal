@@ -76,13 +76,18 @@ impl Profile {
     }
 
     /// 로컬 셸 종류에 맞는 (실행 파일, 인자)
-    pub fn local_command(&self) -> (String, Vec<String>) {
-        match self.kind.as_str() {
+    /// 로컬 셸의 실행 파일과 인자. WSL 배포판 이름은 글자·숫자·`. _ -`만 64자까지 허용한다 (기존과 같다).
+    pub fn local_command(&self) -> Result<(String, Vec<String>), String> {
+        Ok(match self.kind.as_str() {
             "pwsh" => ("pwsh.exe".into(), vec![]),
             "cmd" => ("cmd.exe".into(), vec![]),
             "wsl" => {
                 let mut args = Vec::new();
                 if let Some(d) = self.distro.as_deref().filter(|d| !d.is_empty()) {
+                    let ok = !d.starts_with('-') && d.len() <= 64 && d.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'));
+                    if !ok {
+                        return Err("올바르지 않은 WSL 배포판 이름입니다".into());
+                    }
                     args.extend(["-d".to_string(), d.to_string()]);
                 }
                 args.extend(["--cd".to_string(), "~".to_string()]);
@@ -90,7 +95,7 @@ impl Profile {
             }
             "shell" => (std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".into()), vec!["-l".into()]),
             _ => ("powershell.exe".into(), vec![]),
-        }
+        })
     }
 
     /// 저장된 포워딩 줄들을 읽는다. 잘못된 줄은 건너뛴다.
@@ -491,10 +496,14 @@ mod tests {
 
     #[test]
     fn 로컬_셸_명령() {
-        assert_eq!(Profile::new("a", "cmd").local_command().0, "cmd.exe");
+        assert_eq!(Profile::new("a", "cmd").local_command().unwrap().0, "cmd.exe");
         let mut w = Profile::new("w", "wsl");
         w.distro = Some("Ubuntu".into());
-        assert_eq!(w.local_command().1, ["-d", "Ubuntu", "--cd", "~"]);
+        assert_eq!(w.local_command().unwrap().1, ["-d", "Ubuntu", "--cd", "~"]);
+        for bad in ["a b", "a;b", "-d", "a/b", &"a".repeat(65)] {
+            w.distro = Some(bad.to_string());
+            assert!(w.local_command().is_err(), "{bad:?}");
+        }
     }
 
     /// 실제 데이터 폴더(TOYTERM_REAL_DATA)가 주어졌을 때만: 기존 앱이 저장한 파일을 읽을 수 있는지 확인한다.

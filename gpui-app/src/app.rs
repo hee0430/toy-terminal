@@ -235,9 +235,15 @@ impl AppView {
             let id = p.id.clone();
             let profile = Some(p.clone());
             self.ssh_ask_user(title, id, params, profile, window, cx);
-        } else if p.admin == Some(true) && matches!(p.kind.as_str(), "pwsh" | "powershell" | "cmd") {
+        } else if p.admin == Some(true) {
             // 관리자 실행은 UAC 승인을 거치므로 접속 중 모달을 보인다
             if self.connecting {
+                return;
+            }
+            if !matches!(p.kind.as_str(), "pwsh" | "powershell" | "cmd") {
+                // 기존과 같은 오류 (관리자 실행은 이 세 종류만 된다)
+                self.status = Some(t_args("connect.failed", &[("error", "관리자 실행은 pwsh / powershell / cmd 만 지원합니다")]));
+                cx.notify();
                 return;
             }
             self.connecting = true;
@@ -246,8 +252,15 @@ impl AppView {
             let tab = cx.new(|cx| TerminalView::new_admin(title.clone(), shell, cx));
             self.begin_connect(title, tab, Some(p.clone()), window, cx);
         } else {
-            let (program, args) = p.local_command();
             let title = p.name.clone();
+            let (program, args) = match p.local_command() {
+                Ok(c) => c,
+                Err(e) => {
+                    self.status = Some(t_args("connect.failed", &[("error", &e)]));
+                    cx.notify();
+                    return;
+                }
+            };
             self.status = None;
             // cx.new 안에서는 실패를 돌려줄 수 없어서 오류를 밖으로 꺼내 둔다
             let mut failed = None;
