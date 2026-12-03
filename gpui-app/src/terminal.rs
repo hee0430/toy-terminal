@@ -143,6 +143,8 @@ pub(crate) struct TerminalView {
     /// 이 탭을 연 프로필 (다시 연결할 때 쓴다)
     pub(crate) profile: Option<crate::profiles::Profile>,
     search: Option<Search>,
+    /// 검색줄을 닫아도 남겨 두는 마지막 검색어와 대소문자 구분 (다시 열면 되살린다)
+    last_search: (String, bool),
     pub(crate) title: String,
     focus_handle: FocusHandle,
     term: Arc<FairMutex<Term<Listener>>>,
@@ -224,6 +226,7 @@ impl TerminalView {
         Self {
             profile: None,
             search: None,
+            last_search: (String::new(), false),
             title,
             focus_handle: cx.focus_handle(),
             term,
@@ -430,6 +433,10 @@ impl TerminalView {
         if self.pending_hook && !self.in_alt_screen() {
             self.inject_hook();
         }
+        if dirty && self.search.as_ref().is_some_and(|s| !s.field.read(cx).text().is_empty()) {
+            // 새 출력으로 줄 번호가 밀려도 일치 위치가 글자를 따라가게 다시 찾는다
+            self.refresh_matches(false, cx);
+        }
         if dirty {
             if !self.visible && !self.unread {
                 self.unread = true;
@@ -547,13 +554,22 @@ impl TerminalView {
         if self.search.is_none() {
             let field = cx.new(|cx| TextField::new(&t("term.searchPh"), false, cx));
             cx.subscribe(&field, |this, _, ev: &TextFieldEvent, cx| match ev {
-                // 입력이 바뀌면 다시 찾아 가장 아래(최근) 일치로, 엔터는 위쪽(이전) 일치로
+                // 입력이 바뀌면 다시 찾아 가장 아래(최근) 일치로, Enter는 다음(아래), Shift+Enter는 이전(위) 일치로
                 TextFieldEvent::Changed => this.recompute_search(true, cx),
-                TextFieldEvent::Enter => this.step_search(-1, cx),
+                TextFieldEvent::Enter => this.step_search(1, cx),
+                TextFieldEvent::EnterBack => this.step_search(-1, cx),
                 TextFieldEvent::Blur => {}
             })
             .detach();
-            self.search = Some(Search { field, case_sensitive: false, matches: Vec::new(), current: None });
+            let (query, case_sensitive) = self.last_search.clone();
+            field.update(cx, |f, cx| {
+                f.set_text(&query, cx);
+                f.select_all_text(cx);
+            });
+            self.search = Some(Search { field, case_sensitive, matches: Vec::new(), current: None });
+            if !query.is_empty() {
+                self.recompute_search(true, cx);
+            }
         }
         if let Some(s) = &self.search {
             window.focus(&s.field.focus_handle(cx), cx);
@@ -562,12 +578,26 @@ impl TerminalView {
     }
 
     fn close_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.search = None;
+        self.dismiss_search(cx);
         window.focus(&self.focus_handle, cx);
-        cx.notify();
+    }
+
+    /// 검색줄을 닫는다 (검색어는 남겨 둔다). 탭을 옮길 때도 이걸로 닫는다.
+    pub(crate) fn dismiss_search(&mut self, cx: &mut Context<Self>) {
+        if let Some(s) = self.search.take() {
+            self.last_search = (s.field.read(cx).text().to_string(), s.case_sensitive);
+            cx.notify();
+        }
     }
 
     fn recompute_search(&mut self, jump_to_last: bool, cx: &mut Context<Self>) {
+        self.refresh_matches(jump_to_last, cx);
+        self.scroll_to_current();
+        cx.notify();
+    }
+
+    /// 일치 목록만 다시 만든다 (스크롤하지 않는다). 새 출력이 와서 줄 번호가 밀렸을 때도 쓴다.
+    fn refresh_matches(&mut self, jump_to_last: bool, cx: &mut Context<Self>) {
         let Some(s) = &self.search else { return };
         let query = s.field.read(cx).text().to_string();
         let word = HighlightWord { text: query.clone(), color: String::new(), bg: String::new(), case_sensitive: s.case_sensitive };
@@ -586,8 +616,6 @@ impl TerminalView {
             s.matches = found;
             s.current = cur;
         }
-        self.scroll_to_current();
-        cx.notify();
     }
 
     /// delta=1은 아래(최근), -1은 위(이전)쪽 일치. 끝에서는 반대쪽 끝으로 돈다.

@@ -13,7 +13,7 @@ use gpui::{
 
 actions!(
     text_field,
-    [Backspace, Delete, Left, Right, SelectLeft, SelectRight, SelectAll, Home, End, Paste, Cut, Copy, Enter, FocusNext, FocusPrev, SelectHome, SelectEnd]
+    [Backspace, Delete, Left, Right, SelectLeft, SelectRight, SelectAll, Home, End, Paste, Cut, Copy, Enter, EnterBack, FocusNext, FocusPrev, SelectHome, SelectEnd]
 );
 
 pub fn bind_keys(cx: &mut App) {
@@ -34,6 +34,7 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("shift-home", SelectHome, ctx),
         KeyBinding::new("shift-end", SelectEnd, ctx),
         KeyBinding::new("enter", Enter, ctx),
+        KeyBinding::new("shift-enter", EnterBack, ctx),
         // Tab / Shift+Tab: 입력칸 사이 이동
         KeyBinding::new("tab", FocusNext, ctx),
         KeyBinding::new("shift-tab", FocusPrev, ctx),
@@ -45,6 +46,8 @@ pub fn bind_keys(cx: &mut App) {
 
 pub enum TextFieldEvent {
     Enter,
+    /// Shift+Enter
+    EnterBack,
     Changed,
     /// 포커스를 잃었다 (브라우저 입력칸의 change처럼 값을 확정할 때)
     Blur,
@@ -173,6 +176,17 @@ impl TextField {
 
     fn enter(&mut self, _: &Enter, _w: &mut Window, cx: &mut Context<Self>) {
         cx.emit(TextFieldEvent::Enter);
+    }
+
+    fn enter_back(&mut self, _: &EnterBack, _w: &mut Window, cx: &mut Context<Self>) {
+        cx.emit(TextFieldEvent::EnterBack);
+    }
+
+    /// 글자 전체를 선택한다
+    pub fn select_all_text(&mut self, cx: &mut Context<Self>) {
+        self.selected_range = 0..self.content.len();
+        self.selection_reversed = false;
+        cx.notify();
     }
 
     fn backspace(&mut self, _: &Backspace, window: &mut Window, cx: &mut Context<Self>) {
@@ -605,6 +619,7 @@ impl Render for TextField {
             .on_action(cx.listener(Self::select_home))
             .on_action(cx.listener(Self::select_end))
             .on_action(cx.listener(Self::enter))
+            .on_action(cx.listener(Self::enter_back))
             .on_action(cx.listener(Self::focus_next))
             .on_action(cx.listener(Self::focus_prev))
             .on_action(cx.listener(Self::paste))

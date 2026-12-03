@@ -97,6 +97,8 @@ pub struct AppView {
     menu: Option<MenuState>,
     /// 우클릭 메뉴가 떠 있는 동안의 키 포커스 (Esc로 닫기)
     menu_focus: gpui::FocusHandle,
+    /// 마지막으로 그린 지금 탭 (바뀌면 검색줄을 닫는다)
+    search_tab: Option<gpui::EntityId>,
     secrets: Secrets,
     tabs: Vec<Entity<TerminalView>>,
     active: usize,
@@ -170,6 +172,7 @@ impl AppView {
             _edit_poll: edit_poll,
             menu: None,
             menu_focus: cx.focus_handle(),
+            search_tab: None,
             secrets: Secrets::default(),
             tabs: Vec::new(),
             active: 0,
@@ -1556,6 +1559,14 @@ impl Render for AppView {
             window.focus(&self.menu_focus, cx);
         }
         // 보이는 탭만 "보임"으로 표시하고, 지금 탭의 안 읽음 점은 지운다
+        // 탭을 옮기면 검색줄을 닫는다 (기존 앱은 검색줄이 창에 하나라서 탭을 옮길 때 닫는다)
+        let now = self.tabs.get(self.active).map(|t| t.entity_id());
+        if self.search_tab != now {
+            self.search_tab = now;
+            for tab in self.tabs.clone() {
+                tab.update(cx, |t, cx| t.dismiss_search(cx));
+            }
+        }
         let shown = self.visible_tabs();
         for tab in self.tabs.iter() {
             let active = shown.contains(tab);
