@@ -67,6 +67,8 @@ pub(crate) enum TerminalEvent {
     Zoom(i32),
     /// 셸이 알려 준 현재 폴더 (OSC 7)
     Cwd(String),
+    /// 사용자가 친 입력 (동시 입력이 켜져 있을 때만, 같은 묶음의 다른 세션에 보내려고)
+    Typed(Vec<u8>),
 }
 
 /// 붙여넣을 글에서 제어 문자를 지운다 (탭, 줄바꿈은 남긴다). 글 안의 ESC로 붙여넣기 감싸기를 빠져나가
@@ -176,6 +178,8 @@ pub(crate) struct TerminalView {
     /// 위치 훅을 셸에 넣었는가 / 전체 화면 프로그램이 끝나면 넣을 예정인가
     hooked: bool,
     pending_hook: bool,
+    /// 동시 입력이 켜진 묶음의 한 칸인가 (앱이 정한다)
+    pub(crate) bcast: bool,
 }
 
 /// bash(PROMPT_COMMAND)와 zsh(precmd)에서 프롬프트마다 OSC 7을 내보내게 하는 한 줄.
@@ -242,6 +246,7 @@ impl TerminalView {
             typed: false,
             hooked: false,
             pending_hook: false,
+            bcast: false,
         }
     }
 
@@ -466,7 +471,17 @@ impl TerminalView {
             term.scroll_display(Scroll::Bottom);
         }
         self.typed = track_typing(self.typed, &bytes);
+        if self.bcast {
+            cx.emit(TerminalEvent::Typed(bytes.clone()));
+        }
         self.transport_write(bytes);
+    }
+
+    /// 같은 묶음의 다른 칸에서 온 동시 입력. 끝난 세션이나 한 줄 입력 중인 칸에는 보내지 않는다.
+    pub fn write_broadcast(&mut self, bytes: Vec<u8>) {
+        if !self.closed && self.prompt.is_none() {
+            self.transport_write(bytes);
+        }
     }
 
     pub fn cwd(&self) -> Option<&str> {

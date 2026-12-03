@@ -42,6 +42,20 @@ fn profile_ids(node: &Node, out: &mut Vec<String>) {
     }
 }
 
+/// 묶인 탭의 색 (기존 CSS의 --group)
+fn group_color() -> u32 {
+    if crate::widgets::is_dark() { 0xe0a43a } else { 0xb87400 }
+}
+
+/// base 위에 over를 a만큼 섞은 색 (CSS의 color-mix)
+fn mix(base: u32, over: u32, a: f32) -> u32 {
+    let ch = |shift: u32| {
+        let (b, o) = (((base >> shift) & 0xff) as f32, ((over >> shift) & 0xff) as f32);
+        (b + (o - b) * a).round() as u32
+    };
+    (ch(16) << 16) | (ch(8) << 8) | ch(0)
+}
+
 /// 접속 중인 탭의 이름
 fn title_of(this: &AppView, cx: &Context<AppView>) -> String {
     this.pending.as_ref().map(|t| t.read(cx).title.clone()).unwrap_or_default()
@@ -62,7 +76,17 @@ enum MenuAction {
     AddProfile(String),
     AddFolder(String),
     Sftp(Entity<SftpView>, SftpAct),
+    SplitAdd(Entity<TerminalView>),
+    SplitRemove(Entity<TerminalView>),
+    SplitClear,
+    ToggleBroadcast,
+    SplitFlip,
 }
+
+/// 분할 화면에 묶을 수 있는 최대 칸 수
+const MAX_SPLIT: usize = 4;
+/// 칸 사이 경계를 끌어서 바꾸는 비율의 범위
+const MIN_RATIO: f32 = 0.15;
 
 struct MenuState {
     pos: gpui::Point<gpui::Pixels>,
@@ -80,6 +104,16 @@ pub struct AppView {
     /// profiles.json을 읽지 못했으면 false. 이때 저장하면 깨진 파일을 덮어쓰므로 저장을 막는다.
     profiles_ok: bool,
     sidebar_open: bool,
+    /// 분할 화면: 한 화면에 묶은 탭들(묶음은 하나뿐), 2~3칸일 때 위아래 배열인지, 동시 입력, 첫 열 너비·첫 행 높이의 비율
+    group: Vec<Entity<TerminalView>>,
+    split_rows: bool,
+    broadcast: bool,
+    col_ratio: f32,
+    row_ratio: f32,
+    /// 경계를 끄는 중이면 어느 쪽인지 (true = 세로 경계, 좌우 비율)
+    gutter: Option<bool>,
+    /// 터미널 영역의 화면 위치 (경계를 끌 때 비율을 계산하려고 그릴 때마다 적어 둔다)
+    terms_bounds: std::rc::Rc<std::cell::Cell<gpui::Bounds<gpui::Pixels>>>,
     /// 사이드바가 SFTP 패널을 보이는 중인가 (아니면 세션 목록)
     sftp_pane: bool,
     /// SSH 탭마다 하나씩 만든 SFTP 패널
@@ -131,6 +165,13 @@ impl AppView {
             profiles,
             profiles_ok,
             sidebar_open: true,
+            group: Vec::new(),
+            split_rows: false,
+            broadcast: false,
+            col_ratio: 0.5,
+            row_ratio: 0.5,
+            gutter: None,
+            terms_bounds: Default::default(),
             sftp_pane: false,
             sftp_views: Vec::new(),
             pending: None,
@@ -398,7 +439,7 @@ impl AppView {
 
     fn add_tab(&mut self, tab: Entity<TerminalView>, profile: Option<Profile>, window: &mut Window, cx: &mut Context<Self>) {
         tab.update(cx, |t, _| t.profile = profile);
-        cx.subscribe_in(&tab, window, |this, _, ev: &TerminalEvent, window, cx| match ev {
+        cx.subscribe_in(&tab, window, |this, src, ev: &TerminalEvent, window, cx| match ev {
             TerminalEvent::Zoom(d) => {
                 let mut s = cx.global::<Look>().settings.clone();
                 let next = settings::clamp_size(s.font_size as f64 + *d as f64);
@@ -412,6 +453,16 @@ impl AppView {
             TerminalEvent::SshConnected | TerminalEvent::SshFailed(_) | TerminalEvent::HostKey { .. } | TerminalEvent::KeyPass { .. } => {}
             // 셸 위치는 그 탭의 SFTP 패널이 직접 받는다
             TerminalEvent::Cwd(_) => {}
+            // 동시 입력: 같은 묶음의 다른 세션에도 보낸다
+            TerminalEvent::Typed(bytes) => {
+                if this.broadcast {
+                    for other in this.group.clone() {
+                        if other != *src {
+                            other.update(cx, |t, _| t.write_broadcast(bytes.clone()));
+                        }
+                    }
+                }
+            }
             TerminalEvent::ConfirmPaste(text) => {
                 let lines = text.trim_end_matches(['\r', '\n']).split(['\r', '\n']).count();
                 let (text, tab) = (text.clone(), this.tabs.get(this.active).cloned());
@@ -509,6 +560,7 @@ impl AppView {
                 let live = self.tabs.iter().filter(|t| !t.read(cx).is_dead()).count();
                 let close_all = |this: &mut AppView, _window: &mut Window, cx: &mut Context<AppView>| {
                     this.tabs.clear();
+                    this.clear_split(cx);
                     this.active = 0;
                     cx.notify();
                 };
@@ -520,6 +572,35 @@ impl AppView {
             }
             MenuAction::Separator => {}
             MenuAction::Sftp(view, act) => view.update(cx, |v, cx| v.act(act, cx)),
+            MenuAction::SplitAdd(tab) => {
+                let Some(active) = self.tabs.get(self.active).cloned() else { return };
+                if self.group.is_empty() {
+                    self.col_ratio = 0.5;
+                    self.row_ratio = 0.5;
+                    self.group = vec![active, tab];
+                } else {
+                    self.group.push(tab);
+                }
+                self.sync_broadcast(cx);
+                cx.notify();
+            }
+            MenuAction::SplitRemove(tab) => {
+                self.leave_split(&tab, cx);
+                cx.notify();
+            }
+            MenuAction::SplitClear => {
+                self.clear_split(cx);
+                cx.notify();
+            }
+            MenuAction::ToggleBroadcast => {
+                self.broadcast = !self.broadcast;
+                self.sync_broadcast(cx);
+                cx.notify();
+            }
+            MenuAction::SplitFlip => {
+                self.split_rows = !self.split_rows;
+                cx.notify();
+            }
             MenuAction::ExportTab(tab) => {
                 if let Some(ix) = self.tabs.iter().position(|t| *t == tab) {
                     self.active = ix;
@@ -641,6 +722,8 @@ impl AppView {
         }
         let was_active = ix == self.active;
         let current = self.tabs.get(self.active).cloned();
+        let closing = self.tabs[ix].clone();
+        self.leave_split(&closing, cx);
         self.tabs.remove(ix);
         if self.tabs.is_empty() {
             self.active = 0;
@@ -845,6 +928,139 @@ impl AppView {
             }
         })
         .detach();
+    }
+
+    /// 화면에 보이는 탭들: 지금 탭이 묶음에 있으면 묶음 전체, 아니면 지금 탭만 (묶음은 기억해 둔다)
+    fn visible_tabs(&self) -> Vec<Entity<TerminalView>> {
+        match self.tabs.get(self.active) {
+            Some(a) if self.group.contains(a) => self.group.clone(),
+            Some(a) => vec![a.clone()],
+            None => Vec::new(),
+        }
+    }
+
+    /// 동시 입력 표시를 묶음의 각 탭에 알린다
+    fn sync_broadcast(&mut self, cx: &mut Context<Self>) {
+        for tab in self.tabs.clone() {
+            let on = self.broadcast && self.group.contains(&tab);
+            if tab.read(cx).bcast != on {
+                tab.update(cx, |t, _| t.bcast = on);
+            }
+        }
+    }
+
+    fn clear_split(&mut self, cx: &mut Context<Self>) {
+        self.group.clear();
+        self.broadcast = false;
+        self.col_ratio = 0.5;
+        self.row_ratio = 0.5;
+        self.sync_broadcast(cx);
+    }
+
+    /// 묶음에서 탭을 뺀다. 한 칸만 남으면 묶음이 없어진다.
+    fn leave_split(&mut self, tab: &Entity<TerminalView>, cx: &mut Context<Self>) {
+        self.group.retain(|t| t != tab);
+        if self.group.len() < 2 {
+            self.clear_split(cx);
+        } else {
+            self.sync_broadcast(cx);
+        }
+        tab.update(cx, |t, _| t.bcast = false);
+    }
+
+    /// 터미널 영역: 한 칸이면 지금 탭만, 묶음이면 2~4칸 격자(칸 사이 경계를 끌어 크기를 바꾼다)
+    fn terms(&mut self, term_bg: u32, cx: &mut Context<Self>) -> gpui::Div {
+        use gpui::{AnyElement, relative};
+        let vis = self.visible_tabs();
+        let n = vis.len();
+        let split = n > 1;
+        let bounds = self.terms_bounds.clone();
+        let root = div()
+            .relative()
+            .flex_1()
+            .min_w_0()
+            .h_full()
+            .flex()
+            .child(gpui::canvas(move |b, _, _| bounds.set(b), |_, _, _, _| {}).absolute().size_full());
+        if !split {
+            return root.when_some(vis.first().cloned(), |d, t| d.child(div().size_full().child(t)));
+        }
+        let (c, r) = (self.col_ratio, self.row_ratio);
+        let bc = self.broadcast;
+        let active = self.tabs.get(self.active).cloned();
+        let cells: Vec<AnyElement> = vis
+            .iter()
+            .enumerate()
+            .map(|(i, tab)| {
+                let focus = active.as_ref() == Some(tab);
+                let tab_ix = self.tabs.iter().position(|t| t == tab).unwrap_or(0);
+                div()
+                    .id(("pane", i))
+                    .relative()
+                    .size_full()
+                    .overflow_hidden()
+                    .bg(rgb(term_bg))
+                    .child(tab.clone())
+                    // 테두리는 터미널(스크롤바 포함) 위에 얹는다: 포커스된 칸은 accent, 동시 입력 중이면 모든 칸이 danger
+                    .when(focus || bc, |d| d.child(div().absolute().top_0().left_0().right(px(1.)).bottom(px(1.)).border_2().border_color(rgb(if bc { danger() } else { accent() }))))
+                    // 칸을 누르면 그 탭이 활성이 된다 (터미널 안의 클릭보다 먼저)
+                    .capture_any_mouse_down(cx.listener(move |this, ev: &gpui::MouseDownEvent, window, cx| {
+                        if ev.button == gpui::MouseButton::Left && this.active != tab_ix {
+                            this.select(tab_ix, window, cx);
+                        }
+                    }))
+                    .into_any_element()
+            })
+            .collect();
+        let mut cells: Vec<Option<AnyElement>> = cells.into_iter().map(Some).collect();
+        let mut cell = |i: usize| cells[i].take().unwrap();
+        // 경계: 얇은 선 (끌면 비율이 바뀌고, 더블클릭하면 반반)
+        let gutter = |id: &'static str, vertical: bool, cx: &mut Context<Self>| {
+            div()
+                .id(id)
+                .flex_none()
+                .bg(rgb(line()))
+                .hover(|s| s.bg(rgb(accent())))
+                .when(vertical, |d| d.w(px(4.)).h_full().cursor_col_resize())
+                .when(!vertical, |d| d.h(px(4.)).w_full().cursor_row_resize())
+                .on_mouse_down(gpui::MouseButton::Left, cx.listener(move |this, ev: &gpui::MouseDownEvent, _, cx| {
+                    if ev.click_count >= 2 {
+                        if vertical {
+                            this.col_ratio = 0.5;
+                        } else {
+                            this.row_ratio = 0.5;
+                        }
+                    } else {
+                        this.gutter = Some(vertical);
+                    }
+                    cx.notify();
+                }))
+        };
+        // 크기 비율을 가진 칸 / 남는 자리를 채우는 칸
+        let wide = |el: AnyElement, w: f32| div().flex_none().w(relative(w)).min_w_0().overflow_hidden().child(el);
+        let tall = |el: AnyElement, h: f32| div().flex_none().h(relative(h)).min_h_0().overflow_hidden().child(el);
+        let rest = |el: AnyElement| div().flex_1().min_w_0().min_h_0().overflow_hidden().child(el);
+        let rows = self.split_rows;
+        let body: AnyElement = match (n, rows) {
+            (2, false) => div().size_full().flex().flex_row().child(wide(cell(0), c)).child(gutter("gv", true, cx)).child(rest(cell(1))).into_any_element(),
+            (2, true) => div().size_full().flex().flex_col().child(tall(cell(0), r)).child(gutter("gh", false, cx)).child(rest(cell(1))).into_any_element(),
+            // 3칸 좌우 배열: 위 두 칸 + 가로로 이어진 아래 칸
+            (3, false) => {
+                let top = div().flex_none().h(relative(r)).w_full().flex().flex_row().child(wide(cell(0), c)).child(gutter("gv", true, cx)).child(rest(cell(1)));
+                div().size_full().flex().flex_col().child(top).child(gutter("gh", false, cx)).child(rest(cell(2))).into_any_element()
+            }
+            // 3칸 위아래 배열: 세로로 이어진 왼쪽 칸 + 오른쪽 위아래 두 칸
+            (3, true) => {
+                let right = div().flex_1().min_w_0().h_full().flex().flex_col().child(tall(cell(1), r)).child(gutter("gh", false, cx)).child(rest(cell(2)));
+                div().size_full().flex().flex_row().child(wide(cell(0), c)).child(gutter("gv", true, cx)).child(right).into_any_element()
+            }
+            _ => {
+                let top = div().flex_none().h(relative(r)).w_full().flex().flex_row().child(wide(cell(0), c)).child(gutter("gv", true, cx)).child(rest(cell(1)));
+                let bottom = div().flex_1().min_h_0().w_full().flex().flex_row().child(wide(cell(2), c)).child(gutter("gv2", true, cx)).child(rest(cell(3)));
+                div().size_full().flex().flex_col().child(top).child(gutter("gh", false, cx)).child(bottom).into_any_element()
+            }
+        };
+        root.child(body)
     }
 
     /// 지금 탭의 SFTP 패널
@@ -1376,8 +1592,20 @@ impl Render for AppView {
                         let dead = tab.read(cx).is_dead();
                         let unread = tab.read(cx).unread && !active;
                         let title = tab.read(cx).title.clone();
+                        let grouped = self.group.contains(tab);
+                        let bcast = self.broadcast && grouped;
+                        // 묶인 탭은 노란 줄과 옅은 노랑, 동시 입력 중이면 빨강 (기존 CSS의 .grouped, .bcast)
+                        let bar = if bcast { danger() } else { group_color() };
+                        let tab_bg = if !grouped {
+                            if active { tab_active_bg() } else { panel_bg() }
+                        } else if active {
+                            mix(crate::widgets::bg(), group_color(), 0.22)
+                        } else {
+                            mix(panel_bg(), if bcast { danger() } else { group_color() }, 0.22)
+                        };
                         div()
                             .id(("tab", i))
+                            .relative()
                             .flex()
                             .flex_row()
                             .items_center()
@@ -1388,9 +1616,10 @@ impl Render for AppView {
                             .border_color(rgb(line()))
                             .border_b_2()
                             .border_color(if active { rgb(accent()) } else { rgb(panel_bg()) })
-                            .bg(if active { rgb(tab_active_bg()) } else { rgb(panel_bg()) })
+                            .bg(rgb(tab_bg))
                             .cursor_pointer()
                             .hover(|s| if active { s } else { s.bg(rgb(hover())) })
+                            .when(grouped, |d| d.child(div().absolute().left_0().top_0().bottom_0().w(px(3.)).bg(rgb(bar))))
                             .on_drag(DraggedTab(i), move |_, _, _, cx| cx.new(|_| TabGhost(title.clone())))
                             .drag_over::<DraggedTab>(|s, _, _, _| s.bg(rgb(hover2())))
                             .on_drop(cx.listener(move |this, d: &DraggedTab, window, cx| this.move_tab(d.0, i, window, cx)))
@@ -1432,6 +1661,24 @@ impl Render for AppView {
                                     if dead {
                                         items.push((t("tabs.reconnect"), MenuAction::Reconnect(tab.clone())));
                                     }
+                                    // 분할 항목은 구분선 아래에
+                                    let group_start = items.len();
+                                    let in_group = this.group.contains(&tab);
+                                    let active = this.tabs.get(this.active).cloned();
+                                    if !in_group && active.as_ref().is_some_and(|a| *a != tab && (this.group.is_empty() || (this.group.contains(a) && this.group.len() < MAX_SPLIT))) {
+                                        items.push((t("tabs.splitAdd"), MenuAction::SplitAdd(tab.clone())));
+                                    }
+                                    if in_group {
+                                        items.push((t("tabs.splitRemove"), MenuAction::SplitRemove(tab.clone())));
+                                        items.push((t("tabs.splitClear"), MenuAction::SplitClear));
+                                        items.push((if this.broadcast { t("tabs.broadcastOff") } else { t("tabs.broadcastOn") }, MenuAction::ToggleBroadcast));
+                                        if this.group.len() < MAX_SPLIT {
+                                            items.push((t("tabs.splitFlip"), MenuAction::SplitFlip));
+                                        }
+                                    }
+                                    if items.len() > group_start {
+                                        items.insert(group_start, (String::new(), MenuAction::Separator));
+                                    }
                                     items.push((String::new(), MenuAction::Separator));
                                     items.push((t("tabs.export"), MenuAction::ExportTab(tab.clone())));
                                     items.push((t("tabs.closeAll"), MenuAction::CloseAll));
@@ -1451,7 +1698,7 @@ impl Render for AppView {
             .child(win_btn("win-max", if _w.is_maximized() { "❐" } else { "☐" }, gpui::WindowControlArea::Max, false))
             .child(win_btn("win-close", "✕", gpui::WindowControlArea::Close, true));
 
-        let content = div().flex().flex_row().flex_1().min_h_0().child(div().flex_1().min_w_0().h_full().when_some(self.tabs.get(self.active).cloned(), |d, t| d.child(t)));
+        let content = self.terms(term_bg, cx);
         let ssh_active = self.tabs.get(self.active).is_some_and(|t| t.read(cx).is_ssh());
         let content = div().flex().flex_row().flex_1().min_h_0().child(self.sidebar(ssh_active, cx)).child(content);
 
@@ -1462,6 +1709,17 @@ impl Render for AppView {
             .flex_col()
             .bg(rgb(term_bg))
             .on_mouse_move(cx.listener(|this, ev: &gpui::MouseMoveEvent, window, cx| {
+                if let Some(vertical) = this.gutter {
+                    let b = this.terms_bounds.get();
+                    let ratio = if vertical { f32::from(ev.position.x - b.origin.x) / f32::from(b.size.width).max(1.) } else { f32::from(ev.position.y - b.origin.y) / f32::from(b.size.height).max(1.) };
+                    let ratio = ratio.clamp(MIN_RATIO, 1. - MIN_RATIO);
+                    if vertical {
+                        this.col_ratio = ratio;
+                    } else {
+                        this.row_ratio = ratio;
+                    }
+                    cx.notify();
+                }
                 if this.resizing {
                     let limit = (f32::from(window.viewport_size().width) * 0.6).floor().clamp(160., 700.);
                     this.sidebar_w = (f32::from(ev.position.x) - 26. - 1.).round().clamp(160., limit);
@@ -1469,6 +1727,9 @@ impl Render for AppView {
                 }
             }))
             .on_mouse_up(gpui::MouseButton::Left, cx.listener(|this, _, _, cx| {
+                if this.gutter.take().is_some() {
+                    cx.notify();
+                }
                 if this.drop_hint.take().is_some() {
                     cx.notify();
                 }
@@ -1530,5 +1791,19 @@ impl Render for AppView {
             .when_some(self.modal.clone(), |d, form| {
                 d.child(div().absolute().top_0().left_0().size_full().flex().items_center().justify_center().bg(rgba(0x000000aa)).occlude().child(form))
             })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::mix;
+
+    #[test]
+    fn 색을_섞는다() {
+        assert_eq!(mix(0x000000, 0xffffff, 0.0), 0x000000);
+        assert_eq!(mix(0x000000, 0xffffff, 1.0), 0xffffff);
+        assert_eq!(mix(0x102030, 0x102030, 0.22), 0x102030);
+        // 22%: 0 → 255 * .22 = 56 (0x38)
+        assert_eq!(mix(0x000000, 0xff0000, 0.22), 0x380000);
     }
 }

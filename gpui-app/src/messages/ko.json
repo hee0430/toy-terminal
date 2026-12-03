@@ -306,7 +306,13 @@
     "saveLast": "마지막",
     "saveAll": "전체",
     "saveHint": "화면과 스크롤백을 합쳐 현재 {total}줄이 있습니다. 스크롤백 줄 수 설정을 넘는 이전 내용은 이미 지워져 저장할 수 없습니다.",
-    "saveInvalid": "1 이상의 정수를 입력하세요."
+    "saveInvalid": "1 이상의 정수를 입력하세요.",
+    "splitAdd": "현재 화면에 함께 보기",
+    "splitRemove": "분할에서 빼기",
+    "splitClear": "분할 해제",
+    "splitFlip": "배열 바꾸기 (좌우 ↔ 위아래)",
+    "broadcastOn": "동시 입력 켜기 (묶인 모든 세션에 입력)",
+    "broadcastOff": "동시 입력 끄기"
   },
   "menu": {
     "connect": "접속",

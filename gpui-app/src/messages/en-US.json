@@ -306,7 +306,13 @@
     "saveLast": "Last",
     "saveAll": "All",
     "saveHint": "There are {total} lines now, screen plus scrollback. Older output beyond the scrollback setting is already gone and cannot be saved.",
-    "saveInvalid": "Enter an integer of 1 or more."
+    "saveInvalid": "Enter an integer of 1 or more.",
+    "splitAdd": "Show together with current",
+    "splitRemove": "Remove from split",
+    "splitClear": "End split",
+    "splitFlip": "Change layout (side by side ↔ stacked)",
+    "broadcastOn": "Turn on broadcast input (type into all split sessions)",
+    "broadcastOff": "Turn off broadcast input"
   },
   "menu": {
     "connect": "Connect",
