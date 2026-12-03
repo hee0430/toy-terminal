@@ -131,7 +131,8 @@
     "editUploaded": "Uploaded \"{name}\" to the server",
     "editConflict": "\"{name}\" changed on the server after you downloaded it. Overwrite?",
     "editConfirm": "\"{name}\" was saved. Upload it to the server?",
-    "upload": "Upload"
+    "upload": "Upload",
+    "moreFails": "…and {n} more failed"
   },
   "term": {
     "ended": "The session has ended. Close the tab, or right-click the tab to reconnect",

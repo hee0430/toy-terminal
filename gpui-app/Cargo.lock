@@ -2051,6 +2051,7 @@ dependencies = [
  "anyhow",
  "argon2",
  "base64 0.23.1",
+ "chrono",
  "getrandom 0.4.3",
  "gpui",
  "gpui_platform",

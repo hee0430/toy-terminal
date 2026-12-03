@@ -41,6 +41,8 @@ pub struct SftpView {
     new_folder: Entity<TextField>,
     /// 진행 중인 일 설명 (있으면 버튼이 잠긴다)
     busy: Option<String>,
+    /// 전송 진행: (끝난 개수, 전체 개수)
+    progress: Option<(Arc<std::sync::atomic::AtomicUsize>, usize)>,
     message: Option<String>,
     error: Option<String>,
     pending: Option<Pending>,
@@ -102,6 +104,7 @@ impl SftpView {
             path_field,
             new_folder,
             busy: Some(t("sftp.opening").into()),
+            progress: None,
             message: None,
             error: None,
             pending: None,
@@ -126,6 +129,7 @@ impl SftpView {
             let res = task.await.unwrap_or_else(|e| Err(e.to_string()));
             this.update(cx, |this, cx| {
                 this.busy = None;
+                this.progress = None;
                 match res {
                     Ok(v) => done(this, v, cx),
                     Err(e) => this.error = Some(e),
@@ -196,6 +200,37 @@ impl SftpView {
         );
     }
 
+    /// 전송을 시작하며 진행 표시를 켠다. 끝나면 `run`이 지운다. 표시를 갱신하려고 잠깐씩 화면을 다시 그린다.
+    fn track(&mut self, total: usize, cx: &mut Context<Self>) -> Arc<std::sync::atomic::AtomicUsize> {
+        let counter = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        self.progress = Some((counter.clone(), total));
+        cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor().timer(std::time::Duration::from_millis(200)).await;
+                match this.update(cx, |this, cx| {
+                    cx.notify();
+                    this.progress.is_some()
+                }) {
+                    Ok(true) => {}
+                    _ => return,
+                }
+            }
+        })
+        .detach();
+        counter
+    }
+
+    /// 파일별 실패를 모아 한 줄로 만든다 (앞 3개만 보이고 나머지는 개수로)
+    fn failure_summary(fails: &[String]) -> Option<String> {
+        if fails.is_empty() {
+            return None;
+        }
+        let shown = fails.iter().take(3).cloned().collect::<Vec<_>>().join("
+");
+        Some(if fails.len() > 3 { format!("{shown}
+{}", t_args("sftp.moreFails", &[("n", &(fails.len() - 3).to_string())])) } else { shown })
+    }
+
     // ---------- 내려받기 ----------
 
     fn start_download(&mut self, cx: &mut Context<Self>) {
@@ -227,17 +262,23 @@ impl SftpView {
     fn do_download(&mut self, plan: DownloadPlan, cx: &mut Context<Self>) {
         let Some(s) = self.sftp.clone() else { return };
         let skipped = plan.skipped;
+        let counter = self.track(plan.files.len(), cx);
         self.run(
             t("sftp.downloading"),
             async move {
                 sftp::local_mkdirs(&plan.dirs).await?;
+                let mut fails = Vec::new();
                 for f in &plan.files {
-                    sftp::download(&s, &f.remote, &f.local).await?;
+                    if let Err(e) = sftp::download(&s, &f.remote, &f.local).await {
+                        fails.push(format!("{}: {e}", f.remote));
+                    }
+                    counter.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                 }
-                Ok(plan.files.len())
+                Ok((plan.files.len() - fails.len(), fails))
             },
             cx,
-            move |this, n, _| {
+            move |this, (n, fails), _| {
+                this.error = Self::failure_summary(&fails);
                 this.message = Some(if skipped > 0 { t_args("sftp.downloadedSkipped", &[("n", &n.to_string()), ("skipped", &skipped.to_string())]) } else { t_args("sftp.downloaded", &[("n", &n.to_string())]) });
             },
         );
@@ -269,19 +310,26 @@ impl SftpView {
     fn do_upload(&mut self, plan: UploadPlan, cx: &mut Context<Self>) {
         let Some(s) = self.sftp.clone() else { return };
         let skipped = plan.skipped;
+        let counter = self.track(plan.files.len(), cx);
         self.run(
             t("sftp.uploading"),
             async move {
                 sftp::mkdirs(&s, &plan.dirs).await?;
+                let mut fails = Vec::new();
                 for (l, r) in &plan.files {
-                    sftp::upload(&s, l, r).await?;
+                    if let Err(e) = sftp::upload(&s, l, r).await {
+                        fails.push(format!("{r}: {e}"));
+                    }
+                    counter.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                 }
-                Ok(plan.files.len())
+                Ok((plan.files.len() - fails.len(), fails))
             },
             cx,
-            move |this, n, cx| {
+            move |this, (n, fails), cx| {
                 this.reload(cx);
+                let err = Self::failure_summary(&fails);
                 this.message = Some(if skipped > 0 { t_args("sftp.uploadedSkipped", &[("n", &n.to_string()), ("skipped", &skipped.to_string())]) } else { t_args("sftp.uploaded", &[("n", &n.to_string())]) });
+                this.error = err;
             },
         );
     }
@@ -484,7 +532,13 @@ impl Render for SftpView {
                         .child(button("sftp-ow-no", t("common.cancel"), false).on_click(cx.listener(|this, _, _, cx| this.confirm_pending(false, cx)))),
                 )
             })
-            .when_some(self.busy.clone(), |d, t| d.child(div().text_size(px(12.)).text_color(rgb(accent())).child(t)))
+            .when_some(self.busy.clone(), |d, t| {
+                let t = match &self.progress {
+                    Some((c, total)) => format!("{t} ({}/{total})", c.load(std::sync::atomic::Ordering::Relaxed).min(*total)),
+                    None => t,
+                };
+                d.child(div().text_size(px(12.)).text_color(rgb(accent())).child(t))
+            })
             .when_some(self.message.clone(), |d, t| d.child(div().text_size(px(12.)).text_color(rgb(text_dim())).child(t)))
             .when_some(self.error.clone(), |d, t| d.child(div().text_size(px(12.)).text_color(rgb(danger())).child(t)))
             .child(div().flex().flex_row().justify_end().child(button("sftp-close", t("common.close"), false).on_click(cx.listener(|_, _, _, cx| cx.emit(SftpEvent::Close)))))

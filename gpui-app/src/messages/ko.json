@@ -131,7 +131,8 @@
     "editUploaded": "‘{name}’을(를) 서버에 올렸습니다",
     "editConflict": "‘{name}’을(를) 내려받은 뒤 서버의 파일이 바뀌었습니다. 덮어쓸까요?",
     "editConfirm": "‘{name}’이(가) 저장되었습니다. 서버에 올릴까요?",
-    "upload": "올리기"
+    "upload": "올리기",
+    "moreFails": "…외 {n}개 실패"
   },
   "term": {
     "ended": "세션이 종료되었습니다. 탭을 닫거나 탭을 우클릭해 다시 연결하세요",

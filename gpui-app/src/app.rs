@@ -502,7 +502,7 @@ impl AppView {
         let Some(tab) = self.tabs.get(self.active) else { return };
         let (text, name) = {
             let t = tab.read(cx);
-            (t.export_text(), format!("{}.txt", crate::buffer::safe_file_name(&t.title)))
+            (t.export_text(), format!("{}_{}.txt", crate::buffer::safe_file_name(&t.title), chrono::Local::now().format("%Y%m%d_%H%M%S")))
         };
         if text.is_empty() {
             self.status = Some(t("app.nothingToSave").into());
