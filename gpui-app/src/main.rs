@@ -22,6 +22,7 @@ mod osc7;
 mod sftp_view;
 mod vtext;
 mod settings_form;
+mod single;
 mod ssh;
 mod terminal;
 mod text_field;
@@ -50,6 +51,10 @@ fn main() {
     // 관리자 셸 도우미로 승격 실행된 경우: 화면 없이 셸만 중계하고 끝낸다
     if args.iter().any(|a| a == "--admin-helper") {
         std::process::exit(admin::run_helper(&args));
+    }
+    // 같은 데이터 폴더의 앱이 이미 떠 있으면 그 창을 앞으로 보이고 끝낸다 (임시 편집 파일을 지우기 전에 확인한다)
+    if !single::acquire() {
+        return;
     }
     let initial_ssh = parse_cli(&args);
     edit::cleanup_stale();
