@@ -97,7 +97,7 @@
       "colors": "Colors",
       "font": "Font",
       "highlight": "Highlight",
-      "editor": "Editor",
+      "editor": "SFTP",
       "language": "Language",
       "help": "Help",
       "about": "About"
@@ -146,7 +146,7 @@
       "reset": "Reset to default"
     },
     "editor": {
-      "heading": "SFTP file editor",
+      "heading": "SFTP",
       "placeholder": "Empty = the Windows default edit program",
       "hint": "Files you edit from the SFTP list (right-click) open in this program. If empty, Windows opens the program registered for 'edit' of that file type, or Notepad if there is none (files such as .bat are only opened for editing, never run). Example: C:\\Program Files\\Notepad++\\notepad++.exe",
       "dblclick": "Double-click on a file (folders always open)",

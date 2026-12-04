@@ -97,7 +97,7 @@
       "colors": "색상",
       "font": "글꼴",
       "highlight": "키워드 강조",
-      "editor": "편집기",
+      "editor": "SFTP",
       "language": "언어",
       "help": "도움말",
       "about": "정보"
@@ -146,7 +146,7 @@
       "reset": "기본값으로"
     },
     "editor": {
-      "heading": "SFTP 파일 편집기",
+      "heading": "SFTP",
       "placeholder": "비워 두면 Windows 기본 편집 프로그램",
       "hint": "SFTP 목록에서 파일을 우클릭해 편집하면 이 프로그램으로 엽니다. 비워 두면 Windows가 그 파일 형식의 '편집'에 지정한 프로그램으로, 없으면 메모장으로 엽니다(.bat 같은 파일도 실행하지 않고 편집으로만 엽니다). 예: C:\\Program Files\\Notepad++\\notepad++.exe",
       "dblclick": "파일 더블클릭 동작 (폴더는 항상 열립니다)",
