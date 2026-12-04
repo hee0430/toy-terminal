@@ -152,7 +152,8 @@
       "dblclick": "파일 더블클릭 동작 (폴더는 항상 열립니다)",
       "dblEditDownload": "편집 가능한 파일은 편집, 그 밖의 파일은 다운로드",
       "dblEdit": "편집 가능한 파일만 편집 (그 밖의 파일은 아무 동작 없음)",
-      "dblNone": "아무 동작 없음"
+      "dblNone": "아무 동작 없음",
+      "followDefault": "SFTP 패널을 열면 '터미널 위치 따라가기'를 자동으로 켭니다"
     },
     "theme": {
       "heading": "화면 모드",
@@ -237,6 +238,8 @@
     "rename": "이름 변경",
     "renameLabel": "새 이름",
     "edit": {
+      "notText": "'{name}'은(는) 텍스트 파일이 아니라서 편집할 수 없습니다",
+      "checking": "확인 중: {name}",
       "tooBig": "'{name}'은(는) {size}라서 편집할 수 없습니다 ({max}MB 이하만 편집할 수 있습니다)",
       "opening": "내려받는 중: {name}",
       "opened": "편집기를 열었습니다: {name} (저장하면 자동으로 업로드합니다)",

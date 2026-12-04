@@ -152,7 +152,8 @@
       "dblclick": "Double-click on a file (folders always open)",
       "dblEditDownload": "Edit if editable, otherwise download",
       "dblEdit": "Edit only if editable (do nothing otherwise)",
-      "dblNone": "Do nothing"
+      "dblNone": "Do nothing",
+      "followDefault": "Turn on 'Follow terminal location' automatically when the SFTP panel opens"
     },
     "theme": {
       "heading": "Appearance",
@@ -237,6 +238,8 @@
     "rename": "Rename",
     "renameLabel": "New name",
     "edit": {
+      "notText": "'{name}' is not a text file and cannot be edited",
+      "checking": "Checking: {name}",
       "tooBig": "'{name}' is {size} and cannot be edited (only files up to {max} MB can be edited)",
       "opening": "Downloading: {name}",
       "opened": "Editor opened: {name} (saving uploads it automatically)",

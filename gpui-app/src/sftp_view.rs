@@ -686,6 +686,31 @@ impl SftpView {
 
     // ---------- 파일 편집 (임시 폴더에 내려받아 편집기로 열고, 저장하면 자동 업로드) ----------
 
+    /// 편집 메뉴: 확장자가 텍스트 목록에 없으면 앞부분을 보고, 텍스트면 편집기로 열고 아니면 이유를 알린다
+    fn edit_checked(&mut self, name: String, cx: &mut Context<Self>) {
+        if crate::edit::has_text_name(&name) {
+            return self.edit_remote(name, cx);
+        }
+        self.probe_text(name.clone(), cx, |this, name, is_text, cx| {
+            if is_text {
+                this.edit_remote(name, cx);
+            } else {
+                this.flash(t_args("sftp.edit.notText", &[("name", &name)]), FLASH_MS, cx);
+            }
+        });
+    }
+
+    /// 파일 앞부분을 읽어 텍스트인지 보고 `then`을 부른다
+    fn probe_text(&mut self, name: String, cx: &mut Context<Self>, then: impl FnOnce(&mut Self, String, bool, &mut Context<Self>) + 'static) {
+        let Some(s) = self.sftp.clone() else { return };
+        let full = sftp::join(&self.path, &name);
+        self.flash(t_args("sftp.edit.checking", &[("name", &name)]), 0, cx);
+        self.io(async move { sftp::read_head(&s, &full, crate::edit::HEAD_BYTES).await }, cx, move |this, res, cx| match res {
+            Ok(head) => then(this, name, crate::edit::looks_like_text(&head), cx),
+            Err(e) => this.flash(t_args("sftp.error", &[("error", &e)]), 0, cx),
+        });
+    }
+
     fn edit_remote(&mut self, name: String, cx: &mut Context<Self>) {
         let Some(s) = self.sftp.clone() else { return };
         let remote = sftp::join(&self.path, &name);
@@ -714,6 +739,18 @@ impl SftpView {
         if !e.is_dir && crate::edit::is_editable(&e.name, e.size) {
             return self.edit_remote(e.name, cx);
         }
+        // 확장자가 목록에 없다: 앞부분을 보고 텍스트면 편집기, 아니면 설정에 따라 다운로드
+        if e.size <= crate::edit::MAX_EDIT_BYTES && !crate::edit::has_text_name(&e.name) {
+            let download = mode == "edit-download";
+            let name = e.name.clone();
+            return self.probe_text(name, cx, move |this, name, is_text, cx| {
+                if is_text {
+                    this.edit_remote(name, cx);
+                } else if download {
+                    this.download_items(vec![e], cx);
+                }
+            });
+        }
         if e.size > crate::edit::MAX_EDIT_BYTES && crate::edit::has_text_name(&e.name) {
             self.flash(t_args("sftp.edit.tooBig", &[("name", &e.name), ("size", &human(e.size)), ("max", &(crate::edit::MAX_EDIT_BYTES / 1024 / 1024).to_string())]), FLASH_MS, cx);
         }
@@ -722,9 +759,28 @@ impl SftpView {
         }
     }
 
+    /// F2: 항목 하나가 선택돼 있으면 이름 변경 창을 띄우고 true
+    pub fn rename_selected(&mut self, cx: &mut Context<Self>) -> bool {
+        let items = self.selected_entries();
+        match items.as_slice() {
+            [e] => {
+                self.rename_entry(e.name.clone(), cx);
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// 설정의 "SFTP를 열면 따라가기"에 따라 처음부터 따라가기를 켠다
+    pub fn enable_follow(&mut self, cx: &mut Context<Self>) {
+        if !self.follow {
+            self.toggle_follow(cx);
+        }
+    }
+
     pub fn act(&mut self, act: SftpAct, cx: &mut Context<Self>) {
         match act {
-            SftpAct::Edit(name) => self.edit_remote(name, cx),
+            SftpAct::Edit(name) => self.edit_checked(name, cx),
             SftpAct::Rename(name) => self.rename_entry(name, cx),
             SftpAct::Separator => {}
             SftpAct::CopyPath => self.copy_paths(cx),
@@ -890,7 +946,8 @@ impl Render for SftpView {
                     let count = this.selected.len();
                     // 연관된 기능끼리 묶고 묶음 사이에 구분선을 둔다: 열기·받기 / 이름·삭제 / 경로·정보·권한 / 현재 폴더에 만들기·올리기
                     let mut open = Vec::new();
-                    if count == 1 && !menu_entry.is_dir && crate::edit::is_editable(&menu_entry.name, menu_entry.size) {
+                    // 확장자가 목록에 없는 파일도 보여 준다 (누르면 앞부분을 보고 텍스트가 아니면 알린다)
+                    if count == 1 && !menu_entry.is_dir && menu_entry.size <= crate::edit::MAX_EDIT_BYTES {
                         open.push((t("sftp.menuEdit"), SftpAct::Edit(menu_entry.name.clone())));
                     }
                     open.push((if count > 1 { t_args("sftp.downloadCount", &[("count", &count.to_string())]) } else { t("sftp.download") }, SftpAct::Download));

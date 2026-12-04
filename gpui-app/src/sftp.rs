@@ -365,6 +365,22 @@ pub fn parse_octal(s: &str) -> Option<u32> {
     u32::from_str_radix(s, 8).ok()
 }
 
+/// 파일 앞 `n`바이트만 읽는다 (텍스트인지 보려고)
+pub async fn read_head(sftp: &SftpSession, path: &str, n: usize) -> Result<Vec<u8>, String> {
+    let mut f = sftp.open(path.to_string()).await.map_err(|e| format!("{path}: {e}"))?;
+    let mut buf = vec![0u8; n];
+    let mut got = 0;
+    while got < n {
+        let r = f.read(&mut buf[got..]).await.map_err(|e| format!("{path}: {e}"))?;
+        if r == 0 {
+            break;
+        }
+        got += r;
+    }
+    buf.truncate(got);
+    Ok(buf)
+}
+
 pub async fn remove(sftp: &SftpSession, path: &str, is_dir: bool) -> Result<(), String> {
     let r = if is_dir { sftp.remove_dir(path.to_string()).await } else { sftp.remove_file(path.to_string()).await };
     r.map_err(|e| format!("{path}: {e}"))

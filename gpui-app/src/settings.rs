@@ -83,6 +83,8 @@ pub struct Settings {
     pub keepalive: u32,
     pub sidebar_width: u32,
     pub highlight: Highlight,
+    /// SFTP 패널을 열 때 터미널 위치 따라가기를 자동으로 켠다
+    pub sftp_follow: bool,
     /// 이 앱이 모르는 항목(AI 설정 등). 저장할 때 그대로 되돌려 쓴다.
     #[serde(flatten)]
     pub extra: Map<String, Value>,
@@ -103,6 +105,7 @@ impl Default for Settings {
             keepalive: DEFAULT_KEEPALIVE,
             sidebar_width: 260,
             highlight: Highlight::default(),
+            sftp_follow: false,
             extra: Map::new(),
         }
     }
@@ -145,8 +148,11 @@ impl Settings {
             s.sidebar_width = (n.round() as i64).clamp(160, 700) as u32;
         }
         s.highlight = highlight::sanitize(r.get("highlight"));
+        if let Some(b) = r.get("sftpFollow").and_then(Value::as_bool) {
+            s.sftp_follow = b;
+        }
         s.custom = r.get("custom").and_then(parse_custom);
-        const KNOWN: [&str; 12] = ["theme", "lang", "scheme", "custom", "editor", "dblclick", "fontFamily", "fontSize", "scrollback", "keepalive", "sidebarWidth", "highlight"];
+        const KNOWN: [&str; 13] = ["theme", "lang", "scheme", "custom", "editor", "dblclick", "fontFamily", "fontSize", "scrollback", "keepalive", "sidebarWidth", "highlight", "sftpFollow"];
         s.extra = r.iter().filter(|(k, _)| !KNOWN.contains(&k.as_str())).map(|(k, v)| (k.clone(), v.clone())).collect();
         s
     }

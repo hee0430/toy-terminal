@@ -56,6 +56,20 @@ pub fn has_text_name(name: &str) -> bool {
     }
 }
 
+/// 텍스트인지 볼 때 서버에서 읽는 앞부분 크기
+pub const HEAD_BYTES: usize = 8192;
+
+/// 파일 앞부분이 텍스트로 보이는가: 널 바이트가 없고 UTF-8이다 (읽다가 끊긴 마지막 글자는 봐준다)
+pub fn looks_like_text(head: &[u8]) -> bool {
+    if head.contains(&0) {
+        return false;
+    }
+    match std::str::from_utf8(head) {
+        Ok(_) => true,
+        Err(e) => e.error_len().is_none(),
+    }
+}
+
 pub fn is_editable(name: &str, size: u64) -> bool {
     size <= MAX_EDIT_BYTES && has_text_name(name)
 }
@@ -233,6 +247,19 @@ pub async fn start(sftp: Arc<SftpSession>, tab_key: &str, remote: &str, editor: 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn 앞부분이_텍스트인지_본다() {
+        assert!(looks_like_text(b"hello\nworld\n"));
+        assert!(looks_like_text("안녕하세요".as_bytes()));
+        assert!(looks_like_text(b""));
+        assert!(!looks_like_text(b"abc\0def"), "널 바이트");
+        assert!(!looks_like_text(&[0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0]), "PNG");
+        assert!(!looks_like_text(&[0xff, 0xfe, 0xfd, b'a']), "UTF-8이 아님");
+        // 8KB에서 한글 한 글자가 중간에 끊겨도 텍스트다
+        let cut = &"가".as_bytes()[..2];
+        assert!(looks_like_text(&[b"abc".as_slice(), cut].concat()));
+    }
 
     fn at(secs: u64, len: u64) -> Stamp {
         (SystemTime::UNIX_EPOCH + Duration::from_secs(secs), len)

@@ -773,6 +773,14 @@ impl SettingsForm {
             .child(Self::hint(t("settings.editor.hint")))
             .child(Self::hint(t("settings.editor.dblclick")).mt_2())
             .child(dbl)
+            .child(
+                checkbox("sftp-follow-default", t("settings.editor.followDefault"), self.settings.sftp_follow)
+                    .mt_2()
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.settings.sftp_follow = !this.settings.sftp_follow;
+                        this.commit(cx);
+                    })),
+            )
     }
 
     fn language_page(&self, cx: &mut Context<Self>) -> Div {

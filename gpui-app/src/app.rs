@@ -162,6 +162,14 @@ impl AppView {
             }
         })
         .detach();
+        // 앱 전체 단축키: 터미널에 포커스가 있어도 먼저 받는다. F2 = SFTP 선택 항목 이름 변경, Ctrl+, = 설정
+        let weak = cx.weak_entity();
+        cx.intercept_keystrokes(move |ev, window, cx| {
+            if let Ok(true) = weak.update(cx, |this, cx| this.app_shortcut(&ev.keystroke, window, cx)) {
+                cx.stop_propagation();
+            }
+        })
+        .detach();
         let sidebar_w0 = cx.global::<Look>().settings.sidebar_width as f32;
         // 파일 편집 감시가 보내는 메시지(올릴지 묻기, 결과)를 받아 화면에 보인다
         let (edit_tx, edit_rx) = std::sync::mpsc::channel::<crate::edit::EditEvent>();
@@ -1183,6 +1191,28 @@ impl AppView {
         root.child(body)
     }
 
+    /// 앱 단축키. 처리했으면 true (그 키는 터미널로 가지 않는다). 이 창이 포커스일 때만 동작한다.
+    fn app_shortcut(&mut self, k: &gpui::Keystroke, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let m = &k.modifiers;
+        if !window.is_window_active() || m.alt || m.shift || m.platform {
+            return false;
+        }
+        // 대화상자나 메뉴가 떠 있으면 그쪽 것이다
+        if self.modal.is_some() || self.menu.is_some() {
+            return false;
+        }
+        if m.control && k.key == "," {
+            self.show_settings(window, cx);
+            return true;
+        }
+        if !m.control && k.key == "f2" && self.sidebar_open && self.sftp_pane {
+            if let Some(view) = self.active_sftp(cx) {
+                return view.update(cx, |v, cx| v.rename_selected(cx));
+            }
+        }
+        false
+    }
+
     /// 지금 탭의 SFTP 패널
     fn active_sftp(&self, _cx: &gpui::App) -> Option<Entity<SftpView>> {
         let tab = self.tabs.get(self.active)?;
@@ -1244,6 +1274,10 @@ impl AppView {
             }
         })
         .detach();
+        // 설정에서 켜 두었으면 처음부터 터미널 위치를 따라간다
+        if cx.global::<Look>().settings.sftp_follow {
+            view.update(cx, |v, cx| v.enable_follow(cx));
+        }
         self.sftp_views.push((tab, view));
     }
 
