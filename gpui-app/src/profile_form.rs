@@ -441,6 +441,7 @@ impl Render for ProfileForm {
             body = body.child(field_row(t("profile.field.distro"), self.select("distro".into(), Sel::Distro, self.distro.clone(), opts, cx)));
         }
         // 아이콘: 미리보기 + [변경]
+        let default_emoji = if ssh { "🔐" } else { "💻" };
         body = body.child(
             div()
                 .flex()
@@ -454,7 +455,7 @@ impl Render for ProfileForm {
                         .flex_row()
                         .items_center()
                         .gap_1()
-                        .child(div().min_w(px(26.)).flex().justify_center().child(icons::session_icon(self.icon.as_ref(), 16.)))
+                        .child(div().min_w(px(26.)).flex().justify_center().child(icons::icon_element(self.icon.as_ref(), default_emoji, 16.)))
                         .child(button("icon-change", t("common.change"), false).on_click(cx.listener(|this, _, window, cx| this.open_picker(window, cx)))),
                 ),
         );

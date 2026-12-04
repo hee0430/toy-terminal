@@ -1478,7 +1478,7 @@ impl AppView {
                 };
                 let icon: gpui::AnyElement = match &node {
                     Node::Folder(_) => div().flex_none().child(if open { "▾ 📂" } else { "▸ 📁" }).into_any_element(),
-                    Node::Profile(p) => crate::icons::session_icon(p.icon().as_ref(), 16.),
+                    Node::Profile(p) => crate::icons::icon_element(p.icon().as_ref(), if p.is_ssh() { "🔐" } else { "💻" }, 13.),
                 };
                 let admin = matches!(&node, Node::Profile(p) if p.admin == Some(true));
                 let open_id = id.clone();
