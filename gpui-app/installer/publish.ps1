@@ -13,6 +13,34 @@ $env:GH_TOKEN = $ghToken
 $app = Split-Path $PSScriptRoot -Parent
 $root = Split-Path $app -Parent
 
+# 0. 서명 키 암호 확인. 빌드가 몇 분 걸리므로 틀린 암호를 빌드 뒤에야 알지 않도록, 먼저 묻고 작은 파일에 서명해 본다 (3번까지).
+$key = if ($env:TAURI_SIGNING_PRIVATE_KEY_PATH) { $env:TAURI_SIGNING_PRIVATE_KEY_PATH } else { Join-Path $HOME '.tauri\toyterm.key' }
+if (-not (Test-Path $key)) { throw "서명 키가 없습니다: $key" }
+$plain = $null
+for ($attempt = 1; $attempt -le 3; $attempt++) {
+    $secure = Read-Host '서명 키 암호 (없으면 Enter)' -AsSecureString
+    $pw = [Runtime.InteropServices.Marshal]::PtrToStringBSTR([Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure))
+    $check = Join-Path ([IO.Path]::GetTempPath()) "toyterm-sign-check-$PID.txt"
+    Set-Content -Path $check -Value 'check'
+    $env:TAURI_SIGNING_PRIVATE_KEY_PATH = $key
+    $env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD = $pw
+    $prevEap = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue' # 5.1은 네이티브 명령의 stderr를 오류로 취급하므로
+    Push-Location $root
+    try { $out = npx tauri signer sign $check 2>&1 | Out-String; $ok = ($LASTEXITCODE -eq 0) }
+    finally {
+        Pop-Location
+        $ErrorActionPreference = $prevEap
+        Remove-Item Env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD -ErrorAction SilentlyContinue
+        Remove-Item $check, "$check.sig" -ErrorAction SilentlyContinue
+    }
+    if ($ok) { $plain = $pw; Write-Host '암호 확인됨.'; break }
+    if ($out -notmatch 'Wrong password') { throw "서명을 시험하지 못했습니다:`n$out" }
+    Write-Host "암호가 맞지 않습니다 ($attempt/3)."
+}
+$pw = $null
+if ($null -eq $plain) { throw '서명 키 암호가 3번 틀렸습니다.' }
+
 # 1. 빌드 (설치 파일 + release 실행 파일)
 & "$PSScriptRoot\build.ps1"
 $version = (Select-String -Path "$app\Cargo.toml" -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
@@ -22,11 +50,7 @@ $setup = Join-Path $dist "ToyTerm_${version}_x64-setup.exe"
 $portable = Join-Path $dist "ToyTerm_${version}_x64_portable.exe"
 Copy-Item "$app\target\release\gpui-app.exe" $portable -Force
 
-# 2. 서명 (암호는 직접 입력)
-$key = if ($env:TAURI_SIGNING_PRIVATE_KEY_PATH) { $env:TAURI_SIGNING_PRIVATE_KEY_PATH } else { Join-Path $HOME '.tauri\toyterm.key' }
-if (-not (Test-Path $key)) { throw "서명 키가 없습니다: $key" }
-$secure = Read-Host '서명 키 암호 (없으면 Enter)' -AsSecureString
-$plain = [Runtime.InteropServices.Marshal]::PtrToStringBSTR([Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure))
+# 2. 서명 (암호는 맨 앞에서 확인해 둔 것을 쓴다)
 $env:TAURI_SIGNING_PRIVATE_KEY_PATH = $key
 $env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD = $plain
 Remove-Item "$setup.sig" -ErrorAction SilentlyContinue
