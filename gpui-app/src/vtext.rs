@@ -44,27 +44,39 @@ fn advance(face: &Face, c: char, size: f32) -> f32 {
     face.glyph_index(c).and_then(|g| face.glyph_hor_advance(g)).map(|a| a as f32 / units * size).unwrap_or(size * 0.5)
 }
 
+/// 영문·숫자를 그릴 글꼴 파일. `arial`이면 윈도우의 Arial (옛 앱의 버튼 글꼴), 없으면 앱 글꼴.
+fn latin_bytes(arial: bool) -> &'static [u8] {
+    static ARIAL: std::sync::OnceLock<Option<Vec<u8>>> = std::sync::OnceLock::new();
+    if arial {
+        if let Some(b) = ARIAL.get_or_init(|| std::fs::read(r"C:\Windows\Fontsrial.ttf").ok().filter(|b| Face::parse(b, 0).is_ok())) {
+            return b;
+        }
+    }
+    UI_FONT
+}
+
 /// 세로쓰기 글자의 길이 (px). 영역 높이를 정할 때 쓴다.
-pub fn length(text: &str, size: f32) -> f32 {
-    match Face::parse(UI_FONT, 0) {
+pub fn length(text: &str, size: f32, arial: bool) -> f32 {
+    match Face::parse(latin_bytes(arial), 0) {
         Ok(face) => text.chars().map(|c| advance(&face, c, size)).sum(),
         Err(_) => size * text.chars().count() as f32,
     }
 }
 
 /// 세로쓰기 글자 한 줄. 너비는 `size * 1.4`, 높이는 글자 길이.
-pub fn vertical_text(text: &str, size: f32, color: Hsla) -> gpui::Canvas<()> {
+pub fn vertical_text(text: &str, size: f32, color: Hsla, arial: bool) -> gpui::Canvas<()> {
     let text = text.to_string();
-    let (w, h) = (size * 1.4, length(&text, size));
+    let (w, h) = (size * 1.4, length(&text, size, arial));
     canvas(
         |_, _, _| (),
         move |bounds, _, window, _| {
-            let Ok(face) = Face::parse(UI_FONT, 0) else { return };
-            let scale = size / face.units_per_em() as f32;
+            let (Ok(latin), Ok(wide)) = (Face::parse(latin_bytes(arial), 0), Face::parse(UI_FONT, 0)) else { return };
             let (left, mut top) = (f32::from(bounds.origin.x), f32::from(bounds.origin.y));
             let col = f32::from(bounds.size.width);
             for c in text.chars() {
-                let adv = advance(&face, c, size);
+                let face = if upright(c) { &wide } else { &latin };
+                let scale = size / face.units_per_em() as f32;
+                let adv = advance(face, c, size);
                 let Some(g) = face.glyph_index(c) else {
                     top += adv;
                     continue;

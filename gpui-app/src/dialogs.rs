@@ -76,6 +76,8 @@ pub struct PromptView {
     field: Entity<TextField>,
     error: Option<String>,
     notes: Vec<String>,
+    /// 라벨을 입력칸 위에 세운다 (마스터 비밀번호 창). 아니면 라벨은 왼쪽, 입력칸은 오른쪽.
+    stacked: bool,
     focus_handle: FocusHandle,
 }
 
@@ -96,11 +98,16 @@ impl PromptView {
             }
         })
         .detach();
-        Self { title, label, field, error: None, notes: Vec::new(), focus_handle: cx.focus_handle() }
+        Self { title, label, field, error: None, notes: Vec::new(), stacked: false, focus_handle: cx.focus_handle() }
     }
 
     pub fn notes(mut self, notes: Vec<String>) -> Self {
         self.notes = notes;
+        self
+    }
+
+    pub fn stacked(mut self) -> Self {
+        self.stacked = true;
         self
     }
 
@@ -130,7 +137,11 @@ impl Render for PromptView {
                 }
             }))
             .child(div().text_size(px(16.)).font_weight(gpui::FontWeight::BOLD).child(self.title.clone()))
-            .child(div().flex().flex_col().gap_1().my_1().child(div().text_size(px(12.)).child(self.label.clone())).child(self.field.clone()))
+            .child(if self.stacked {
+                div().flex().flex_col().gap_1().my_1().child(div().text_size(px(12.)).child(self.label.clone())).child(self.field.clone())
+            } else {
+                crate::widgets::field_row(&self.label, self.field.clone()).my_1()
+            })
             .when_some(self.error.clone(), |d, e| d.child(div().text_size(px(11.)).text_color(rgb(crate::widgets::danger())).child(e)))
             .children(self.notes.iter().map(|n| div().text_size(px(10.)).text_color(rgb(text_dim())).child(format!("• {n}"))))
             .child(
@@ -399,7 +410,7 @@ impl Render for SaveRangeView {
                         this.all = false;
                         cx.notify();
                     })))
-                    .child(div().w(px(110.)).child(self.field.clone())),
+                    .child(div().w(px(90.)).child(self.field.clone())),
             )
             .child(radio("save-all", t("tabs.saveAll"), self.all).on_click(cx.listener(|this, _, _, cx| {
                 this.all = true;

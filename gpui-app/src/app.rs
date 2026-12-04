@@ -490,6 +490,9 @@ impl AppView {
         }
         let view = cx.new(|cx| {
             let mut v = PromptView::with(title, label, &initial, password, cx).notes(notes);
+            if password {
+                v = v.stacked();
+            }
             if let Some(e) = error {
                 v.set_error(e, cx);
             }
@@ -1389,8 +1392,8 @@ impl AppView {
     }
 
     /// 세로쓰기 글자 (한글은 똑바로 쌓고 영문은 눕힌다)
-    fn stacked(text: &str, size: f32) -> gpui::Canvas<()> {
-        crate::vtext::vertical_text(text, size, rgb(crate::widgets::text()).into())
+    fn stacked(text: &str, size: f32, arial: bool) -> gpui::Canvas<()> {
+        crate::vtext::vertical_text(text, size, rgb(crate::widgets::text()).into(), arial)
     }
 
     fn sidebar(&mut self, ssh_active: bool, cx: &mut Context<Self>) -> impl IntoElement {
@@ -1412,7 +1415,7 @@ impl AppView {
                 .bg(if on { rgb(panel_bg()) } else { rgb(side_bg()) })
                 .when(on, |d| d.border_r_2().border_color(rgb(accent())))
                 .when(!on, |d| d.opacity(0.65).hover(|s| s.opacity(1.)))
-                .child(Self::stacked(&label, 13.))
+                .child(Self::stacked(&label, 13.333, true))
         };
         let side = div()
             .flex_none()
@@ -1451,7 +1454,7 @@ impl AppView {
                     .justify_center()
                     .text_size(px(10.))
                     .opacity(0.45)
-                    .child(Self::stacked(&format!("v{}", env!("CARGO_PKG_VERSION")), 10.)),
+                    .child(Self::stacked(&format!("v{}", env!("CARGO_PKG_VERSION")), 10., false)),
             );
         if !self.sidebar_open {
             return div().flex().flex_row().h_full().flex_none().child(side);
@@ -1723,7 +1726,7 @@ impl Render for AppView {
         let tab_bar = div()
             .flex()
             .flex_row()
-            .h(px(36.))
+            .h(px(37.))
             .flex_none()
             .bg(rgb(panel_bg()))
             .border_b_1()
