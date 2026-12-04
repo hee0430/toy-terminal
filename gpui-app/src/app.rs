@@ -1215,7 +1215,7 @@ impl AppView {
         let view = cx.new(|cx| SftpView::new(tab.clone(), edit, cx));
         cx.subscribe_in(&view, window, |this, view, ev: &SftpEvent, window, cx| match ev {
             SftpEvent::Menu(pos, items) => {
-                let items = items.iter().map(|(l, a)| (l.clone(), MenuAction::Sftp(view.clone(), a.clone()))).collect();
+                let items = items.iter().map(|(l, a)| if matches!(a, SftpAct::Separator) { (String::new(), MenuAction::Separator) } else { (l.clone(), MenuAction::Sftp(view.clone(), a.clone())) }).collect();
                 this.open_menu(*pos, items, cx);
             }
             SftpEvent::Confirm { message, ok, then } => {

@@ -33,6 +33,8 @@ pub struct EditCtx {
 pub enum SftpAct {
     Edit(String),
     Rename(String),
+    /// 메뉴의 구분선 (아무 일도 하지 않는다)
+    Separator,
     CopyPath,
     Perms(String),
     Props(String),
@@ -724,6 +726,7 @@ impl SftpView {
         match act {
             SftpAct::Edit(name) => self.edit_remote(name, cx),
             SftpAct::Rename(name) => self.rename_entry(name, cx),
+            SftpAct::Separator => {}
             SftpAct::CopyPath => self.copy_paths(cx),
             SftpAct::Perms(name) => self.edit_perms(name, cx),
             SftpAct::Props(name) => self.show_props(name, cx),
@@ -885,23 +888,31 @@ impl Render for SftpView {
                         this.select_row(i, false, false);
                     }
                     let count = this.selected.len();
-                    let mut items = Vec::new();
+                    // 연관된 기능끼리 묶고 묶음 사이에 구분선을 둔다: 열기·받기 / 이름·삭제 / 경로·정보·권한 / 현재 폴더에 만들기·올리기
+                    let mut open = Vec::new();
                     if count == 1 && !menu_entry.is_dir && crate::edit::is_editable(&menu_entry.name, menu_entry.size) {
-                        items.push((t("sftp.menuEdit"), SftpAct::Edit(menu_entry.name.clone())));
+                        open.push((t("sftp.menuEdit"), SftpAct::Edit(menu_entry.name.clone())));
                     }
+                    open.push((if count > 1 { t_args("sftp.downloadCount", &[("count", &count.to_string())]) } else { t("sftp.download") }, SftpAct::Download));
+                    let mut change = Vec::new();
                     if count == 1 {
-                        items.push((t("sftp.rename"), SftpAct::Rename(menu_entry.name.clone())));
+                        change.push((t("sftp.rename"), SftpAct::Rename(menu_entry.name.clone())));
                     }
-                    items.push((t("sftp.copyPath"), SftpAct::CopyPath));
-                    items.push((if count > 1 { t_args("sftp.downloadCount", &[("count", &count.to_string())]) } else { t("sftp.download") }, SftpAct::Download));
+                    change.push((t("common.delete"), SftpAct::Delete));
+                    let mut info = vec![(t("sftp.copyPath"), SftpAct::CopyPath)];
                     if count == 1 {
-                        items.push((t("sftp.perms"), SftpAct::Perms(menu_entry.name.clone())));
-                        items.push((t("sftp.props"), SftpAct::Props(menu_entry.name.clone())));
+                        info.push((t("sftp.props"), SftpAct::Props(menu_entry.name.clone())));
+                        info.push((t("sftp.perms"), SftpAct::Perms(menu_entry.name.clone())));
                     }
-                    items.push((t("common.delete"), SftpAct::Delete));
                     // 현재 보고 있는 경로에 만들거나 올린다 (선택한 항목과 무관)
-                    items.push((t("sftp.mkdir"), SftpAct::Mkdir));
-                    items.push((t("sftp.upload"), SftpAct::Upload));
+                    let here = vec![(t("sftp.mkdir"), SftpAct::Mkdir), (t("sftp.upload"), SftpAct::Upload)];
+                    let mut items = Vec::new();
+                    for group in [open, change, info, here] {
+                        if !items.is_empty() {
+                            items.push((String::new(), SftpAct::Separator));
+                        }
+                        items.extend(group);
+                    }
                     cx.emit(SftpEvent::Menu(ev.position, items));
                     cx.notify();
                 }))
