@@ -1,0 +1,62 @@
+﻿# 릴리즈 올리기: 설치 파일을 만들고, 서명하고, latest.json을 만들어 GitHub 릴리즈에 올린다.
+#   .\installer\publish.ps1 -Notes "변경 내용"          (확인 질문 없이: -Yes)
+# 서명 키는 ~/.tauri/toyterm.key (기존 앱과 같은 키, 환경변수 TAURI_SIGNING_PRIVATE_KEY_PATH로 바꿀 수 있다).
+# 암호는 이 창에서 직접 입력하고 어디에도 저장하지 않는다. 태그 v<버전>은 origin/main 기준으로 만들어지므로
+# 이 버전의 코드가 main에 올라가 있어야 한다.
+param([string]$Notes = '', [switch]$Yes)
+$ErrorActionPreference = 'Stop'
+$app = Split-Path $PSScriptRoot -Parent
+$root = Split-Path $app -Parent
+
+# 1. 빌드 (설치 파일 + release 실행 파일)
+& "$PSScriptRoot\build.ps1"
+$version = (Select-String -Path "$app\Cargo.toml" -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
+$tag = "v$version"
+$dist = Join-Path $root 'dist-portable'
+$setup = Join-Path $dist "ToyTerm_${version}_x64-setup.exe"
+$portable = Join-Path $dist "ToyTerm_${version}_x64_portable.exe"
+Copy-Item "$app\target\release\gpui-app.exe" $portable -Force
+
+# 2. 서명 (암호는 직접 입력)
+$key = if ($env:TAURI_SIGNING_PRIVATE_KEY_PATH) { $env:TAURI_SIGNING_PRIVATE_KEY_PATH } else { Join-Path $HOME '.tauri\toyterm.key' }
+if (-not (Test-Path $key)) { throw "서명 키가 없습니다: $key" }
+$secure = Read-Host '서명 키 암호 (없으면 Enter)' -AsSecureString
+$plain = [Runtime.InteropServices.Marshal]::PtrToStringBSTR([Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure))
+$env:TAURI_SIGNING_PRIVATE_KEY_PATH = $key
+$env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD = $plain
+Remove-Item "$setup.sig" -ErrorAction SilentlyContinue
+Push-Location $root
+try { npx tauri signer sign $setup } finally { Pop-Location; Remove-Item Env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD -ErrorAction SilentlyContinue; $plain = $null }
+if (-not (Test-Path "$setup.sig")) { throw '서명 파일이 만들어지지 않았습니다 (암호가 틀렸을 수 있습니다)' }
+
+# 3. latest.json (기존 앱과 같은 형식)
+$latest = [ordered]@{
+    version  = $version
+    pub_date = (Get-Date).ToUniversalTime().ToString('o')
+    platforms = [ordered]@{
+        'windows-x86_64' = [ordered]@{
+            signature = (Get-Content "$setup.sig" -Raw).Trim()
+            url       = "https://github.com/hee0430/toy-terminal/releases/download/$tag/ToyTerm_${version}_x64-setup.exe"
+        }
+    }
+}
+$latestPath = Join-Path $dist 'latest.json'
+[IO.File]::WriteAllText($latestPath, ($latest | ConvertTo-Json -Depth 5), (New-Object Text.UTF8Encoding $false))
+
+# 4. 올리기
+git -C $root fetch origin main --quiet
+git -C $root merge-base --is-ancestor HEAD origin/main; $ok = ($LASTEXITCODE -eq 0)
+if (-not $ok) { throw "현재 커밋이 origin/main에 없습니다. 먼저 main에 올려 주세요." }
+if (-not $Yes) {
+    $a = Read-Host "$tag 릴리즈를 GitHub에 올릴까요? (y/N)"
+    if ($a -ne 'y') { Write-Host '중단했습니다. 파일은 dist-portable 에 있습니다.'; return }
+}
+$files = @($setup, $portable, $latestPath)
+gh release view $tag --repo hee0430/toy-terminal 2>$null | Out-Null
+if ($LASTEXITCODE -eq 0) {
+    gh release upload $tag @files --clobber --repo hee0430/toy-terminal
+} else {
+    $n = if ($Notes) { $Notes } else { "ToyTerm $version" }
+    gh release create $tag @files --target main --title "ToyTerm $version" --notes $n --repo hee0430/toy-terminal
+}
+Write-Host "완료: $tag"
