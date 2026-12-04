@@ -89,6 +89,21 @@ pub fn icon_element(icon: Option<&Icon>, fallback: &str, size: f32) -> AnyElemen
     div().flex_none().text_size(px(size)).child(fallback.to_string()).into_any_element()
 }
 
+/// 아이콘을 정하지 않은 세션의 기본 아이콘 (서버 그림). 이미지는 앱에 넣어 둔다.
+pub fn default_icon(size: f32) -> AnyElement {
+    static IMG: OnceLock<std::sync::Arc<gpui::Image>> = OnceLock::new();
+    let image = IMG.get_or_init(|| std::sync::Arc::new(gpui::Image::from_bytes(gpui::ImageFormat::Png, include_bytes!("../assets/default-icon.png").to_vec()))).clone();
+    img(image).flex_none().w(px(size)).h(px(size)).into_any_element()
+}
+
+/// 세션 아이콘 그림: 정한 아이콘이 없으면 기본 아이콘
+pub fn session_icon(icon: Option<&Icon>, size: f32) -> AnyElement {
+    match icon {
+        Some(_) => icon_element(icon, "", size),
+        None => default_icon(size),
+    }
+}
+
 // ---------- 받은 아이콘 파일 ----------
 
 fn dir() -> Result<PathBuf, String> {

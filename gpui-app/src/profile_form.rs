@@ -8,7 +8,7 @@ use crate::icon_picker::{IconPicker, PickEvent};
 use crate::icons::{self, Icon};
 use crate::profiles::{Profile, parse_forward};
 use crate::text_field::{TextField, TextFieldEvent};
-use crate::widgets::{btn, btn_hover, button, cancel_button, checkbox, danger, dialog_box, field_row, hover, label, line, ok_button, panel_bg, text, text_dim};
+use crate::widgets::{bg, button, cancel_button, checkbox, danger, dialog_box, field_row, hover, label, line, ok_button, panel_bg, text, text_dim};
 
 pub enum FormEvent {
     /// 프로필, 새로 입력한 비밀번호(키 파일 암호, 비어 있으면 None), 저장된 비밀번호를 지울지
@@ -382,10 +382,9 @@ impl ProfileForm {
                 .rounded_sm()
                 .border_1()
                 .border_color(rgb(line()))
-                .bg(rgb(btn()))
+                .bg(rgb(bg()))
                 .cursor_pointer()
                 .text_size(px(12.))
-                .hover(|s| s.bg(rgb(btn_hover())))
                 .child(current)
                 .child(div().text_size(px(10.)).child("▾"))
                 .on_click(cx.listener(move |this, _, _, cx| {
@@ -442,7 +441,6 @@ impl Render for ProfileForm {
             body = body.child(field_row(t("profile.field.distro"), self.select("distro".into(), Sel::Distro, self.distro.clone(), opts, cx)));
         }
         // 아이콘: 미리보기 + [변경]
-        let default_emoji = if ssh { "🔐" } else { "💻" };
         body = body.child(
             div()
                 .flex()
@@ -456,7 +454,7 @@ impl Render for ProfileForm {
                         .flex_row()
                         .items_center()
                         .gap_1()
-                        .child(div().min_w(px(26.)).flex().justify_center().child(icons::icon_element(self.icon.as_ref(), default_emoji, 16.)))
+                        .child(div().min_w(px(26.)).flex().justify_center().child(icons::session_icon(self.icon.as_ref(), 16.)))
                         .child(button("icon-change", t("common.change"), false).on_click(cx.listener(|this, _, window, cx| this.open_picker(window, cx)))),
                 ),
         );
