@@ -26,7 +26,7 @@ struct DraggedNode(String, String);
 
 impl Render for TabGhost {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        div().font_family(crate::widgets::UI_FONT).line_height(gpui::relative(1.33)).px_3().py_1().bg(rgb(tab_active_bg())).border_1().border_color(rgb(accent())).text_size(px(13.)).text_color(rgb(text())).child(self.0.clone())
+        div().font_family(crate::widgets::UI_FONT).line_height(gpui::relative(1.33)).px_3().py_1().bg(rgb(tab_active_bg())).border_1().border_color(rgb(accent())).text_size(px(12.)).text_color(rgb(text())).child(self.0.clone())
     }
 }
 
@@ -1349,7 +1349,7 @@ impl AppView {
                 .py(px(12.))
                 .px(px(4.))
                 .cursor_pointer()
-                .text_size(px(13.))
+                .text_size(px(12.))
                 .text_color(rgb(text()))
                 .bg(if on { rgb(panel_bg()) } else { rgb(side_bg()) })
                 .when(on, |d| d.border_r_2().border_color(rgb(accent())))
@@ -1457,7 +1457,7 @@ impl AppView {
                     .pl(px(8. + 14. * depth as f32))
                     .pr(px(8.))
                     .cursor_pointer()
-                    .text_size(px(13.))
+                    .text_size(px(12.))
                     .text_color(rgb(text()))
                     .hover(|s| s.bg(rgb(hover())))
                     .when(hint == Some(profiles::DropPos::Before), |d| d.border_t_2().border_color(rgb(accent())))
@@ -1557,7 +1557,7 @@ impl AppView {
             );
 
         // 하단 상태줄: 접속 중, 실패 등 (항상 위험색, 작은 글자)
-        let status = div().flex_none().px(px(8.)).py(px(4.)).min_h(px(18.)).text_size(px(11.)).opacity(0.8).text_color(rgb(danger())).child(self.status.clone().unwrap_or_default());
+        let status = div().flex_none().px(px(8.)).py(px(4.)).min_h(px(18.)).text_size(px(10.)).opacity(0.8).text_color(rgb(danger())).child(self.status.clone().unwrap_or_default());
 
         let sftp_body = if self.sftp_pane { self.active_sftp(cx) } else { None };
         let pane = div().w(px(self.sidebar_w)).flex_none().h_full().flex().flex_col().bg(rgb(panel_bg())).border_r_1().border_color(rgb(line()));
@@ -1645,7 +1645,7 @@ impl Render for AppView {
                 .w(px(46.))
                 .h_full()
                 .flex_none()
-                .text_size(px(12.))
+                .text_size(px(11.))
                 .window_control_area(area)
                 .hover(move |s| if close { s.bg(rgb(0xe81123)).text_color(rgb(0xffffff)) } else { s.bg(rgb(hover2())) })
                 .child(glyph)
@@ -1726,7 +1726,7 @@ impl Render for AppView {
                                     .flex()
                                     .flex_row()
                                     .items_center()
-                                    .text_size(px(13.))
+                                    .text_size(px(12.))
                                     .child(
                                         div()
                                             .flex_1()
@@ -1893,7 +1893,7 @@ impl Render for AppView {
                                 .bg(rgb(panel_bg()))
                                 .border_1()
                                 .border_color(rgb(line()))
-                                .text_size(px(13.))
+                                .text_size(px(12.))
                                 .text_color(rgb(text()))
                                 .children(items.into_iter().enumerate().map(|(i, (label, action))| {
                                     if matches!(action, MenuAction::Separator) {

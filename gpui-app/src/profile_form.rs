@@ -384,7 +384,7 @@ impl ProfileForm {
                 .border_color(rgb(line()))
                 .bg(rgb(btn()))
                 .cursor_pointer()
-                .text_size(px(13.))
+                .text_size(px(12.))
                 .hover(|s| s.bg(rgb(btn_hover())))
                 .child(current)
                 .child(div().text_size(px(10.)).child("▾"))
@@ -400,7 +400,7 @@ impl ProfileForm {
                     .px_2()
                     .py_1()
                     .cursor_pointer()
-                    .text_size(px(13.))
+                    .text_size(px(12.))
                     .hover(|s| s.bg(rgb(hover())))
                     .child(caption)
                     .on_click(cx.listener(move |this, _, _, cx| this.pick(sel, &value, cx)))
@@ -424,7 +424,7 @@ impl Render for ProfileForm {
         }
         let ssh = self.kind == "ssh";
         let wsl = self.kind == "wsl";
-        let hint = |s: String| div().text_size(px(11.)).text_color(rgb(text_dim())).child(s);
+        let hint = |s: String| div().text_size(px(10.)).text_color(rgb(text_dim())).child(s);
 
         let mut body = div().flex().flex_col().gap(px(6.)).child(field_row(t("profile.field.name"), self.name.clone()));
 
@@ -432,7 +432,7 @@ impl Render for ProfileForm {
         body = body.child(field_row(
             t("profile.field.kind"),
             if self.editing {
-                div().px_2().py_1().rounded_sm().border_1().border_color(rgb(line())).opacity(0.6).text_size(px(13.)).child(self.kind_label())
+                div().px_2().py_1().rounded_sm().border_1().border_color(rgb(line())).opacity(0.6).text_size(px(12.)).child(self.kind_label())
             } else {
                 self.select("kind".into(), Sel::Kind, self.kind_label(), self.kind_options(), cx)
             },
@@ -449,7 +449,7 @@ impl Render for ProfileForm {
                 .flex_row()
                 .justify_between()
                 .items_center()
-                .child(div().text_size(px(13.)).child(t("profile.field.icon")))
+                .child(div().text_size(px(12.)).child(t("profile.field.icon")))
                 .child(
                     div()
                         .flex()
@@ -560,7 +560,7 @@ impl Render for ProfileForm {
         }
 
         if let Some(e) = &self.error {
-            body = body.child(div().text_color(rgb(danger())).text_size(px(12.)).child(e.clone()));
+            body = body.child(div().text_color(rgb(danger())).text_size(px(11.)).child(e.clone()));
         }
 
         dialog_box(470.)

@@ -161,7 +161,7 @@ fn scheme_preview(s: &Scheme, family: &str) -> Div {
         .p(px(8.))
         .rounded_sm()
         .font_family(family.to_string())
-        .text_size(px(12.))
+        .text_size(px(11.))
         .bg(rgb(hex_u32(&s.b)))
         .text_color(rgb(hex_u32(&s.f)))
         .child(line(vec![span("john", a(2), None, false), span("@", None, None, false), span("doe-pc", a(4), None, false), span("$", a(1), None, false), span(" ls", None, None, false), span(" ", None, Some(&s.c), false)]))
@@ -449,12 +449,12 @@ impl SettingsForm {
     }
 
     fn hint(s: String) -> Div {
-        div().text_size(px(11.)).text_color(rgb(text_dim())).child(s)
+        div().text_size(px(10.)).text_color(rgb(text_dim())).child(s)
     }
 
     /// 입력칸 앞에 라벨이 붙은 한 줄
     fn row(label: String, input: impl IntoElement) -> Div {
-        div().flex().flex_row().items_center().gap_2().child(div().w(px(150.)).flex_none().text_size(px(13.)).child(label)).child(div().w(px(160.)).child(input))
+        div().flex().flex_row().items_center().gap_2().child(div().w(px(150.)).flex_none().text_size(px(12.)).child(label)).child(div().w(px(160.)).child(input))
     }
 
     fn radios(&self, name: &'static str, options: Vec<(&'static str, String)>, current: &str, cx: &mut Context<Self>, set: impl Fn(&mut Settings, &str) + Clone + 'static) -> Div {
@@ -534,7 +534,7 @@ impl SettingsForm {
             let grid = div().flex().flex_row().flex_wrap().gap_x_3().gap_y_1().children(ed.fields.iter().map(|(label, f)| {
                 let valid = normalize_hex(f.read(cx).text());
                 let swatch = div().flex_none().w(px(18.)).h(px(18.)).rounded_sm().border_1().border_color(rgb(if valid.is_some() { line() } else { 0xd24c4c })).bg(rgb(valid.as_deref().map(hex_u32).unwrap_or(0)));
-                div().w(px(250.)).flex().flex_row().items_center().gap_2().child(swatch).child(div().w(px(70.)).flex_none().text_size(px(12.)).child(label.clone())).child(div().w(px(90.)).child(f.clone()))
+                div().w(px(250.)).flex().flex_row().items_center().gap_2().child(swatch).child(div().w(px(70.)).flex_none().text_size(px(11.)).child(label.clone())).child(div().w(px(90.)).child(f.clone()))
             }));
             return div()
                 .flex()
@@ -543,7 +543,7 @@ impl SettingsForm {
                 .child(Self::heading(t("settings.colors.editorTitle")))
                 .children(preview)
                 .child(grid)
-                .children(ed.error.clone().map(|e| div().text_size(px(12.)).text_color(rgb(danger())).child(e)))
+                .children(ed.error.clone().map(|e| div().text_size(px(11.)).text_color(rgb(danger())).child(e)))
                 .child(
                     div()
                         .flex()
@@ -626,7 +626,7 @@ impl SettingsForm {
                     .items_center()
                     .gap_2()
                     .child(div().w(px(14.)).text_color(rgb(accent())).child(if on { "✓" } else { "" }))
-                    .child(div().flex_1().text_size(px(13.)).child(e.name.clone()))
+                    .child(div().flex_1().text_size(px(12.)).child(e.name.clone()))
                     .when(is_custom, |d| {
                         d.child(button("custom-edit", if has_scheme { t("settings.colors.edit") } else { t("settings.colors.createCustom") }, false).on_click(cx.listener(|this, _, _, cx| {
                             cx.stop_propagation();
@@ -728,7 +728,7 @@ impl SettingsForm {
             .flex_col()
             .gap_2()
             .child(Self::heading(t("settings.highlight.heading")))
-            .child(div().flex().flex_row().items_center().gap_2().child(div().text_size(px(13.)).child(t("settings.highlight.enabled"))).child(toggle))
+            .child(div().flex().flex_row().items_center().gap_2().child(div().text_size(px(12.)).child(t("settings.highlight.enabled"))).child(toggle))
             .child(div().flex().flex_col().gap_1().when(!on, |d| d.opacity(0.4)).children(rows))
             .child(div().flex().child(button("word-add", t("settings.highlight.add"), false).when(!can_add, |d| d.opacity(0.4)).on_click(cx.listener(|this, _, _, cx| {
                 if this.words.len() < MAX_WORDS {
@@ -791,7 +791,7 @@ impl SettingsForm {
         let mut d = div().flex().flex_col().gap_1();
         for s in ["connect", "tabs", "terminal", "sidebar", "tools", "data"] {
             d = d.child(Self::heading(t(&format!("settings.help.{s}.title"))).mt_2());
-            d = d.children(t(&format!("settings.help.{s}.body")).lines().map(|l| div().text_size(px(12.)).child(format!("• {l}"))).collect::<Vec<_>>());
+            d = d.children(t(&format!("settings.help.{s}.body")).lines().map(|l| div().text_size(px(11.)).child(format!("• {l}"))).collect::<Vec<_>>());
         }
         d
     }
@@ -816,9 +816,9 @@ impl SettingsForm {
             .flex_col()
             .gap_2()
             .child(Self::heading("ToyTerm".into()))
-            .child(div().flex().flex_row().items_center().gap_2().child(div().text_size(px(13.)).child(t("settings.about.version"))).child(div().font_weight(gpui::FontWeight::BOLD).child(version)).child(copy))
+            .child(div().flex().flex_row().items_center().gap_2().child(div().text_size(px(12.)).child(t("settings.about.version"))).child(div().font_weight(gpui::FontWeight::BOLD).child(version)).child(copy))
             .child(Self::hint(t("settings.about.components")))
-            .child(div().p(px(8.)).rounded_sm().border_1().border_color(rgb(line())).flex().flex_col().text_size(px(12.)).children(t("settings.about.componentsList").lines().map(|l| div().child(l.to_string())).collect::<Vec<_>>()))
+            .child(div().p(px(8.)).rounded_sm().border_1().border_color(rgb(line())).flex().flex_col().text_size(px(11.)).children(t("settings.about.componentsList").lines().map(|l| div().child(l.to_string())).collect::<Vec<_>>()))
     }
 }
 
@@ -841,7 +841,7 @@ impl Render for SettingsForm {
                 .py(px(6.))
                 .rounded_sm()
                 .cursor_pointer()
-                .text_size(px(13.))
+                .text_size(px(12.))
                 .border_1()
                 .border_color(rgb(if self.page == page { accent() } else { side_bg() }))
                 .when(self.page == page, |d| d.bg(rgb(btn())))

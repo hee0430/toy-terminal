@@ -189,7 +189,7 @@ impl Render for IconPicker {
             .child(tab_button("tab-saved", t("icon.tabSaved"), Tab::Saved, cx))
             .child(tab_button("tab-url", t("icon.tabUrl"), Tab::Url, cx));
 
-        let message = |m: &Option<String>| m.clone().map(|m| div().text_size(px(12.)).text_color(rgb(danger())).child(m));
+        let message = |m: &Option<String>| m.clone().map(|m| div().text_size(px(11.)).text_color(rgb(danger())).child(m));
         let pane = match self.tab {
             Tab::Builtin => {
                 let entries = icons::fa_entries();
@@ -251,14 +251,14 @@ impl Render for IconPicker {
                                 .on_click(cx.listener(move |this, _, window, cx| this.ask_delete(del.clone(), window, cx))),
                         )
                 })))
-                .when(self.saved.is_empty(), |d| d.child(div().text_size(px(11.)).text_color(rgb(text_dim())).child(t("icon.savedEmpty"))))
+                .when(self.saved.is_empty(), |d| d.child(div().text_size(px(10.)).text_color(rgb(text_dim())).child(t("icon.savedEmpty"))))
                 .children(message(&self.message)),
             Tab::Url => div()
                 .flex()
                 .flex_col()
                 .gap_2()
                 .child(crate::widgets::field(t("icon.urlLabel"), self.url.clone()))
-                .child(div().text_size(px(11.)).text_color(rgb(text_dim())).child(t("icon.urlHint")))
+                .child(div().text_size(px(10.)).text_color(rgb(text_dim())).child(t("icon.urlHint")))
                 .child(div().flex().child(button("download", t("icon.download"), false).when(self.downloading, |d| d.opacity(0.5)).on_click(cx.listener(|this, _, _, cx| this.download(cx)))))
                 .children(message(&self.message)),
         };

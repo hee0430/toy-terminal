@@ -791,14 +791,14 @@ impl Render for SftpView {
                 .gap(px(6.))
                 .px(px(8.))
                 .py(px(4.))
-                .text_size(px(13.))
+                .text_size(px(12.))
                 .text_color(rgb(text()))
                 .when(sel, |d| d.bg(rgb(selected())))
                 .when(!sel, |d| d.hover(|s| s.bg(rgb(hover()))))
                 .when(is_dir, |d| d.drag_over::<ExternalPaths>(|s, _, _, _| s.bg(rgb(selected())).border_1().border_color(rgb(accent()))))
                 .child(div().flex_none().child(if is_dir { "📁" } else { "📄" }))
                 .child(div().flex_1().min_w_0().overflow_hidden().whitespace_nowrap().text_ellipsis().child(e.name.clone()))
-                .when(!is_dir, |d| d.child(div().flex_none().text_size(px(11.)).opacity(0.55).child(human(e.size))))
+                .when(!is_dir, |d| d.child(div().flex_none().text_size(px(10.)).opacity(0.55).child(human(e.size))))
                 .on_click(cx.listener(move |this, ev: &gpui::ClickEvent, window, cx| {
                     window.focus(&this.focus_handle, cx);
                     // 두 번째 클릭에서만 연다 (세 번째 클릭부터는 보통 클릭, 기존 dblclick과 같다)
@@ -858,15 +858,15 @@ impl Render for SftpView {
                 let mut b = icon_btn("sftp-download", "fas fa-circle-arrow-down", c_down, sel_count > 0).tooltip(tip(title)).on_click(cx.listener(|this, _, _, cx| this.act(SftpAct::Download, cx)));
                 if sel_count > 1 {
                     // 여러 개를 골랐을 때만 개수를 옆에 작게 보여 준다
-                    b = b.child(div().text_size(px(11.)).child(sel_count.to_string()));
+                    b = b.child(div().text_size(px(10.)).child(sel_count.to_string()));
                 }
                 b
             })
             .child(icon_btn("sftp-upload", "fas fa-circle-arrow-up", c_up, true).tooltip(tip(t("sftp.upload"))).on_click(cx.listener(|this, _, _, cx| this.act(SftpAct::Upload, cx))))
             .child(icon_btn("sftp-mkdir", "fas fa-folder-plus", c_folder, true).tooltip(tip(t("sftp.mkdir"))).on_click(cx.listener(|this, _, _, cx| this.act(SftpAct::Mkdir, cx))))
-            .child(div().flex_1().min_w_0().overflow_hidden().whitespace_nowrap().text_ellipsis().text_right().text_size(px(11.)).opacity(0.8).child(self.message.clone()));
+            .child(div().flex_1().min_w_0().overflow_hidden().whitespace_nowrap().text_ellipsis().text_right().text_size(px(10.)).opacity(0.8).child(self.message.clone()));
 
-        let follow = checkbox("sftp-follow", t("sftp.follow"), self.follow).text_size(px(12.)).on_click(cx.listener(|this, _, _, cx| this.toggle_follow(cx)));
+        let follow = checkbox("sftp-follow", t("sftp.follow"), self.follow).text_size(px(11.)).on_click(cx.listener(|this, _, _, cx| this.toggle_follow(cx)));
 
         div()
             .id("sftp-panel")
@@ -904,7 +904,7 @@ impl Render for SftpView {
             .child(head)
             .child(list)
             .child(foot)
-            .child(div().border_t_1().border_color(rgb(line())).px(px(8.)).pt(px(6.)).pb(px(8.)).text_size(px(12.)).opacity(0.85).child(follow))
+            .child(div().border_t_1().border_color(rgb(line())).px(px(8.)).pt(px(6.)).pb(px(8.)).text_size(px(11.)).opacity(0.85).child(follow))
             .child(
                 div()
                     .absolute()
@@ -916,7 +916,7 @@ impl Render for SftpView {
                     .bg(rgb(panel_bg()))
                     .border_1()
                     .border_color(rgb(accent()))
-                    .text_size(px(12.))
+                    .text_size(px(11.))
                     .text_center()
                     .invisible()
                     .group_drag_over::<ExternalPaths>("sftp", |s| s.visible())

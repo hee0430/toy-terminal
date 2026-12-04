@@ -50,7 +50,7 @@ impl Render for ConfirmView {
                 "enter" => cx.emit(if this.yes_focus.is_focused(window) { ConfirmEvent::Yes } else { ConfirmEvent::No }),
                 _ => {}
             }))
-            .child(div().my_2().text_size(px(13.)).child(self.message.clone()))
+            .child(div().my_2().text_size(px(12.)).child(self.message.clone()))
             .child(
                 div()
                     .flex()
@@ -130,9 +130,9 @@ impl Render for PromptView {
                 }
             }))
             .child(div().text_size(px(16.)).font_weight(gpui::FontWeight::BOLD).child(self.title.clone()))
-            .child(div().flex().flex_col().gap_1().my_1().child(div().text_size(px(13.)).child(self.label.clone())).child(self.field.clone()))
-            .when_some(self.error.clone(), |d, e| d.child(div().text_size(px(12.)).text_color(rgb(crate::widgets::danger())).child(e)))
-            .children(self.notes.iter().map(|n| div().text_size(px(11.)).text_color(rgb(text_dim())).child(format!("• {n}"))))
+            .child(div().flex().flex_col().gap_1().my_1().child(div().text_size(px(12.)).child(self.label.clone())).child(self.field.clone()))
+            .when_some(self.error.clone(), |d, e| d.child(div().text_size(px(11.)).text_color(rgb(crate::widgets::danger())).child(e)))
+            .children(self.notes.iter().map(|n| div().text_size(px(10.)).text_color(rgb(text_dim())).child(format!("• {n}"))))
             .child(
                 div()
                     .flex()
@@ -196,7 +196,7 @@ impl Render for ChooseView {
                 }
             }))
             .child(div().text_size(px(16.)).font_weight(gpui::FontWeight::BOLD).child(self.title.clone()))
-            .child(div().flex().flex_col().gap_1().my_2().text_size(px(13.)).children(self.lines.iter().map(|l| div().child(l.clone()))))
+            .child(div().flex().flex_col().gap_1().my_2().text_size(px(12.)).children(self.lines.iter().map(|l| div().child(l.clone()))))
             .child(div().flex().flex_row().justify_between().gap_2().mt_2().children(self.options.iter().enumerate().map(|(i, (value, label, kind))| {
                 let v = value.clone();
                 let on = cx.listener(move |_, _, _, cx| cx.emit(ChooseEvent::Picked(v.clone())));
@@ -295,8 +295,8 @@ impl Render for SaveRangeView {
                 this.all = true;
                 cx.notify();
             })))
-            .child(div().text_size(px(11.)).text_color(rgb(text_dim())).child(crate::i18n::t_args("tabs.saveHint", &[("total", &self.total.to_string())])))
-            .when_some(self.error.clone(), |d, e| d.child(div().text_size(px(12.)).text_color(rgb(crate::widgets::danger())).child(e)))
+            .child(div().text_size(px(10.)).text_color(rgb(text_dim())).child(crate::i18n::t_args("tabs.saveHint", &[("total", &self.total.to_string())])))
+            .when_some(self.error.clone(), |d, e| d.child(div().text_size(px(11.)).text_color(rgb(crate::widgets::danger())).child(e)))
             .child(
                 div()
                     .flex()
@@ -346,7 +346,7 @@ impl Render for ConnectingView {
             .track_focus(&self.focus_handle)
             .items_center()
             .child(div().my_2().child(spinner))
-            .child(div().text_size(px(13.)).text_color(rgb(text())).child(self.message.clone()))
+            .child(div().text_size(px(12.)).text_color(rgb(text())).child(self.message.clone()))
             .child(div().mt_2().child(cancel_button("connecting-cancel", t("common.cancel")).on_click(cx.listener(|_, _, _, cx| cx.emit(ConnectingEvent::Cancel)))))
     }
 }
