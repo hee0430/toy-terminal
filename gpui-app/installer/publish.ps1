@@ -5,6 +5,11 @@
 # 이 버전의 코드가 main에 올라가 있어야 한다.
 param([string]$Notes = '', [switch]$Yes)
 $ErrorActionPreference = 'Stop'
+# 이 저장소 소유 계정(hee0430)으로 gh를 실행한다. gh의 활성 계정은 PC 전체 설정이라 다른 계정이 활성일 수 있다.
+# 토큰은 이 실행의 환경변수로만 쓰고 어디에도 저장하지 않는다.
+$ghToken = (gh auth token --user hee0430 2>$null)
+if (-not $ghToken) { throw 'gh에 hee0430 계정이 로그인돼 있지 않습니다: gh auth login' }
+$env:GH_TOKEN = $ghToken
 $app = Split-Path $PSScriptRoot -Parent
 $root = Split-Path $app -Parent
 
