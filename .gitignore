@@ -33,3 +33,5 @@ id_ed25519*
 Thumbs.db
 .idea/
 mac-build/
+
+dist-portable/
