@@ -217,6 +217,16 @@ impl ProfileForm {
         }
     }
 
+    /// 새 프로필에서 아이콘을 고르지 않았을 때 종류에 따라 정해지는 아이콘 (SSH, WSL). 나머지는 없음(기본 이모지).
+    fn kind_default_icon(&self) -> Option<icons::Icon> {
+        icons::kind_default(&self.kind)
+    }
+
+    /// 화면에 보이고 저장할 아이콘
+    fn shown_icon(&self) -> Option<icons::Icon> {
+        self.icon.clone().or_else(|| if self.editing { None } else { self.kind_default_icon() })
+    }
+
     /// 종류 목록. 설치되지 않은 셸은 빼되, 이미 저장된 종류는 남긴다.
     fn kind_options(&self) -> Vec<(String, String)> {
         KINDS
@@ -341,7 +351,7 @@ impl ProfileForm {
         let mut p = self.orig.clone();
         p.name = name;
         p.kind = self.kind.clone();
-        p.set_icon(self.icon.clone());
+        p.set_icon(self.shown_icon());
         p.admin = if !ssh && !wsl && self.admin { Some(true) } else { None };
         p.distro = if wsl && !self.distro.is_empty() { Some(self.distro.clone()) } else { None };
         if ssh {
@@ -455,7 +465,7 @@ impl Render for ProfileForm {
                         .flex_row()
                         .items_center()
                         .gap_1()
-                        .child(div().min_w(px(26.)).flex().justify_center().child(icons::icon_element(self.icon.as_ref(), default_emoji, 16.)))
+                        .child(div().min_w(px(26.)).flex().justify_center().child(icons::icon_element(self.shown_icon().as_ref(), default_emoji, 16.)))
                         .child(button("icon-change", t("common.change"), false).on_click(cx.listener(|this, _, window, cx| this.open_picker(window, cx)))),
                 ),
         );

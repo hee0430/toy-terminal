@@ -166,6 +166,31 @@ pub async fn download(url: String) -> Result<String, String> {
     Ok(name)
 }
 
+/// 새 프로필의 기본 아이콘 (SSH = 터미널 그림, WSL = 윈도우+우분투 그림). 앱에 든 이미지를 icons 폴더에 저장해
+/// 받은 아이콘과 같은 파일 아이콘으로 쓴다. 다른 종류는 None.
+pub fn kind_default(kind: &str) -> Option<Icon> {
+    static SSH: OnceLock<Option<String>> = OnceLock::new();
+    static WSL: OnceLock<Option<String>> = OnceLock::new();
+    let (cell, bytes): (&OnceLock<Option<String>>, &[u8]) = match kind {
+        "ssh" => (&SSH, include_bytes!("../assets/default-ssh.png")),
+        "wsl" => (&WSL, include_bytes!("../assets/default-wsl.png")),
+        _ => return None,
+    };
+    let file = cell
+        .get_or_init(|| {
+            let name = content_name(bytes, "png");
+            let dir = dir().ok()?;
+            std::fs::create_dir_all(&dir).ok()?;
+            let path = dir.join(&name);
+            if !path.exists() {
+                std::fs::write(&path, bytes).ok()?;
+            }
+            Some(name)
+        })
+        .clone()?;
+    Some(Icon::File { file })
+}
+
 /// 저장된 아이콘 파일 이름들. 최근에 받은 것이 앞에 온다. 이미지가 아니거나 이름이 올바르지 않은 파일은 뺀다.
 pub fn list() -> Result<Vec<String>, String> {
     let Ok(rd) = std::fs::read_dir(dir()?) else {
