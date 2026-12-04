@@ -66,9 +66,25 @@ The master password is not stored anywhere. If you forget it, the saved password
 
 ## Development
 
-Requirements: Node.js, Rust. MSVC toolchain and WebView2
+There are two apps, each in its own folder.
+
+| Folder | App | Notes |
+| --- | --- | --- |
+| `gpui/` | New app (pure Rust, GPUI) | Windows. Releases from 1.1.0 |
+| `tauri/` | Original app (Tauri + xterm.js) | The macOS build and the AI assistant live here |
+
+**gpui** (requires Rust and the MSVC toolchain)
+
+```powershell
+cd gpui
+cargo run --release                  # run
+.\installer\publish.ps1 -Notes "..." # build, sign, and publish a GitHub release (asks for the signing key password first)
+```
+
+**tauri** (requires Node.js, Rust, the MSVC toolchain, and WebView2)
 
 ```bash
+cd tauri
 npm install
 npm run tauri dev      # run in development mode
 npm test               # frontend unit tests
@@ -76,7 +92,7 @@ npm run i18n:check     # check UI message keys
 npm run release        # build the installer and portable executable into release/
 ```
 
-Run Rust tests from the `src-tauri` folder with `cargo test --bin toyterm`. The key file reading tests require `ssh-keygen`.
+Run Rust tests from the `tauri/src-tauri` folder with `cargo test --bin toyterm`. The key file reading tests require `ssh-keygen`.
 
 ## License
 

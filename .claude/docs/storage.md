@@ -1,6 +1,6 @@
 # 저장 파일 위치
 
-모두 `src-tauri/src/paths.rs`의 `data_path()`가 정한 폴더에 둔다. Windows(와 macOS 외 OS)는 **실행 파일과 같은 폴더**이고, macOS는 앱 번들 안에 쓸 수 없어서 `~/Library/Application Support/com.toy.terminal/`이다. 새 데이터 파일은 `current_exe()`를 직접 쓰지 말고 `data_path()`를 쓴다 (Windows 개발 중에는 `src-tauri/target/debug/`, `cargo clean`하면 같이 지워짐). 폴더에 쓸 수 없으면 저장 시 오류만 표시하고 대체 경로는 없다.
+모두 `tauri/src-tauri/src/paths.rs`의 `data_path()`가 정한 폴더에 둔다. Windows(와 macOS 외 OS)는 **실행 파일과 같은 폴더**이고, macOS는 앱 번들 안에 쓸 수 없어서 `~/Library/Application Support/com.toy.terminal/`이다. 새 데이터 파일은 `current_exe()`를 직접 쓰지 말고 `data_path()`를 쓴다 (Windows 개발 중에는 `src-tauri/target/debug/`, `cargo clean`하면 같이 지워짐). 폴더에 쓸 수 없으면 저장 시 오류만 표시하고 대체 경로는 없다.
 
 - 앱은 **단일 인스턴스**다(`tauri-plugin-single-instance`). 두 번째 실행은 기존 창을 앞으로 가져오고 끝나서, 아래 파일을 두 프로세스가 덮어쓰는 일이 없다. 시작 때 임시 편집 파일을 지우는 `edit::cleanup_stale()`도 첫 인스턴스의 `setup`에서만 돈다.
 - 설정 > 일반의 [데이터 폴더 열기]가 `open_data_dir`(`main.rs`)로 이 폴더를 탐색기/Finder로 연다. 가져오기·내보내기 기능은 따로 없고, 백업·이전은 파일 복사다 (`profiles.json`만 옮기면 저장한 비밀번호가 안 따라오니 `secrets.json`도 같이).
@@ -14,11 +14,11 @@
 
 # 번들 데이터 다시 만들기
 
-`src/data/schemes.json`(색상 구성 900여 개)과 `src/data/fa-icons.json`(Font Awesome 무료 아이콘 목록)은 생성 파일이다. `node scripts/build-data.mjs <iTerm2-Color-Schemes 저장소>`로 다시 만든다. 그 저장소는 Windows에서 체크아웃이 안 되는 파일 이름이 있어서 `git clone --no-checkout --depth 1`로 받고 스크립트가 git 객체를 직접 읽는다.
+`tauri/src/data/schemes.json`(색상 구성 900여 개)과 `tauri/src/data/fa-icons.json`(Font Awesome 무료 아이콘 목록)은 생성 파일이다. `node tauri/scripts/build-data.mjs <iTerm2-Color-Schemes 저장소>`로 다시 만든다. 그 저장소는 Windows에서 체크아웃이 안 되는 파일 이름이 있어서 `git clone --no-checkout --depth 1`로 받고 스크립트가 git 객체를 직접 읽는다.
 
 # 다국어
 
-문구는 `src/messages/ko.json`, `en-US.json`에 같은 키로 두고 `t("ns.key", {변수})`로 쓴다. 고정 HTML은 `data-i18n`, `data-i18n-title`, `data-i18n-placeholder` 속성. 문구를 바꾸면 `npm run i18n:check`. `t(\`a.${x}\`)`처럼 조립하는 키는 `scripts/i18n-check.mjs`의 `DYNAMIC_PREFIXES`에 등록한다. 백엔드(Rust) 메시지는 번역하지 않고, 화면이 제목 키 뒤에 서버 원문을 `{error}`로 붙인다.
+문구는 `tauri/src/messages/ko.json`, `en-US.json`에 같은 키로 두고 `t("ns.key", {변수})`로 쓴다. 고정 HTML은 `data-i18n`, `data-i18n-title`, `data-i18n-placeholder` 속성. 문구를 바꾸면 `npm run i18n:check`. `t(\`a.${x}\`)`처럼 조립하는 키는 `scripts/i18n-check.mjs`의 `DYNAMIC_PREFIXES`에 등록한다. 백엔드(Rust) 메시지는 번역하지 않고, 화면이 제목 키 뒤에 서버 원문을 `{error}`로 붙인다.
 
 # 안전 점검에서 정한 규칙
 
@@ -60,9 +60,9 @@ AI 기록(`ai.log`, 기본 꺼짐)을 켜면 실행 파일 옆 `logs/ai-YYYY-MM-
 
 # 버전
 
-원본은 `package.json`의 `version` 하나다. 화면은 `src/version.ts`가 빌드 때 이 값을 코드로 가져와(`APP_VERSION`) 세로 탭 아래와 설정의 "정보"에 보여 주고, `tauri.conf.json`의 `version`은 `"../package.json"`을 가리켜 설치 파일 이름과 버전이 같은 값을 쓴다. 버전을 올릴 때는 `package.json`의 `version`(항상 `0.8.0`처럼 세 자리 semver)과 `src-tauri/Cargo.toml`의 `version`, 두 lock 파일(`package-lock.json`의 앞 두 곳, `Cargo.lock`의 `toyterm`)을 같이 고친다. 화면에는 파일 이름과 같게 `v0.8.0`으로 그대로 보여 준다.
+원본은 `tauri/package.json`의 `version` 하나다. 화면은 `tauri/src/version.ts`가 빌드 때 이 값을 코드로 가져와(`APP_VERSION`) 세로 탭 아래와 설정의 "정보"에 보여 주고, `tauri.conf.json`의 `version`은 `"../package.json"`을 가리켜 설치 파일 이름과 버전이 같은 값을 쓴다. 버전을 올릴 때는 `package.json`의 `version`(항상 `0.8.0`처럼 세 자리 semver)과 `src-tauri/Cargo.toml`의 `version`, 두 lock 파일(`package-lock.json`의 앞 두 곳, `Cargo.lock`의 `toyterm`)을 같이 고친다. 화면에는 파일 이름과 같게 `v0.8.0`으로 그대로 보여 준다.
 
-빌드는 `npm run release`: `tauri build` 뒤 `scripts/collect-release.mjs`가 결과물을 `release/` 폴더에 버전이 들어간 이름으로 모은다 — `ToyTerm_0.8.0_x64_portable.exe`(실행 파일을 복사해 이름 변경), `ToyTerm_0.8.0_x64-setup.exe`(NSIS). MSI는 만들지 않는다(`tauri.conf.json`의 `bundle.targets`가 `["nsis"]`). 설치 파일 이름의 버전은 Tauri가 넣는다. 배포 파일에 빌드한 PC의 경로가 들어가지 않게 `RUSTFLAGS`에 `--remap-path-prefix`(프로젝트, `.cargo`, `.rustup`)와 `-Clink-arg=/PDBALTPATH:toyterm.pdb`를 주고 빌드한다. 배포는 GitHub Releases에 올리고(`release/`는 git에 넣지 않는다) README는 `releases/latest` 링크를 건다.
+빌드는 `npm run release`: `tauri build` 뒤 `tauri/scripts/collect-release.mjs`가 결과물을 `release/` 폴더에 버전이 들어간 이름으로 모은다 — `ToyTerm_0.8.0_x64_portable.exe`(실행 파일을 복사해 이름 변경), `ToyTerm_0.8.0_x64-setup.exe`(NSIS). MSI는 만들지 않는다(`tauri.conf.json`의 `bundle.targets`가 `["nsis"]`). 설치 파일 이름의 버전은 Tauri가 넣는다. 배포 파일에 빌드한 PC의 경로가 들어가지 않게 `RUSTFLAGS`에 `--remap-path-prefix`(프로젝트, `.cargo`, `.rustup`)와 `-Clink-arg=/PDBALTPATH:toyterm.pdb`를 주고 빌드한다. 배포는 GitHub Releases에 올리고(`release/`는 git에 넣지 않는다) README는 `releases/latest` 링크를 건다.
 
 # 라이선스
 

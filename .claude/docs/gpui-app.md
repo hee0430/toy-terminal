@@ -1,6 +1,6 @@
-# GPUI 앱(`gpui-app`) 구조 메모
+# GPUI 앱(`gpui/`, 패키지 이름 `gpui-app`) 구조 메모
 
-기존 Tauri 앱(`src/`, `src-tauri/`)을 순수 Rust(GPUI)로 옮긴 앱. UI/UX는 기존 앱과 똑같이 맞춘다 (기존에 없는 기능·단축키·버튼을 더하지 않는다). AI 기능과 ssh_config 가져오기는 일부러 뺐다.
+기존 Tauri 앱(`tauri/`)을 순수 Rust(GPUI)로 옮긴 앱. UI/UX는 기존 앱과 똑같이 맞춘다 (기존에 없는 기능·단축키·버튼을 더하지 않는다). AI 기능과 ssh_config 가져오기는 일부러 뺐다.
 
 ## 모듈
 - `app.rs` `AppView`: 탭 줄, 사이드바(세션 트리 / SFTP 패널), 터미널 영역(분할 화면), 모달·우클릭 메뉴. 대화상자는 `modal`(하나만), 그 위에 다른 것을 띄울 때는 `under`에 맡긴다(설정 창 위 마스터 비밀번호 등).
@@ -14,6 +14,6 @@
 - **터미널 위치 따라가기**: SFTP 패널의 체크박스가 켜지면 셸에 한 줄(`CWD_HOOK`, 프롬프트마다 OSC 7 출력)을 입력한다. 출력에서 OSC 7을 `osc7.rs`가 골라 `TerminalEvent::Cwd`로 알린다. 입력하던 글자가 있으면 Ctrl+U/Ctrl+Y로 보존하고, vim 같은 전체 화면 프로그램이 떠 있으면 끝난 뒤에 넣는다.
 - **SFTP 패널**: SSH 탭마다 `SftpView` 하나(경로·이동 기록이 탭마다 따로). 대화상자와 우클릭 메뉴는 이벤트(`SftpEvent`)로 앱에 부탁하고 답은 `Callback`으로 받는다. 편집 감시 결과(`EditEvent`)는 지금 탭의 패널 메시지로 간다.
 - **분할 화면**: 탭은 그대로 탭 하나=터미널 하나. 묶음(`group`)은 하나, 최대 4칸, 지금 탭이 묶음에 있으면 묶음 전체가 보인다. 동시 입력은 `TerminalEvent::Typed`로 같은 묶음의 다른 칸에 전달한다. 칸 사이 경계는 4px(기존은 2px 선에 넓은 잡는 영역)이다.
-- **메시지**: `src/messages/{ko,en-US}.json`, `t`/`t_args`. 두 파일의 키·`{값}` 일치는 테스트가 확인한다. 쓰지 않는 키는 테스트가 못 잡으므로 가끔 직접 훑는다(동적 키: `settings.ansi.*`, `settings.help.*.title/body`, `settings.colors.filter.*`). 백엔드 오류 문구는 한국어로 두고 번역하지 않는다.
+- **메시지**: `gpui/src/messages/{ko,en-US}.json`, `t`/`t_args`. 두 파일의 키·`{값}` 일치는 테스트가 확인한다. 쓰지 않는 키는 테스트가 못 잡으므로 가끔 직접 훑는다(동적 키: `settings.ansi.*`, `settings.help.*.title/body`, `settings.colors.filter.*`). 백엔드 오류 문구는 한국어로 두고 번역하지 않는다.
 - **데이터 파일**: 실행 파일 옆(또는 `TOYTERM_DATA`)에서 기존 앱의 profiles.json, settings.json, known_hosts.json, secrets.json을 그대로 읽는다. 프로필 아이콘은 `extra["icon"]`에 원본 JSON을 보존한다.
 - 앱을 시험으로 켜기 전에 떠 있는 앱을 끄고 하나만 남긴다(실행 중이면 exe가 잠겨 빌드가 실패한다).
