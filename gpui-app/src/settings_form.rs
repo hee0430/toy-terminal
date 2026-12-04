@@ -867,7 +867,7 @@ impl Render for SettingsForm {
             Page::About => self.about_page(cx),
         };
         div()
-            .font_family(crate::widgets::UI_FONT)
+            .font_family(crate::widgets::UI_FONT).line_height(gpui::relative(1.33))
             .track_focus(&self.focus_handle)
             .on_key_down(cx.listener(|_, ev: &KeyDownEvent, _, cx| {
                 if ev.keystroke.key == "escape" {

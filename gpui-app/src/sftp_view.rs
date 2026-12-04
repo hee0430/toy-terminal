@@ -866,7 +866,7 @@ impl Render for SftpView {
             .child(icon_btn("sftp-mkdir", "fas fa-folder-plus", c_folder, true).tooltip(tip(t("sftp.mkdir"))).on_click(cx.listener(|this, _, _, cx| this.act(SftpAct::Mkdir, cx))))
             .child(div().flex_1().min_w_0().overflow_hidden().whitespace_nowrap().text_ellipsis().text_right().text_size(px(11.)).opacity(0.8).child(self.message.clone()));
 
-        let follow = checkbox("sftp-follow", t("sftp.follow"), self.follow).on_click(cx.listener(|this, _, _, cx| this.toggle_follow(cx)));
+        let follow = checkbox("sftp-follow", t("sftp.follow"), self.follow).text_size(px(12.)).on_click(cx.listener(|this, _, _, cx| this.toggle_follow(cx)));
 
         div()
             .id("sftp-panel")

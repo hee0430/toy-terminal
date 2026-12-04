@@ -175,6 +175,9 @@ pub(crate) struct TerminalView {
     /// 드래그 중 마지막 마우스 위치와, 마지막으로 자동 스크롤한 시각 (창 밖으로 나가도 계속 스크롤하려고)
     drag_pos: Option<gpui::Point<Pixels>>,
     drag_tick: std::time::Instant,
+    /// 스크롤바 막대 영역(그릴 때 갱신)과, 엄지를 끄는 중이면 엄지 위쪽에서 잡은 위치
+    sb: Option<Bounds<Pixels>>,
+    sb_drag: Option<f32>,
     /// 마우스 보고 중 눌린 버튼 (0 왼쪽, 2 오른쪽)과 마지막으로 보고한 칸
     mouse_btn: Option<u8>,
     mouse_last: Option<(usize, usize)>,
@@ -257,6 +260,8 @@ impl TerminalView {
             selecting: false,
             drag_pos: None,
             drag_tick: std::time::Instant::now(),
+            sb: None,
+            sb_drag: None,
             mouse_btn: None,
             mouse_last: None,
             scroll_acc: 0.0,
@@ -758,7 +763,59 @@ impl TerminalView {
         self.send(mouse_bytes(code, cell, release, sgr), cx);
     }
 
+    /// 스크롤바 위를 눌렀으면 처리하고 true. 위·아래 화살표는 3줄, 엄지 위·아래 빈 곳은 한 화면, 엄지는 끌기.
+    fn sb_mouse_down(&mut self, pos: gpui::Point<Pixels>, cx: &mut Context<Self>) -> bool {
+        let Some(tr) = self.sb else { return false };
+        if !tr.contains(&pos) {
+            return false;
+        }
+        let y = f32::from(pos.y - tr.origin.y);
+        let h = f32::from(tr.size.height);
+        let (history, screen, offset) = {
+            let t = self.term.lock();
+            (t.history_size(), t.screen_lines(), t.grid().display_offset())
+        };
+        if y < SB_W {
+            self.term.lock().scroll_display(Scroll::Delta(3));
+        } else if y > h - SB_W {
+            self.term.lock().scroll_display(Scroll::Delta(-3));
+        } else if history > 0 {
+            let (top, th) = sb_thumb(h, screen, history, offset);
+            if y >= top && y < top + th {
+                self.sb_drag = Some(y - top);
+            } else if y < top {
+                self.term.lock().scroll_display(Scroll::Delta(screen as i32));
+            } else {
+                self.term.lock().scroll_display(Scroll::Delta(-(screen as i32)));
+            }
+        }
+        cx.notify();
+        true
+    }
+
+    /// 엄지를 끄는 중 마우스의 세로 위치로 스크롤 위치를 옮긴다
+    fn sb_drag_move(&mut self, y: Pixels, cx: &mut Context<Self>) {
+        let (Some(grab), Some(tr)) = (self.sb_drag, self.sb) else { return };
+        let h = f32::from(tr.size.height);
+        let (history, screen, offset) = {
+            let t = self.term.lock();
+            (t.history_size(), t.screen_lines(), t.grid().display_offset())
+        };
+        if history == 0 {
+            return;
+        }
+        let (_, th) = sb_thumb(h, screen, history, offset);
+        let room = (h - 2.0 * SB_W - th).max(1.0);
+        let frac = ((f32::from(y - tr.origin.y) - grab - SB_W) / room).clamp(0.0, 1.0);
+        let want = ((1.0 - frac) * history as f32).round() as i32;
+        self.term.lock().scroll_display(Scroll::Delta(want - offset as i32));
+        cx.notify();
+    }
+
     fn mouse_down(&mut self, ev: &MouseDownEvent, _w: &mut Window, cx: &mut Context<Self>) {
+        if self.sb_mouse_down(ev.position, cx) {
+            return;
+        }
         if self.mouse_reporting(ev.modifiers.shift) {
             if let Some(cell) = self.viewport_cell(ev.position) {
                 self.mouse_btn = Some(0);
@@ -820,6 +877,10 @@ impl TerminalView {
     }
 
     fn mouse_up(&mut self, ev: &MouseUpEvent, _w: &mut Window, cx: &mut Context<Self>) {
+        if self.sb_drag.take().is_some() {
+            cx.notify();
+            return;
+        }
         if let Some(btn) = self.mouse_btn.take() {
             if let Some(cell) = self.viewport_cell(ev.position) {
                 self.report_mouse(mouse_mods(btn, &ev.modifiers), cell, true, cx);
@@ -1199,6 +1260,9 @@ impl gpui::Element for TerminalElement {
         window: &mut Window,
         cx: &mut App,
     ) {
+        // 오른쪽 SB_W는 스크롤바 자리 (기존 앱의 xterm 스크롤바처럼 늘 보이고, 그만큼 칸 수가 줄어든다)
+        let full = bounds;
+        let bounds = Bounds::new(full.origin, size((full.size.width - px(SB_W)).max(px(1.)), full.size.height));
         let focus = self.view.read(cx).focus_handle.clone();
         window.handle_input(
             &focus,
@@ -1235,6 +1299,14 @@ impl gpui::Element for TerminalElement {
             window.on_mouse_event(move |ev: &MouseMoveEvent, phase, _w, cx| {
                 if phase == gpui::DispatchPhase::Capture {
                     view.update(cx, |v, cx| v.drag_move(ev.position, cx));
+                }
+            });
+        }
+        if self.view.read(cx).sb_drag.is_some() {
+            let view = self.view.clone();
+            window.on_mouse_event(move |ev: &MouseMoveEvent, phase, _w, cx| {
+                if phase == gpui::DispatchPhase::Capture {
+                    view.update(cx, |v, cx| v.sb_drag_move(ev.position.y, cx));
                 }
             });
         }
@@ -1385,7 +1457,7 @@ impl gpui::Element for TerminalElement {
             let text = preedit;
             let run = TextRun {
                 len: text.len(),
-                font: base_font,
+                font: base_font.clone(),
                 color: rgb(0xffffff).into(),
                 background_color: Some(rgb(palette.selection).into()),
                 underline: Some(gpui::UnderlineStyle {
@@ -1400,6 +1472,25 @@ impl gpui::Element for TerminalElement {
                 .shape_line(text.into(), font_size, &[run], None);
             let _ = line.paint(cur_origin, line_h, gpui::TextAlign::Left, None, window, cx);
         }
+
+        // 스크롤바: 막대, 위·아래 화살표, 엄지 (기존 앱의 Chromium 어두운 스크롤바 모양)
+        let track = Bounds::new(point(full.right() - px(SB_W), full.top()), size(px(SB_W), full.size.height));
+        let (history, screen) = (term.history_size(), term.screen_lines());
+        let white = |a: f32| Hsla { a, ..gpui::white() };
+        window.paint_quad(fill(track, white(0.07)));
+        if history > 0 {
+            let (top, th) = sb_thumb(f32::from(track.size.height), screen, history, term.grid().display_offset());
+            let thumb = Bounds::new(point(track.left() + px(3.), track.top() + px(top)), size(px(SB_W - 6.), px(th)));
+            window.paint_quad(fill(thumb, white(0.35)));
+        }
+        for (glyph, y) in [("\u{25B2}", track.top()), ("\u{25BC}", track.bottom() - px(SB_W))] {
+            let run = TextRun { len: glyph.len(), font: base_font.clone(), color: white(0.6), background_color: None, underline: None, strikethrough: None };
+            let arrow = window.text_system().shape_line(glyph.into(), px(8.), &[run], None);
+            let origin = point(track.left() + (px(SB_W) - arrow.width) / 2., y + (px(SB_W) - px(10.)) / 2.);
+            let _ = arrow.paint(origin, px(10.), gpui::TextAlign::Left, None, window, cx);
+        }
+        drop(term);
+        self.view.update(cx, |v, _| v.sb = Some(track));
     }
 }
 
@@ -1453,6 +1544,18 @@ impl Render for TerminalView {
             .children(bar)
     }
 }
+/// 스크롤바 폭과 화살표 칸 크기
+const SB_W: f32 = 15.0;
+
+/// 스크롤바 엄지의 (막대 위쪽에서 떨어진 거리, 길이). `h`는 막대 전체 높이, `offset`은 맨 아래에서 올라온 줄 수.
+fn sb_thumb(h: f32, screen: usize, history: usize, offset: usize) -> (f32, f32) {
+    let room = (h - 2.0 * SB_W).max(1.0);
+    let total = (screen + history).max(1) as f32;
+    let th = (room * screen as f32 / total).clamp(20.0_f32.min(room), room);
+    let frac = if history == 0 { 1.0 } else { 1.0 - offset.min(history) as f32 / history as f32 };
+    (SB_W + frac * (room - th), th)
+}
+
 /// 마우스 보고에 보조키 비트(Shift 4, Alt 8, Ctrl 16)를 더한다
 fn mouse_mods(code: u8, m: &gpui::Modifiers) -> u8 {
     code + 4 * m.shift as u8 + 8 * m.alt as u8 + 16 * m.control as u8
@@ -1572,7 +1675,24 @@ fn key_bytes(key: &str, key_char: Option<&str>, m: KeyMods, app_cursor: bool) ->
 
 #[cfg(test)]
 mod tests {
-    use super::{KeyMods, key_bytes, mouse_bytes};
+    use super::{KeyMods, SB_W, key_bytes, mouse_bytes, sb_thumb};
+
+    #[test]
+    fn 스크롤바_엄지는_맨_아래에서_막대_끝에_붙고_맨_위에서_위쪽_끝에_붙는다() {
+        let (h, screen, history) = (300.0, 30, 270);
+        let room = h - 2.0 * SB_W;
+        let (top, th) = sb_thumb(h, screen, history, 0);
+        assert!((top + th - (h - SB_W)).abs() < 0.01, "맨 아래");
+        assert!((th - room * 0.1).abs() < 0.01, "화면/전체 비율");
+        let (top, _) = sb_thumb(h, screen, history, history);
+        assert!((top - SB_W).abs() < 0.01, "맨 위");
+    }
+
+    #[test]
+    fn 스크롤바_엄지는_너무_작아지지_않는다() {
+        let (_, th) = sb_thumb(300.0, 30, 100_000, 0);
+        assert!(th >= 20.0);
+    }
 
     #[test]
     fn 마우스_보고_바이트() {

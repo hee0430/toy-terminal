@@ -102,7 +102,7 @@ pub const UI_FONT: &str = "Segoe UI";
 
 /// 대화상자 바깥 틀: 폭, 패널 배경, 1px 테두리, 둥근 모서리 8
 pub fn dialog_box(width: f32) -> Div {
-    div().font_family(UI_FONT).w(px(width)).p_4().flex().flex_col().gap_2().rounded_lg().bg(rgb(panel_bg())).border_1().border_color(rgb(line())).text_color(rgb(text()))
+    div().font_family(UI_FONT).line_height(gpui::relative(1.33)).w(px(width)).p_4().flex().flex_col().gap_2().rounded_lg().bg(rgb(panel_bg())).border_1().border_color(rgb(line())).text_color(rgb(text()))
 }
 
 /// 체크 상자 + 글자 (눌러서 켜고 끈다)
@@ -117,7 +117,7 @@ pub struct Tip(gpui::SharedString);
 
 impl Render for Tip {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        div().font_family(UI_FONT).px(px(8.)).py(px(4.)).rounded(px(4.)).bg(rgb(panel_bg())).border_1().border_color(rgb(line())).text_size(px(12.)).text_color(rgb(text())).child(self.0.clone())
+        div().font_family(UI_FONT).line_height(gpui::relative(1.33)).px(px(8.)).py(px(4.)).rounded(px(4.)).bg(rgb(panel_bg())).border_1().border_color(rgb(line())).text_size(px(12.)).text_color(rgb(text())).child(self.0.clone())
     }
 }
 
