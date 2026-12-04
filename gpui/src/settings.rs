@@ -65,7 +65,7 @@ pub fn auto_dark() -> Scheme {
 /// 앱에 포함된 색상 구성 약 900개
 pub fn bundled_schemes() -> &'static [Scheme] {
     static S: std::sync::OnceLock<Vec<Scheme>> = std::sync::OnceLock::new();
-    S.get_or_init(|| serde_json::from_str(include_str!("../../src/data/schemes.json")).unwrap_or_default())
+    S.get_or_init(|| serde_json::from_str(include_str!("../assets/schemes.json")).unwrap_or_default())
 }
 
 #[derive(Clone, Debug, Serialize)]

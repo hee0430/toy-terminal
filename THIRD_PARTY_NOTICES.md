@@ -18,4 +18,4 @@
 Consolas와 Courier New는 Microsoft 글꼴이라 앱에 담지 않고 Windows에 설치된 것을 씁니다.
 
 ## iTerm2-Color-Schemes
-설정의 터미널 색상 구성 목록은 https://github.com/mbadolato/iTerm2-Color-Schemes 의 Windows Terminal 형식 파일을 `scripts/build-data.mjs`로 변환한 것입니다. MIT 라이선스이며, 전체 라이선스와 각 색상 구성의 제작자 정보는 `src/data/schemes-LICENSE.txt`에 있습니다.
+설정의 터미널 색상 구성 목록은 https://github.com/mbadolato/iTerm2-Color-Schemes 의 Windows Terminal 형식 파일을 `tauri/scripts/build-data.mjs`로 변환한 것입니다. MIT 라이선스이며, 전체 라이선스와 각 색상 구성의 제작자 정보는 `src/data/schemes-LICENSE.txt`에 있습니다.

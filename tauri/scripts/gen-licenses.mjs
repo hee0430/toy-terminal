@@ -104,7 +104,7 @@ for (const [text, pkgs] of [...byText].sort((a, b) => b[1].length - a[1].length)
   if (pkgs.length > 8) out.push(`<details><summary>이 전문을 쓰는 패키지 ${pkgs.length}개</summary>`, "", pkgs.map((p) => `${p.name} ${p.version}`).join(", "), "", "</details>", "");
   out.push("```text", text, "```", "");
 }
-writeFileSync(join(root, "THIRD_PARTY_LICENSES.md"), out.join("\n"));
+writeFileSync(join(root, "..", "THIRD_PARTY_LICENSES.md"), out.join("\n")); // 저장소 루트의 공용 파일
 
 console.log(`패키지 ${packages.length}개, 서로 다른 전문 ${byText.size}개, 라이선스 파일 없음 ${noText.length}개`);
 console.log("라이선스 종류:");

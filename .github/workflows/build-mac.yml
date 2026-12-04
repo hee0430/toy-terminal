@@ -13,6 +13,7 @@ jobs:
         with:
           node-version: 20
           cache: npm
+          cache-dependency-path: tauri/package-lock.json
 
       - uses: dtolnay/rust-toolchain@stable
         with:
@@ -20,15 +21,17 @@ jobs:
 
       - uses: swatinem/rust-cache@v2
         with:
-          workspaces: src-tauri
+          workspaces: tauri/src-tauri
 
       - run: npm ci
+        working-directory: tauri
 
       - uses: tauri-apps/tauri-action@v0
         with:
+          projectPath: tauri
           args: --target universal-apple-darwin --bundles dmg
 
       - uses: actions/upload-artifact@v4
         with:
           name: ToyTerm-macos-dmg
-          path: src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg
+          path: tauri/src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg

@@ -12,6 +12,8 @@ if (-not $ghToken) { throw 'gh에 hee0430 계정이 로그인돼 있지 않습�
 $env:GH_TOKEN = $ghToken
 $app = Split-Path $PSScriptRoot -Parent
 $root = Split-Path $app -Parent
+# 서명에 쓰는 Tauri CLI(npx tauri signer)는 tauri 프로젝트의 node_modules에 있다.
+$tauriDir = Join-Path $root 'tauri'
 
 # 0. 서명 키 암호 확인. 빌드가 몇 분 걸리므로 틀린 암호를 빌드 뒤에야 알지 않도록, 먼저 묻고 작은 파일에 서명해 본다 (3번까지).
 $key = if ($env:TAURI_SIGNING_PRIVATE_KEY_PATH) { $env:TAURI_SIGNING_PRIVATE_KEY_PATH } else { Join-Path $HOME '.tauri\toyterm.key' }
@@ -26,7 +28,7 @@ for ($attempt = 1; $attempt -le 3; $attempt++) {
     $env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD = $pw
     $prevEap = $ErrorActionPreference
     $ErrorActionPreference = 'Continue' # 5.1은 네이티브 명령의 stderr를 오류로 취급하므로
-    Push-Location $root
+    Push-Location $tauriDir
     try { $out = npx tauri signer sign $check 2>&1 | Out-String; $ok = ($LASTEXITCODE -eq 0) }
     finally {
         Pop-Location
@@ -45,7 +47,7 @@ if ($null -eq $plain) { throw '서명 키 암호가 3번 틀렸습니다.' }
 & "$PSScriptRoot\build.ps1"
 $version = (Select-String -Path "$app\Cargo.toml" -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
 $tag = "v$version"
-$dist = Join-Path $root 'dist-portable'
+$dist = Join-Path $app 'dist'
 $setup = Join-Path $dist "ToyTerm_${version}_x64-setup.exe"
 $portable = Join-Path $dist "ToyTerm_${version}_x64_portable.exe"
 Copy-Item "$app\target\release\gpui-app.exe" $portable -Force
@@ -54,7 +56,7 @@ Copy-Item "$app\target\release\gpui-app.exe" $portable -Force
 $env:TAURI_SIGNING_PRIVATE_KEY_PATH = $key
 $env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD = $plain
 Remove-Item "$setup.sig" -ErrorAction SilentlyContinue
-Push-Location $root
+Push-Location $tauriDir
 try { npx tauri signer sign $setup } finally { Pop-Location; Remove-Item Env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD -ErrorAction SilentlyContinue; $plain = $null }
 if (-not (Test-Path "$setup.sig")) { throw '서명 파일이 만들어지지 않았습니다 (암호가 틀렸을 수 있습니다)' }
 
@@ -78,7 +80,7 @@ git -C $root merge-base --is-ancestor HEAD origin/main; $ok = ($LASTEXITCODE -eq
 if (-not $ok) { throw "현재 커밋이 origin/main에 없습니다. 먼저 main에 올려 주세요." }
 if (-not $Yes) {
     $a = Read-Host "$tag 릴리즈를 GitHub에 올릴까요? (y/N)"
-    if ($a -ne 'y') { Write-Host '중단했습니다. 파일은 dist-portable 에 있습니다.'; return }
+    if ($a -ne 'y') { Write-Host '중단했습니다. 파일은 gpui\dist 에 있습니다.'; return }
 }
 $files = @($setup, $portable, $latestPath)
 gh release view $tag --repo hee0430/toy-terminal 2>$null | Out-Null

@@ -66,9 +66,25 @@ Windows용 SSH/로컬 셸 터미널입니다. 여러 서버를 탭과 분할 화
 
 ## 개발
 
-필요한 것: Node.js, Rust. MSVC 툴체인과 WebView2
+앱은 두 가지가 폴더별로 나뉘어 있습니다.
+
+| 폴더 | 앱 | 비고 |
+| --- | --- | --- |
+| `gpui/` | 새 앱 (순수 Rust, GPUI) | Windows. 1.1.0부터의 릴리즈 |
+| `tauri/` | 기존 앱 (Tauri + xterm.js) | macOS 빌드와 AI 도우미가 여기에 있음 |
+
+**gpui** (Rust와 MSVC 툴체인 필요)
+
+```powershell
+cd gpui
+cargo run --release                  # 실행
+.\installer\publish.ps1 -Notes "..." # 빌드, 서명, GitHub 릴리즈 올리기 (서명 키 암호를 먼저 묻는다)
+```
+
+**tauri** (Node.js, Rust, MSVC 툴체인, WebView2 필요)
 
 ```bash
+cd tauri
 npm install
 npm run tauri dev      # 개발 모드로 실행
 npm test               # 프런트 단위 테스트
@@ -76,7 +92,7 @@ npm run i18n:check     # 화면 문구 키 검사
 npm run release        # 설치 파일과 portable 실행 파일을 release/ 에 만든다
 ```
 
-Rust 테스트는 `src-tauri` 폴더에서 `cargo test --bin toyterm`으로 돌립니다. 키 파일 읽기 테스트는 `ssh-keygen`이 필요합니다.
+Rust 테스트는 `tauri/src-tauri` 폴더에서 `cargo test --bin toyterm`으로 돌립니다. 키 파일 읽기 테스트는 `ssh-keygen`이 필요합니다.
 
 ## 라이선스
 
