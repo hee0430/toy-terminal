@@ -209,6 +209,116 @@ impl Render for ChooseView {
     }
 }
 
+pub enum PermsEvent {
+    /// 새 권한 (아래 12비트)
+    Apply(u32),
+    Cancel,
+}
+
+/// SFTP 권한 창: 읽기/쓰기/실행 체크 상자 9개와 8진수 입력칸이 서로 맞물린다.
+pub struct PermsView {
+    title: String,
+    mode: u32,
+    octal: Entity<TextField>,
+    error: Option<String>,
+    focus_handle: FocusHandle,
+}
+
+impl EventEmitter<PermsEvent> for PermsView {}
+
+impl PermsView {
+    pub fn new(title: String, mode: u32, cx: &mut Context<Self>) -> Self {
+        let mode = mode & 0o7777;
+        let octal = cx.new(|cx| TextField::new("", false, cx));
+        octal.update(cx, |f, cx| f.set_text(&format!("{mode:03o}"), cx));
+        cx.subscribe(&octal, |this, f, ev: &TextFieldEvent, cx| match ev {
+            // 8진수 칸을 고치면 체크 상자가 따라간다 (올바른 값일 때만)
+            TextFieldEvent::Changed => {
+                match crate::sftp::parse_octal(f.read(cx).text()) {
+                    Some(m) => {
+                        this.mode = m;
+                        this.error = None;
+                    }
+                    None => this.error = Some(t("sftp.permsInvalid")),
+                }
+                cx.notify();
+            }
+            TextFieldEvent::Enter => this.submit(cx),
+            TextFieldEvent::Blur | TextFieldEvent::EnterBack => {}
+        })
+        .detach();
+        Self { title, mode, octal, error: None, focus_handle: cx.focus_handle() }
+    }
+
+    pub fn first_focus(&self, cx: &App) -> FocusHandle {
+        self.octal.focus_handle(cx)
+    }
+
+    fn toggle(&mut self, bit: u32, cx: &mut Context<Self>) {
+        self.mode ^= bit;
+        self.error = None;
+        let text = format!("{:03o}", self.mode);
+        self.octal.update(cx, |f, cx| f.set_text(&text, cx));
+        cx.notify();
+    }
+
+    fn submit(&mut self, cx: &mut Context<Self>) {
+        match crate::sftp::parse_octal(self.octal.read(cx).text()) {
+            Some(m) => cx.emit(PermsEvent::Apply(m)),
+            None => {
+                self.error = Some(t("sftp.permsInvalid"));
+                cx.notify();
+            }
+        }
+    }
+}
+
+impl Focusable for PermsView {
+    fn focus_handle(&self, _: &App) -> FocusHandle {
+        self.focus_handle.clone()
+    }
+}
+
+impl Render for PermsView {
+    fn render(&mut self, _w: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let rows = [("sftp.permsOwner", 0o100u32), ("sftp.permsGroup", 0o010), ("sftp.permsOther", 0o001)];
+        let cols = [("sftp.permsRead", 4u32), ("sftp.permsWrite", 2), ("sftp.permsExec", 1)];
+        dialog_box(380.)
+            .track_focus(&self.focus_handle)
+            .on_key_down(cx.listener(|_, ev: &KeyDownEvent, _, cx| {
+                if ev.keystroke.key == "escape" {
+                    cx.emit(PermsEvent::Cancel);
+                }
+            }))
+            .child(div().text_size(px(16.)).font_weight(gpui::FontWeight::BOLD).child(self.title.clone()))
+            .child(div().text_size(px(12.)).font_family("Cascadia Mono").child(crate::sftp::perm_string(self.mode)))
+            .children(rows.into_iter().map(|(who, unit)| {
+                div()
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .gap_2()
+                    .child(div().w(px(70.)).text_size(px(12.)).font_weight(gpui::FontWeight::BOLD).child(t(who)))
+                    .children(cols.into_iter().map(|(what, n)| {
+                        let bit = unit * n;
+                        div().w(px(90.)).child(crate::widgets::checkbox(("perm", bit as usize), t(what), self.mode & bit != 0).on_click(cx.listener(move |this, _, _, cx| this.toggle(bit, cx))))
+                    }))
+            }))
+            .child(crate::widgets::field_row(t("sftp.permsOctal"), self.octal.clone()))
+            .when_some(self.error.clone(), |d, e| d.child(div().text_size(px(11.)).text_color(rgb(crate::widgets::danger())).child(e)))
+            .child(
+                div()
+                    .flex()
+                    .flex_row()
+                    .justify_between()
+                    .gap_2()
+                    .mt_2()
+                    .child(cancel_button("perms-cancel", t("common.cancel")).on_click(cx.listener(|_, _, _, cx| cx.emit(PermsEvent::Cancel))))
+                    .child(ok_button("perms-ok", t("sftp.permsApply"), false).on_click(cx.listener(|this, _, _, cx| this.submit(cx)))),
+            )
+    }
+}
+
 pub enum SaveRangeEvent {
     /// 마지막 N줄(Some) 또는 전체(None)
     Done(Option<usize>),

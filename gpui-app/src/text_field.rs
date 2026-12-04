@@ -655,7 +655,7 @@ impl Render for TextField {
             .rounded_sm()
             .text_color(rgb(crate::widgets::text()))
             .line_height(px(20.))
-            .text_size(px(14.))
+            .text_size(px(12.))
             .child(div().w_full().child(TextElement { input: cx.entity() }))
     }
 }

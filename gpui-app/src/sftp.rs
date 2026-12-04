@@ -313,6 +313,58 @@ pub async fn rename(sftp: &SftpSession, dir: &str, old: &str, new: &str) -> Resu
     sftp.rename(join(dir, old), to.clone()).await.map_err(|e| format!("{to}: {e}"))
 }
 
+/// 속성 창에 보일 내용
+pub struct Props {
+    pub size: u64,
+    /// unix epoch 초
+    pub modified: Option<u64>,
+    pub owner: String,
+    pub group: String,
+    /// 파일 종류 비트를 포함한 모드
+    pub mode: u32,
+}
+
+/// 이름이 오지 않는 서버가 많아서, 이름이 없으면 번호를 보인다 (0번은 root)
+fn who(name: Option<String>, id: Option<u32>) -> String {
+    match (name, id) {
+        (Some(n), _) if !n.is_empty() => n,
+        (_, Some(0)) => "root".to_string(),
+        (_, Some(n)) => n.to_string(),
+        _ => String::new(),
+    }
+}
+
+pub async fn stat(sftp: &SftpSession, path: &str) -> Result<Props, String> {
+    let m = sftp.metadata(path.to_string()).await.map_err(|e| format!("{path}: {e}"))?;
+    Ok(Props { size: m.size.unwrap_or(0), modified: m.mtime.map(u64::from), owner: who(m.user, m.uid), group: who(m.group, m.gid), mode: m.permissions.unwrap_or(0) })
+}
+
+/// 권한만 바꾼다 (소유자, 크기, 시각은 건드리지 않는다)
+pub async fn chmod(sftp: &SftpSession, path: &str, mode: u32) -> Result<(), String> {
+    let attrs = russh_sftp::protocol::FileAttributes { permissions: Some(mode), ..Default::default() };
+    sftp.set_metadata(path.to_string(), attrs).await.map_err(|e| format!("{path}: {e}"))
+}
+
+/// 모드의 아래 9비트를 `rw-r--r--` 꼴로
+pub fn perm_string(mode: u32) -> String {
+    let bit = |m: u32, c: char| if mode & m != 0 { c } else { '-' };
+    [(0o400, 'r'), (0o200, 'w'), (0o100, 'x'), (0o040, 'r'), (0o020, 'w'), (0o010, 'x'), (0o004, 'r'), (0o002, 'w'), (0o001, 'x')].iter().map(|&(m, c)| bit(m, c)).collect()
+}
+
+/// `-rw-r--r--`, 폴더는 `drwxr-xr-x`
+pub fn mode_string(mode: u32, is_dir: bool) -> String {
+    format!("{}{}", if is_dir { 'd' } else { '-' }, perm_string(mode))
+}
+
+/// 8진수 3~4자리(0~7)만 받는다
+pub fn parse_octal(s: &str) -> Option<u32> {
+    let s = s.trim();
+    if !(3..=4).contains(&s.len()) || !s.chars().all(|c| ('0'..='7').contains(&c)) {
+        return None;
+    }
+    u32::from_str_radix(s, 8).ok()
+}
+
 pub async fn remove(sftp: &SftpSession, path: &str, is_dir: bool) -> Result<(), String> {
     let r = if is_dir { sftp.remove_dir(path.to_string()).await } else { sftp.remove_file(path.to_string()).await };
     r.map_err(|e| format!("{path}: {e}"))
@@ -320,7 +372,25 @@ pub async fn remove(sftp: &SftpSession, path: &str, is_dir: bool) -> Result<(), 
 
 #[cfg(test)]
 mod tests {
-    use super::{check_new_name, join, normalize, safe_name, walk_local};
+    #[test]
+    fn 모드_문자열() {
+        assert_eq!(mode_string(0o100644, false), "-rw-r--r--");
+        assert_eq!(mode_string(0o040755, true), "drwxr-xr-x");
+        assert_eq!(perm_string(0o000), "---------");
+        assert_eq!(perm_string(0o777), "rwxrwxrwx");
+    }
+
+    #[test]
+    fn 팔진수_입력은_3에서_4자리_0에서_7만() {
+        assert_eq!(parse_octal("644"), Some(0o644));
+        assert_eq!(parse_octal(" 0755 "), Some(0o755));
+        assert_eq!(parse_octal("4755"), Some(0o4755));
+        for bad in ["", "64", "888", "64a", "77777", "-644"] {
+            assert_eq!(parse_octal(bad), None, "{bad}");
+        }
+    }
+
+    use super::{check_new_name, join, mode_string, normalize, parse_octal, perm_string, safe_name, walk_local};
     use std::path::PathBuf;
 
     #[test]

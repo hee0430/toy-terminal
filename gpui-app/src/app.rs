@@ -2,7 +2,7 @@
 use crate::i18n::{t, t_args};
 use gpui::{AnyView, Context, Entity, Focusable, Window, div, prelude::*, px, rgb, rgba};
 
-use crate::dialogs::{ChooseEvent, ChooseView, ConfirmEvent, ConfirmView, ConnectingEvent, ConnectingView, Opt, PromptEvent, PromptView, SaveRangeEvent, SaveRangeView};
+use crate::dialogs::{ChooseEvent, ChooseView, ConfirmEvent, ConfirmView, ConnectingEvent, ConnectingView, Opt, PermsEvent, PermsView, PromptEvent, PromptView, SaveRangeEvent, SaveRangeView};
 use crate::profile_form::{FormEvent, ProfileForm};
 use crate::profiles::{self, Folder, Node, Profile};
 use crate::secrets::Secrets;
@@ -988,6 +988,22 @@ impl AppView {
         cx.notify();
     }
 
+    /// SFTP 권한 창. 적용하면 Some(새 권한), 취소하면 None으로 `then`을 부른다.
+    fn perms_dialog(&mut self, title: String, mode: u32, window: &mut Window, cx: &mut Context<Self>, then: impl FnOnce(&mut AppView, Option<u32>, &mut Window, &mut Context<AppView>) + 'static) {
+        let view = cx.new(|cx| PermsView::new(title, mode, cx));
+        let mut then = Some(then);
+        cx.subscribe_in(&view, window, move |this, _, ev: &PermsEvent, window, cx| {
+            this.close_modal(window, cx);
+            if let Some(f) = then.take() {
+                f(this, if let PermsEvent::Apply(m) = ev { Some(*m) } else { None }, window, cx);
+            }
+        })
+        .detach();
+        window.focus(&view.read(cx).first_focus(cx), cx);
+        self.modal = Some(view.into());
+        cx.notify();
+    }
+
     /// 탭 내용 저장: 범위를 고르고 → 저장 대화상자 `{이름}_{YYYYMMDD_HHmm}.txt`. 어느 쪽에서든 취소할 수 있다.
     fn export_active(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(tab) = self.tabs.get(self.active) else { return };
@@ -1209,6 +1225,14 @@ impl AppView {
             SftpEvent::Choose { title, lines, options, then } => {
                 let (view, then) = (view.clone(), then.clone());
                 this.choose_dialog(title.clone(), lines.clone(), options.clone(), Box::new(move |_, v, _, cx| view.update(cx, |view, cx| then.call(view, v, cx))), window, cx);
+            }
+            SftpEvent::Perms { title, mode, then } => {
+                let (view, then) = (view.clone(), then.clone());
+                this.perms_dialog(title.clone(), *mode, window, cx, move |_, m, _, cx| {
+                    if let Some(m) = m {
+                        view.update(cx, |v, cx| then.call(v, format!("{m:o}"), cx));
+                    }
+                });
             }
             SftpEvent::Prompt { title, label, initial, then } => {
                 let (view, then) = (view.clone(), then.clone());

@@ -33,6 +33,9 @@ pub struct EditCtx {
 pub enum SftpAct {
     Edit(String),
     Rename(String),
+    CopyPath,
+    Perms(String),
+    Props(String),
     Download,
     Delete,
     Mkdir,
@@ -64,6 +67,8 @@ pub enum SftpEvent {
     Choose { title: String, lines: Vec<String>, options: Vec<(String, String, Opt)>, then: Callback },
     /// 한 줄 입력. 확인하면 입력값으로 콜백을 부른다.
     Prompt { title: String, label: String, initial: String, then: Callback },
+    /// 권한 창. 적용하면 8진수 문자열로 콜백을 부른다.
+    Perms { title: String, mode: u32, then: Callback },
 }
 
 const FLASH_MS: u64 = 4000;
@@ -583,6 +588,67 @@ impl SftpView {
         });
     }
 
+    /// 선택한 항목들의 서버 경로를 클립보드에 넣는다 (여러 개면 줄마다 하나)
+    fn copy_paths(&mut self, cx: &mut Context<Self>) {
+        let items = self.selected_entries();
+        if items.is_empty() {
+            return;
+        }
+        let text = items.iter().map(|e| sftp::join(&self.path, &e.name)).collect::<Vec<_>>().join("\n");
+        cx.write_to_clipboard(gpui::ClipboardItem::new_string(text));
+        self.flash(t("sftp.pathCopied"), FLASH_MS, cx);
+    }
+
+    /// 크기, 수정한 날짜, 소유자, 그룹, 권한을 보여 준다
+    fn show_props(&mut self, name: String, cx: &mut Context<Self>) {
+        let Some(s) = self.sftp.clone() else { return };
+        let Some(is_dir) = self.entries.iter().find(|e| e.name == name).map(|e| e.is_dir) else { return };
+        let full = sftp::join(&self.path, &name);
+        self.io(async move { sftp::stat(&s, &full).await }, cx, move |this, res, cx| match res {
+            Err(e) => this.flash(t_args("sftp.error", &[("error", &e)]), 0, cx),
+            Ok(p) => {
+                let time = p
+                    .modified
+                    .and_then(|s| chrono::DateTime::from_timestamp(s as i64, 0))
+                    .map(|d| d.with_timezone(&chrono::Local).format("%Y-%m-%d %H:%M").to_string())
+                    .unwrap_or_default();
+                let lines = vec![
+                    t_args("sftp.propSize", &[("size", &human(p.size))]),
+                    t_args("sftp.propModified", &[("time", &time)]),
+                    t_args("sftp.propOwner", &[("owner", &p.owner)]),
+                    t_args("sftp.propGroup", &[("group", &p.group)]),
+                    t_args("sftp.propMode", &[("mode", &sftp::mode_string(p.mode, is_dir))]),
+                ];
+                cx.emit(SftpEvent::Choose { title: name, lines, options: vec![("ok".into(), t("common.ok"), Opt::Ok)], then: Callback::new(|_, _, _| {}) });
+            }
+        });
+    }
+
+    /// 권한 창을 띄우고, 적용하면 chmod 한 뒤 목록을 새로 읽는다 (파일 종류 비트와 특수 비트는 그대로 둔다)
+    fn edit_perms(&mut self, name: String, cx: &mut Context<Self>) {
+        let Some(s) = self.sftp.clone() else { return };
+        let full = sftp::join(&self.path, &name);
+        let target = full.clone();
+        self.io(async move { sftp::stat(&s, &target).await }, cx, move |this, res, cx| match res {
+            Err(e) => this.flash(t_args("sftp.error", &[("error", &e)]), 0, cx),
+            Ok(p) => {
+                let old = p.mode;
+                cx.emit(SftpEvent::Perms {
+                    title: t_args("sftp.permsTitle", &[("name", &name)]),
+                    mode: old & 0o7777,
+                    then: Callback::new(move |this, octal, cx| {
+                        let (Some(s), Some(new)) = (this.sftp.clone(), sftp::parse_octal(&octal)) else { return };
+                        let mode = (old & !0o7777) | new;
+                        this.io(async move { sftp::chmod(&s, &full, mode).await }, cx, |this, res, cx| match res {
+                            Ok(()) => this.refresh(Some(this.path.clone()), true, None, cx),
+                            Err(e) => this.flash(t_args("sftp.error", &[("error", &e)]), 0, cx),
+                        });
+                    }),
+                });
+            }
+        });
+    }
+
     /// 선택한 항목들을 지운다. 하나라도 실패하면 거기서 멈추고 원인을 알린다.
     fn remove_selected(&mut self, cx: &mut Context<Self>) {
         let items = self.selected_entries();
@@ -658,6 +724,9 @@ impl SftpView {
         match act {
             SftpAct::Edit(name) => self.edit_remote(name, cx),
             SftpAct::Rename(name) => self.rename_entry(name, cx),
+            SftpAct::CopyPath => self.copy_paths(cx),
+            SftpAct::Perms(name) => self.edit_perms(name, cx),
+            SftpAct::Props(name) => self.show_props(name, cx),
             SftpAct::Download => {
                 let items = self.selected_entries();
                 self.download_items(items, cx)
@@ -823,7 +892,12 @@ impl Render for SftpView {
                     if count == 1 {
                         items.push((t("sftp.rename"), SftpAct::Rename(menu_entry.name.clone())));
                     }
+                    items.push((t("sftp.copyPath"), SftpAct::CopyPath));
                     items.push((if count > 1 { t_args("sftp.downloadCount", &[("count", &count.to_string())]) } else { t("sftp.download") }, SftpAct::Download));
+                    if count == 1 {
+                        items.push((t("sftp.perms"), SftpAct::Perms(menu_entry.name.clone())));
+                        items.push((t("sftp.props"), SftpAct::Props(menu_entry.name.clone())));
+                    }
                     items.push((t("common.delete"), SftpAct::Delete));
                     // 현재 보고 있는 경로에 만들거나 올린다 (선택한 항목과 무관)
                     items.push((t("sftp.mkdir"), SftpAct::Mkdir));
