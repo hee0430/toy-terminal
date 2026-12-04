@@ -79,7 +79,8 @@ pub fn icon_element(icon: Option<&Icon>, fallback: &str, size: f32) -> AnyElemen
         Some(Icon::File { file }) => {
             if valid_file_name(file) {
                 if let Ok(dir) = dir() {
-                    return img(dir.join(file)).flex_none().w(px(size)).h(px(size)).into_any_element();
+                    // id가 있어야 GPUI가 움직이는 GIF의 다음 장면으로 넘어간다
+                    return img(dir.join(file)).flex_none().w(px(size)).h(px(size)).id(gpui::SharedString::from(format!("icon-{file}"))).into_any_element();
                 }
             }
         }

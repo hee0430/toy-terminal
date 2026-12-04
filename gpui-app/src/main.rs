@@ -2,6 +2,7 @@
 //! ToyTerm GPUI 앱: 시작 지점.
 mod admin;
 mod app;
+mod box_glyph;
 mod buffer;
 mod dialogs;
 mod edit;

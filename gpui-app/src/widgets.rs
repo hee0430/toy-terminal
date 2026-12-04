@@ -97,9 +97,12 @@ pub fn ok_button(id: impl Into<ElementId>, caption: impl Into<gpui::SharedString
     div().id(id).tab_index(0).px_3().py_1().rounded_sm().border_1().border_color(gpui::transparent_black()).cursor_pointer().text_size(px(13.)).text_color(rgb(0xffffff)).bg(rgb(c)).focus_visible(|s| s.border_color(rgb(accent()))).hover(|s| s.opacity(0.85)).child(caption.into())
 }
 
+/// 화면 글꼴: 기존 앱의 CSS(font: 13px "Segoe UI")와 같다. 지정하지 않으면 시스템 글꼴(한국어 Windows는 맑은 고딕)이 쓰여 글자 폭이 달라진다.
+pub const UI_FONT: &str = "Segoe UI";
+
 /// 대화상자 바깥 틀: 폭, 패널 배경, 1px 테두리, 둥근 모서리 8
 pub fn dialog_box(width: f32) -> Div {
-    div().w(px(width)).p_4().flex().flex_col().gap_2().rounded_lg().bg(rgb(panel_bg())).border_1().border_color(rgb(line())).text_color(rgb(text()))
+    div().font_family(UI_FONT).w(px(width)).p_4().flex().flex_col().gap_2().rounded_lg().bg(rgb(panel_bg())).border_1().border_color(rgb(line())).text_color(rgb(text()))
 }
 
 /// 체크 상자 + 글자 (눌러서 켜고 끈다)
@@ -114,7 +117,7 @@ pub struct Tip(gpui::SharedString);
 
 impl Render for Tip {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        div().px(px(8.)).py(px(4.)).rounded(px(4.)).bg(rgb(panel_bg())).border_1().border_color(rgb(line())).text_size(px(12.)).text_color(rgb(text())).child(self.0.clone())
+        div().font_family(UI_FONT).px(px(8.)).py(px(4.)).rounded(px(4.)).bg(rgb(panel_bg())).border_1().border_color(rgb(line())).text_size(px(12.)).text_color(rgb(text())).child(self.0.clone())
     }
 }
 
@@ -133,4 +136,9 @@ pub fn radio(id: impl Into<ElementId>, caption: impl Into<gpui::SharedString>, o
 /// 라벨 위, 입력창 아래로 쌓은 한 칸
 pub fn field(text: impl AsRef<str>, input: impl IntoElement) -> Div {
     div().flex().flex_col().gap_1().child(label(text.as_ref().to_string())).child(input)
+}
+
+/// 글자는 왼쪽, 입력칸은 오른쪽 220px (기존 dialog label: space-between, 입력 폭 220px)
+pub fn field_row(text: impl AsRef<str>, input: impl IntoElement) -> Div {
+    div().flex().flex_row().justify_between().items_center().gap_2().text_size(px(13.)).child(div().child(text.as_ref().to_string())).child(div().w(px(220.)).flex_none().child(input))
 }

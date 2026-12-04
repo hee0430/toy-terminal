@@ -8,7 +8,7 @@ use crate::icon_picker::{IconPicker, PickEvent};
 use crate::icons::{self, Icon};
 use crate::profiles::{Profile, parse_forward};
 use crate::text_field::{TextField, TextFieldEvent};
-use crate::widgets::{btn, btn_hover, button, cancel_button, checkbox, danger, dialog_box, field, hover, label, line, ok_button, panel_bg, text, text_dim};
+use crate::widgets::{btn, btn_hover, button, cancel_button, checkbox, danger, dialog_box, field_row, hover, label, line, ok_button, panel_bg, text, text_dim};
 
 pub enum FormEvent {
     /// 프로필, 새로 입력한 비밀번호(키 파일 암호, 비어 있으면 None), 저장된 비밀번호를 지울지
@@ -426,10 +426,10 @@ impl Render for ProfileForm {
         let wsl = self.kind == "wsl";
         let hint = |s: String| div().text_size(px(11.)).text_color(rgb(text_dim())).child(s);
 
-        let mut body = div().flex().flex_col().gap_2().child(field(t("profile.field.name"), self.name.clone()));
+        let mut body = div().flex().flex_col().gap(px(6.)).child(field_row(t("profile.field.name"), self.name.clone()));
 
         // 이미 만든 프로필은 종류를 바꿀 수 없다 (종류마다 필요한 항목이 달라 값이 섞이기 때문)
-        body = body.child(field(
+        body = body.child(field_row(
             t("profile.field.kind"),
             if self.editing {
                 div().px_2().py_1().rounded_sm().border_1().border_color(rgb(line())).opacity(0.6).text_size(px(13.)).child(self.kind_label())
@@ -439,7 +439,7 @@ impl Render for ProfileForm {
         ));
         if wsl {
             let opts = self.distros.iter().map(|d| (d.clone(), d.clone())).collect();
-            body = body.child(field(t("profile.field.distro"), self.select("distro".into(), Sel::Distro, self.distro.clone(), opts, cx)));
+            body = body.child(field_row(t("profile.field.distro"), self.select("distro".into(), Sel::Distro, self.distro.clone(), opts, cx)));
         }
         // 아이콘: 미리보기 + [변경]
         let default_emoji = if ssh { "🔐" } else { "💻" };
@@ -449,7 +449,6 @@ impl Render for ProfileForm {
                 .flex_row()
                 .justify_between()
                 .items_center()
-                .my_1()
                 .child(div().text_size(px(13.)).child(t("profile.field.icon")))
                 .child(
                     div()
@@ -470,18 +469,18 @@ impl Render for ProfileForm {
 
         if ssh {
             body = body
-                .child(field(t("profile.field.host"), self.host.clone()))
-                .child(field(t("profile.field.port"), self.port.clone()))
+                .child(field_row(t("profile.field.host"), self.host.clone()))
+                .child(field_row(t("profile.field.port"), self.port.clone()))
                 .child(checkbox("save-user", t("profile.field.saveUser"), self.save_user).on_click(cx.listener(|this, _, _, cx| {
                     this.save_user = !this.save_user;
                     cx.notify();
                 })));
             if self.save_user {
-                body = body.child(field(t("profile.field.user"), self.user.clone()));
+                body = body.child(field_row(t("profile.field.user"), self.user.clone()));
             }
             // 키를 쓰면 이 칸은 키 파일 암호
             let secret_label = if self.use_key { t("profile.field.secretKey") } else { t("profile.field.secret") };
-            body = body.child(field(secret_label, self.secret.clone())).child(hint(if self.has_saved { t("profile.secretSaved") } else { t("profile.secretHint") }));
+            body = body.child(field_row(secret_label, self.secret.clone())).child(hint(if self.has_saved { t("profile.secretSaved") } else { t("profile.secretHint") }));
             if self.has_saved {
                 body = body.child(checkbox("clear-secret", t("profile.secretClear"), self.clear_secret).on_click(cx.listener(|this, _, _, cx| {
                     this.clear_secret = !this.clear_secret;
@@ -494,7 +493,7 @@ impl Render for ProfileForm {
             })));
             if self.use_key {
                 let browse = button("browse-key", t("profile.browse"), false).on_click(cx.listener(|this, _, _, cx| this.browse_key(cx)));
-                body = body.child(field(t("profile.field.keyFile"), div().flex().flex_row().gap_2().child(div().flex_1().child(self.key_path.clone())).child(browse)));
+                body = body.child(field_row(t("profile.field.keyFile"), div().flex().flex_row().gap_2().child(div().flex_1().child(self.key_path.clone())).child(browse)));
             }
 
             // 포트 포워딩: 머리줄(제목 + ? + 추가), 도움말(? 를 눌렀을 때만), 행 목록

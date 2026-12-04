@@ -26,7 +26,7 @@ struct DraggedNode(String, String);
 
 impl Render for TabGhost {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        div().px_3().py_1().bg(rgb(tab_active_bg())).border_1().border_color(rgb(accent())).text_size(px(13.)).text_color(rgb(text())).child(self.0.clone())
+        div().font_family(crate::widgets::UI_FONT).px_3().py_1().bg(rgb(tab_active_bg())).border_1().border_color(rgb(accent())).text_size(px(13.)).text_color(rgb(text())).child(self.0.clone())
     }
 }
 
@@ -1809,6 +1809,7 @@ impl Render for AppView {
         let content = div().flex().flex_row().flex_1().min_h_0().child(self.sidebar(ssh_active, cx)).child(content);
 
         div()
+            .font_family(crate::widgets::UI_FONT)
             .relative()
             .size_full()
             .flex()

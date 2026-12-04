@@ -1211,9 +1211,12 @@ impl gpui::Element for TerminalElement {
             (look.settings.font_family.clone(), look.settings.font_size as f32, look.palette.clone(), look.settings.highlight.clone())
         };
         let font_size = px(size_pt);
-        let line_h = px((size_pt * 1.4).round());
         let base_font: Font = font(if family.is_empty() { "Cascadia Mono".to_string() } else { family });
         let font_id = window.text_system().resolve_font(&base_font);
+        // 줄 높이: xterm처럼 글꼴의 글자 높이(위+아래)를 화면 점 단위로 올림한다
+        let scale = window.scale_factor();
+        let glyph_h = f32::from(window.text_system().ascent(font_id, font_size)) + f32::from(window.text_system().descent(font_id, font_size)).abs();
+        let line_h = px((glyph_h * scale).ceil() / scale);
         let cell_w = window
             .text_system()
             .advance(font_id, font_size, 'M')
@@ -1323,6 +1326,23 @@ impl gpui::Element for TerminalElement {
             let underlined = cell.flags.intersects(Flags::ALL_UNDERLINES);
             let struck = cell.flags.contains(Flags::STRIKEOUT);
             if (cell.c != ' ' || underlined || struck) && !cell.flags.contains(Flags::HIDDEN) {
+                // 박스 그리기·블록 문자는 글꼴 대신 사각형으로 직접 그린다 (칸마다 빈틈 없이 이어진다)
+                let snap = |v: Pixels| (f32::from(v) * scale).round() as i32;
+                if let Some(dr) = crate::box_glyph::draw(
+                    cell.c,
+                    snap(origin.x),
+                    snap(origin.y),
+                    snap(origin.x + cell_w),
+                    snap(origin.y + line_h),
+                    (scale.round() as i32).max(1),
+                ) {
+                    let color = Hsla { a: fg.a * dr.alpha, ..fg };
+                    for (l, t, r, b) in dr.rects {
+                        let (l, t, r, b) = (l as f32 / scale, t as f32 / scale, r as f32 / scale, b as f32 / scale);
+                        window.paint_quad(fill(Bounds::new(point(px(l), px(t)), size(px(r - l), px(b - t))), color));
+                    }
+                    continue;
+                }
                 let text: String = cell.c.to_string();
                 let run = TextRun {
                     len: text.len(),
