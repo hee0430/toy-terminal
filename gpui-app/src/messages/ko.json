@@ -334,6 +334,12 @@
     "confirm": "'{name}' 을(를) 삭제할까요?",
     "confirmWithChildren": "'{name}' (하위 {count}개 프로필 포함) 을(를) 삭제할까요?"
   },
+  "update": {
+    "available": "새 버전 {version}이(가) 있습니다. 지금 업데이트할까요? 설치하는 동안 앱이 다시 시작됩니다.",
+    "install": "업데이트",
+    "downloading": "업데이트를 내려받는 중...",
+    "failed": "업데이트하지 못했습니다: {error}"
+  },
   "folder": {
     "newTitle": "새 폴더",
     "renameTitle": "폴더 이름 변경"

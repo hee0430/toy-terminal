@@ -25,6 +25,7 @@ mod settings_form;
 mod single;
 mod ssh;
 mod terminal;
+mod update;
 mod text_field;
 mod widgets;
 

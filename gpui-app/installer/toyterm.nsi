@@ -39,6 +39,30 @@ VIAddVersionKey "ProductName" "ToyTerm"
 VIAddVersionKey "FileVersion" "${VERSION}"
 VIAddVersionKey "FileDescription" "ToyTerm 설치"
 
+; 앱이 켜져 있으면(자동 업데이트로 실행된 경우 앱이 곧 끝난다) 파일이 풀릴 때까지 최대 20초 기다린다
+Function .onInit
+  StrCpy $0 0
+  wait:
+  IfFileExists "$INSTDIR\ToyTerm.exe" 0 done
+  ClearErrors
+  FileOpen $1 "$INSTDIR\ToyTerm.exe" a
+  IfErrors 0 free
+  IntOp $0 $0 + 1
+  IntCmp $0 40 done 0 done
+  Sleep 500
+  Goto wait
+  free:
+  FileClose $1
+  done:
+FunctionEnd
+
+; 조용한 설치(자동 업데이트)가 끝나면 앱을 다시 실행한다
+Function .onInstSuccess
+  IfSilent 0 skip
+  Exec '"$INSTDIR\ToyTerm.exe"'
+  skip:
+FunctionEnd
+
 Section "ToyTerm"
   SetOutPath "$INSTDIR"
   File "/oname=ToyTerm.exe" "${EXE}"

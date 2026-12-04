@@ -220,7 +220,49 @@ impl AppView {
             Some(params) => view.open_ssh(params.host.clone(), params, None, window, cx),
             None => {}
         }
+        view.check_update(window, cx);
         view
+    }
+
+    /// 시작할 때 한 번 새 버전을 확인한다. 설치형만 대상이고, 확인 단계의 실패(오프라인 등)는 조용히 넘긴다.
+    fn check_update(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !crate::update::is_installed() {
+            return;
+        }
+        let job = crate::ssh::runtime().spawn(crate::update::check());
+        cx.spawn_in(window, async move |this, cx| {
+            let Ok(Ok(Some(found))) = job.await else { return };
+            let _ = this.update_in(cx, |this, window, cx| {
+                // 다른 창이 떠 있으면 방해하지 않고 이번에는 넘긴다
+                if this.modal.is_some() {
+                    return;
+                }
+                let msg = t_args("update.available", &[("version", &found.version)]);
+                this.confirm(msg, t("update.install"), Box::new(move |this, _, cx| this.install_update(found, cx)), window, cx);
+            });
+        })
+        .detach();
+    }
+
+    /// 승인한 뒤: 내려받아 설치 프로그램을 실행하고 앱을 끝낸다. 실패하면 알린다.
+    fn install_update(&mut self, found: crate::update::Available, cx: &mut Context<Self>) {
+        self.status = Some(t("update.downloading"));
+        cx.notify();
+        let job = crate::ssh::runtime().spawn(async move { crate::update::download_and_launch(&found).await });
+        cx.spawn(async move |this, cx| {
+            match job.await.unwrap_or_else(|e| Err(e.to_string())) {
+                Ok(()) => {
+                    let _ = cx.update(|cx| cx.quit());
+                }
+                Err(e) => {
+                    let _ = this.update(cx, |this, cx| {
+                        this.status = Some(t_args("update.failed", &[("error", &e)]));
+                        cx.notify();
+                    });
+                }
+            }
+        })
+        .detach();
     }
 
     fn open_profile(&mut self, p: &Profile, window: &mut Window, cx: &mut Context<Self>) {

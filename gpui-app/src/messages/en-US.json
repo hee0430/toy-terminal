@@ -334,6 +334,12 @@
     "confirm": "Delete '{name}'?",
     "confirmWithChildren": "Delete '{name}' (including {count} profiles inside)?"
   },
+  "update": {
+    "available": "Version {version} is available. Update now? The app restarts during the installation.",
+    "install": "Update",
+    "downloading": "Downloading the update...",
+    "failed": "Could not update: {error}"
+  },
   "folder": {
     "newTitle": "New folder",
     "renameTitle": "Rename folder"
