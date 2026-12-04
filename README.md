@@ -81,6 +81,18 @@ cargo run --release                  # 실행
 .\installer\publish.ps1 -Notes "..." # 빌드, 서명, GitHub 릴리즈 올리기 (서명 키 암호를 먼저 묻는다)
 ```
 
+gpui의 의존성(Zed의 GPUI 포함)은 `gpui/vendor/`에 소스째 보관되어 있어서, GitHub나 crates.io에 접속하지 않아도 빌드됩니다 (`gpui/.cargo/config.toml`이 이 폴더를 가리킵니다). `vendor/`의 파일은 내용이 한 글자만 바뀌어도 빌드가 실패하므로 직접 고치지 마세요.
+
+의존성을 바꿀 때(보안 패치로 라이브러리를 올리거나 새로 추가할 때)는 `gpui` 폴더에서 다음 순서로 합니다.
+
+```powershell
+cargo update -p 라이브러리이름        # 특정 라이브러리만 올리기 (Cargo.toml을 고쳤다면 생략)
+Remove-Item -Recurse -Force vendor
+cargo vendor --locked vendor         # 새로 받아서 보관
+```
+
+그다음 크기를 줄이는 정리(`tests`, `benches`, `examples` 삭제와 체크섬 갱신)를 다시 해야 합니다. 정리를 건너뛰어도 빌드는 되고 용량만 늘어납니다. 바꾼 뒤에는 `cargo build --release`가 되는지 확인하고 `vendor/` 변경을 함께 커밋하세요.
+
 **tauri** (Node.js, Rust, MSVC 툴체인, WebView2 필요)
 
 ```bash

@@ -81,6 +81,18 @@ cargo run --release                  # run
 .\installer\publish.ps1 -Notes "..." # build, sign, and publish a GitHub release (asks for the signing key password first)
 ```
 
+The gpui dependencies (including Zed's GPUI) are kept as source in `gpui/vendor/`, so the build works without access to GitHub or crates.io (`gpui/.cargo/config.toml` points to this folder). Do not edit files in `vendor/`: changing even one character makes the build fail.
+
+To change dependencies (upgrading a library for a security fix, or adding one), run these in the `gpui` folder:
+
+```powershell
+cargo update -p library-name         # upgrade one library (skip if you edited Cargo.toml)
+Remove-Item -Recurse -Force vendor
+cargo vendor --locked vendor         # fetch and keep a fresh copy
+```
+
+Then redo the size reduction (delete `tests`, `benches`, `examples` and update the checksums). Skipping it still builds; it only costs disk space. After the change, confirm `cargo build --release` works and commit the `vendor/` changes together.
+
 **tauri** (requires Node.js, Rust, the MSVC toolchain, and WebView2)
 
 ```bash
