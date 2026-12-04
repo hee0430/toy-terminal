@@ -797,7 +797,7 @@ impl SettingsForm {
     /// 항목마다 제목(settings.help.<이름>.title)과 줄 단위 본문(settings.help.<이름>.body)을 보여 준다.
     fn help_page(&self) -> Div {
         let mut d = div().flex().flex_col().gap_1();
-        for s in ["connect", "tabs", "terminal", "sidebar", "tools", "data"] {
+        for s in ["connect", "tabs", "terminal", "sidebar", "tools", "data", "update"] {
             d = d.child(Self::heading(t(&format!("settings.help.{s}.title"))).mt_2());
             d = d.children(t(&format!("settings.help.{s}.body")).lines().map(|l| div().text_size(px(11.)).child(format!("• {l}"))).collect::<Vec<_>>());
         }

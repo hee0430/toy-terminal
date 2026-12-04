@@ -109,7 +109,7 @@
       },
       "tabs": {
         "title": "탭과 분할 화면",
-        "body": "탭을 우클릭하면 이름 바꾸기, 분할 화면, 동시 입력, 모든 탭 닫기를 쓸 수 있습니다.\n탭을 끌어서 순서를 바꿉니다.\n분할 화면은 최대 4개이고, 경계를 끌어 크기를 조절합니다."
+        "body": "탭을 우클릭하면 이름 바꾸기, 파일로 저장, 분할 화면, 동시 입력, 모든 탭 닫기를 쓸 수 있습니다.\n파일로 저장은 터미널 내용(스크롤백 포함)의 마지막 N줄(기본 1000) 또는 전체를 텍스트 파일로 저장합니다.\n탭을 끌어서 순서를 바꿉니다.\n분할 화면은 최대 4개이고, 경계를 끌어 크기를 조절합니다."
       },
       "terminal": {
         "title": "터미널",
@@ -117,15 +117,19 @@
       },
       "sidebar": {
         "title": "왼쪽 패널",
-        "body": "세로 탭(세션, SFTP, AI)을 다시 누르면 패널이 접히고, 접힌 상태에서 누르면 펼쳐집니다.\n패널 경계를 끌면 폭이 바뀌고, 더블클릭하면 기본 폭으로 돌아갑니다."
+        "body": "세로 탭(세션, SFTP)을 다시 누르면 패널이 접히고, 접힌 상태에서 누르면 펼쳐집니다.\n패널 경계를 끌면 폭이 바뀌고, 더블클릭하면 기본 폭으로 돌아갑니다."
       },
       "tools": {
-        "title": "SFTP와 AI 도우미",
-        "body": "SFTP는 SSH 탭에서만 쓸 수 있고, 탐색기에서 파일을 끌어 놓아 올립니다.\nAI 도우미는 설정 > AI에서 OpenAI 호환 서버를 연결해야 쓸 수 있습니다. 질문과 터미널 내용은 그 서버로 전송됩니다."
+        "title": "SFTP",
+        "body": "SFTP는 SSH 탭에서만 쓸 수 있고, 탐색기에서 파일을 끌어 놓아 올립니다.\n파일이나 빈 곳을 우클릭하면 편집, 이름 변경(F2), 경로 복사, 권한, 속성 등을 쓸 수 있습니다.\n'터미널 위치 따라가기'를 켜면 터미널에서 이동한 폴더를 SFTP 패널이 따라갑니다.\n편집 프로그램과 더블클릭 동작은 설정 > SFTP에서 바꿉니다."
       },
       "data": {
         "title": "저장되는 파일",
-        "body": "실행 파일과 같은 폴더에 저장됩니다.\nprofiles.json(세션 목록), settings.json(설정), known_hosts.json(서버 지문), secrets.json(암호화한 비밀번호)\n마스터 비밀번호는 어디에도 저장되지 않아서 잊으면 복구할 수 없습니다."
+        "body": "실행 파일과 같은 폴더에 저장됩니다.\nprofiles.json(세션 목록), settings.json(설정), known_hosts.json(서버 지문), secrets.json(암호화한 비밀번호)\n설정 > 일반의 '데이터 폴더 열기'로 이 폴더를 열 수 있습니다. 다른 PC로 옮길 때는 이 파일들을 함께 복사하세요.\n마스터 비밀번호는 어디에도 저장되지 않아서 잊으면 복구할 수 없습니다."
+      },
+      "update": {
+        "title": "업데이트",
+        "body": "설치 파일로 설치한 경우, 시작할 때 새 버전을 확인하고 있으면 업데이트할지 묻습니다.\n업데이트하면 앱이 잠시 종료되었다가 새 버전으로 다시 실행됩니다.\n포터블 실행 파일은 자동 업데이트가 없으니 새 파일을 받아 쓰세요."
       }
     },
     "about": {
@@ -133,7 +137,7 @@
       "copy": "복사",
       "copied": "복사됨",
       "components": "포함된 오픈소스",
-      "componentsList": "Tauri — 앱 틀\nxterm.js — 터미널 화면\nrussh, russh-sftp — SSH, SFTP\nportable-pty — 로컬 셸(ConPTY)\nFont Awesome Free — 아이콘\niTerm2-Color-Schemes — 색상 구성\nJetBrains Mono — 글꼴\nCascadia Mono — 글꼴\nD2Coding — 글꼴"
+      "componentsList": "GPUI (Zed) — 화면 그리기\nalacritty_terminal — 터미널 엔진\nrussh, russh-sftp — SSH, SFTP\nportable-pty — 로컬 셸(ConPTY)\nArgon2, AES-GCM — 비밀번호 암호화\nFont Awesome Free — 아이콘\niTerm2-Color-Schemes — 색상 구성\nJetBrains Mono — 글꼴\nCascadia Mono — 글꼴\nD2Coding — 글꼴"
     },
     "font": {
       "heading": "터미널 글꼴",

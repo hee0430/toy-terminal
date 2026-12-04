@@ -109,7 +109,7 @@
       },
       "tabs": {
         "title": "Tabs and split view",
-        "body": "Right-click a tab to rename it, use split view or simultaneous input, or close all tabs.\nDrag tabs to reorder them.\nSplit view holds up to 4 sessions; drag the borders to resize."
+        "body": "Right-click a tab to rename it, save to file, use split view or simultaneous input, or close all tabs.\nSave to file writes the last N lines (default 1000) or all of the terminal contents, scrollback included, to a text file.\nDrag tabs to reorder them.\nSplit view holds up to 4 sessions; drag the borders to resize."
       },
       "terminal": {
         "title": "Terminal",
@@ -117,15 +117,19 @@
       },
       "sidebar": {
         "title": "Left panel",
-        "body": "Click the active vertical tab (Sessions, SFTP, AI) again to collapse the panel; click any tab to expand it.\nDrag the panel border to resize it, or double-click it to restore the default width."
+        "body": "Click the active vertical tab (Sessions, SFTP) again to collapse the panel; click any tab to expand it.\nDrag the panel border to resize it, or double-click it to restore the default width."
       },
       "tools": {
-        "title": "SFTP and AI assistant",
-        "body": "SFTP works only in SSH tabs; drag files from Explorer to upload.\nThe AI assistant needs an OpenAI-compatible server connected in Settings > AI. Your questions and terminal content are sent to that server."
+        "title": "SFTP",
+        "body": "SFTP works only in SSH tabs; drag files from Explorer to upload.\nRight-click a file or empty space for edit, rename (F2), copy path, permissions, properties, and more.\nTurn on 'Follow terminal location' and the SFTP panel follows the folder you change to in the terminal.\nChange the editor program and the double-click behavior in Settings > SFTP."
       },
       "data": {
         "title": "Stored files",
-        "body": "Stored next to the executable.\nprofiles.json (sessions), settings.json (settings), known_hosts.json (server fingerprints), secrets.json (encrypted passwords)\nThe master password is stored nowhere, so it cannot be recovered if forgotten."
+        "body": "Stored next to the executable.\nprofiles.json (sessions), settings.json (settings), known_hosts.json (server fingerprints), secrets.json (encrypted passwords)\nOpen this folder with 'Open data folder' in Settings > General. When moving to another PC, copy these files together.\nThe master password is stored nowhere, so it cannot be recovered if forgotten."
+      },
+      "update": {
+        "title": "Updates",
+        "body": "If you installed with the installer, the app checks for a new version at startup and asks whether to update.\nWhile updating, the app closes briefly and restarts as the new version.\nThe portable executable has no automatic update; download the new file instead."
       }
     },
     "about": {
@@ -133,7 +137,7 @@
       "copy": "Copy",
       "copied": "Copied",
       "components": "Open-source components",
-      "componentsList": "Tauri — app framework\nxterm.js — terminal view\nrussh, russh-sftp — SSH, SFTP\nportable-pty — local shells (ConPTY)\nFont Awesome Free — icons\niTerm2-Color-Schemes — color schemes\nJetBrains Mono — font\nCascadia Mono — font\nD2Coding — font"
+      "componentsList": "GPUI (Zed) — UI rendering\nalacritty_terminal — terminal engine\nrussh, russh-sftp — SSH, SFTP\nportable-pty — local shells (ConPTY)\nArgon2, AES-GCM — password encryption\nFont Awesome Free — icons\niTerm2-Color-Schemes — color schemes\nJetBrains Mono — font\nCascadia Mono — font\nD2Coding — font"
     },
     "font": {
       "heading": "Terminal font",
