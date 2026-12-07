@@ -1,0 +1,45 @@
+[dependencies.lazy_static]
+version = "1"
+
+[dependencies.libc]
+version = "0.2"
+
+[dependencies.serde]
+optional = true
+version = "1.0"
+
+[dependencies.serde_derive]
+optional = true
+version = "1.0"
+
+[dependencies.winapi]
+features = ["dwrite", "dwrite_1", "dwrite_3", "winnt", "unknwnbase", "libloaderapi", "winnls"]
+version = "0.3.6"
+
+[dependencies.wio]
+version = "0.2"
+
+[features]
+default = ["serde_serialization"]
+serde_serialization = ["serde", "serde_derive"]
+
+[lib]
+path = "src/lib.rs"
+
+[package]
+authors = ["The Servo Project Developers", "Vladimir Vukicevic <vladimir@pobox.com>"]
+autobenches = false
+autobins = false
+autoexamples = false
+autolib = false
+autotests = false
+description = "Lightweight binding to DirectWrite."
+edition = "2018"
+license = "MPL-2.0"
+name = "dwrote"
+readme = "README.md"
+repository = "https://github.com/servo/dwrote-rs"
+version = "0.11.5"
+
+[package.metadata.docs.rs]
+targets = ["x86_64-pc-windows-msvc"]

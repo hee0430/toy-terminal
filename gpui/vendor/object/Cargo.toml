@@ -1,0 +1,109 @@
+[dependencies.alloc]
+optional = true
+package = "rustc-std-workspace-alloc"
+version = "1.0.0"
+
+[dependencies.core]
+optional = true
+package = "rustc-std-workspace-core"
+version = "1.0.0"
+
+[dependencies.crc32fast]
+default-features = false
+optional = true
+version = "1.2"
+
+[dependencies.flate2]
+optional = true
+version = "1"
+
+[dependencies.hashbrown]
+default-features = false
+features = ["default-hasher"]
+optional = true
+version = "0.17.0"
+
+[dependencies.indexmap]
+default-features = false
+optional = true
+version = "2.14"
+
+[dependencies.memchr]
+default-features = false
+version = "2.4.1"
+
+[dependencies.ruzstd]
+optional = true
+version = "0.9.0"
+
+[dependencies.wasmparser]
+default-features = false
+optional = true
+version = "0.255.0"
+
+[features]
+all = ["read", "write", "build", "std", "compression", "names", "wasm"]
+archive = []
+build = ["build_core", "write_std", "elf"]
+build_core = ["read_core", "write_core"]
+cargo-all = []
+coff = []
+compression = ["dep:flate2", "dep:ruzstd", "std"]
+default = ["read", "compression"]
+doc = ["all"]
+elf = []
+goff = []
+macho = []
+names = []
+pe = ["coff"]
+read = ["read_core", "archive", "coff", "elf", "macho", "pe", "xcoff"]
+read_core = []
+rustc-dep-of-std = ["core", "alloc", "memchr/rustc-dep-of-std"]
+std = ["memchr/std"]
+unaligned = []
+unstable = []
+unstable-all = ["all", "unstable", "goff"]
+wasm = ["dep:wasmparser"]
+write = ["write_std", "coff", "elf", "macho", "pe", "xcoff"]
+write_core = ["dep:crc32fast", "dep:indexmap", "dep:hashbrown"]
+write_std = ["write_core", "std", "indexmap?/std", "crc32fast?/std"]
+xcoff = []
+
+[lib]
+path = "src/lib.rs"
+
+[lints.clippy]
+collapsible_else_if = "allow"
+collapsible_if = "allow"
+collapsible_match = "allow"
+comparison_chain = "allow"
+field_reassign_with_default = "allow"
+manual_flatten = "allow"
+match_like_matches_macro = "allow"
+needless_lifetimes = "allow"
+result_unit_err = "allow"
+should_implement_trait = "allow"
+single_match = "allow"
+type_complexity = "allow"
+uninlined_format_args = "allow"
+
+[package]
+autobenches = false
+autobins = false
+autoexamples = false
+autolib = false
+autotests = false
+description = "A unified interface for reading and writing object file formats."
+edition = "2024"
+include = ["/Cargo.toml", "/CHANGELOG.md", "/README.md", "/LICENSE-APACHE", "/LICENSE-MIT", "/src", "/tests"]
+keywords = ["object", "elf", "mach-o", "pe", "coff"]
+license = "Apache-2.0 OR MIT"
+name = "object"
+readme = "README.md"
+repository = "https://github.com/gimli-rs/object"
+resolver = "2"
+rust-version = "1.85"
+version = "0.40.0"
+
+[package.metadata.docs.rs]
+features = ["doc"]

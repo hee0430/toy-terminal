@@ -1,1 +1,4 @@
 target/
+
+# vendor/ 는 의존성 소스를 그대로 보관하는 곳이라 위의 규칙(target/, dist/, logs/ 등)에 걸린 파일도 모두 포함한다.
+!/vendor/**

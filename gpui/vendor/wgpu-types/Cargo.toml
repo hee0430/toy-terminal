@@ -1,0 +1,110 @@
+[dependencies.bitflags]
+version = "2.9"
+
+[dependencies.bytemuck]
+features = ["extern_crate_alloc", "min_const_generics", "derive"]
+version = "1.22"
+
+[dependencies.exhaust]
+optional = true
+version = "0.2"
+
+[dependencies.log]
+version = "0.4.29"
+
+[dependencies.macro_rules_attribute]
+version = "0.2"
+
+[dependencies.naga-types]
+features = []
+path = '..\naga-types'
+version = "30.0.0"
+
+[dependencies.raw-window-handle]
+default-features = false
+version = "0.6.2"
+
+[dependencies.serde]
+default-features = false
+features = ["alloc", "derive"]
+optional = true
+version = "1.0.225"
+
+[dependencies.static_assertions]
+version = "1.1"
+
+[dev-dependencies.exhaust]
+version = "0.2"
+
+[dev-dependencies.hashbrown]
+default-features = false
+features = ["default-hasher", "inline-more"]
+version = "0.17"
+
+[dev-dependencies.serde]
+default-features = false
+features = ["derive"]
+version = "1.0.225"
+
+[dev-dependencies.serde_json]
+version = "1.0.143"
+
+[features]
+counters = []
+default = ["std"]
+exhaust = ["dep:exhaust"]
+fragile-send-sync-non-atomic-wasm = []
+serde = ["dep:serde", "bitflags/serde", "naga-types/serialize", "naga-types/deserialize"]
+std = ["js-sys?/std", "web-sys?/std", "naga-types/std"]
+strict_asserts = []
+trace = ["std", "serde/std"]
+web = ["dep:js-sys", "dep:web-sys"]
+
+[lib]
+path = "src/lib.rs"
+
+[lints.clippy]
+alloc_instead_of_core = "warn"
+std_instead_of_alloc = "warn"
+std_instead_of_core = "warn"
+
+[lints.rust]
+missing_debug_implementations = "warn"
+
+[lints.rust.unexpected_cfgs]
+check-cfg = ["cfg(web_sys_unstable_apis)"]
+level = "warn"
+priority = 0
+
+[package]
+autobenches = false
+autobins = false
+autoexamples = false
+autolib = false
+autotests = false
+description = "Common types and utilities for wgpu, the cross-platform, safe, pure-rust graphics API"
+edition = "2021"
+homepage = "https://wgpu.rs/"
+keywords = ["graphics"]
+license = "MIT OR Apache-2.0"
+name = "wgpu-types"
+readme = false
+repository = "https://github.com/gfx-rs/wgpu"
+rust-version = "1.87"
+version = "30.0.0"
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]
+targets = ["x86_64-unknown-linux-gnu", "x86_64-apple-darwin", "x86_64-pc-windows-msvc", "wasm32-unknown-unknown"]
+
+[target.'cfg(target_family = "wasm")'.dependencies.js-sys]
+default-features = false
+optional = true
+version = "0.3.104"
+
+[target.'cfg(target_family = "wasm")'.dependencies.web-sys]
+default-features = false
+features = ["ImageBitmap", "ImageData", "HtmlImageElement", "HtmlVideoElement", "HtmlCanvasElement", "OffscreenCanvas", "VideoFrame"]
+optional = true
+version = "0.3.104"

@@ -1,0 +1,189 @@
+[build-dependencies.cfg_aliases]
+version = "0.2.2"
+
+[dependencies.arbitrary]
+features = ["derive"]
+optional = true
+version = "1.4.2"
+
+[dependencies.arrayvec]
+default-features = false
+version = "0.7.1"
+
+[dependencies.bit-set]
+default-features = false
+version = "0.11"
+
+[dependencies.bitflags]
+version = "2.9"
+
+[dependencies.cfg-if]
+version = "1"
+
+[dependencies.codespan-reporting]
+default-features = false
+version = "0.13"
+
+[dependencies.half]
+default-features = false
+features = ["num-traits"]
+version = "2.5"
+
+[dependencies.hashbrown]
+default-features = false
+features = ["default-hasher", "inline-more"]
+version = "0.17"
+
+[dependencies.indexmap]
+default-features = false
+version = "2.11.4"
+
+[dependencies.libm]
+default-features = false
+version = "0.2.6"
+
+[dependencies.log]
+version = "0.4.29"
+
+[dependencies.naga-types]
+path = '..\naga-types'
+version = "30.0.0"
+
+[dependencies.num-traits]
+default-features = false
+version = "0.2.16"
+
+[dependencies.once_cell]
+default-features = false
+features = ["alloc", "race"]
+version = "1.21"
+
+[dependencies.petgraph]
+default-features = false
+optional = true
+version = "0.8"
+
+[dependencies.pp-rs]
+optional = true
+version = "0.2.1"
+
+[dependencies.rustc-hash]
+default-features = false
+version = "1.1"
+
+[dependencies.serde]
+default-features = false
+features = ["alloc", "derive"]
+optional = true
+version = "1.0.225"
+
+[dependencies.spirv]
+optional = true
+version = "0.4"
+
+[dependencies.thiserror]
+default-features = false
+version = "2.0.12"
+
+[dependencies.unicode-ident]
+optional = true
+version = "1.0.5"
+
+[dev-dependencies.bytemuck]
+features = ["extern_crate_alloc", "min_const_generics"]
+version = "1.22"
+
+[dev-dependencies.diff]
+version = "0.1"
+
+[dev-dependencies.env_logger]
+default-features = false
+features = ["humantime"]
+version = "0.11"
+
+[dev-dependencies.hashbrown]
+default-features = false
+features = ["default-hasher", "inline-more", "serde"]
+version = "0.17"
+
+[dev-dependencies.hlsl-snapshots]
+path = "hlsl-snapshots"
+
+[dev-dependencies.itertools]
+version = "0.15"
+
+[dev-dependencies.naga-test]
+path = '..\naga-test'
+
+[dev-dependencies.ron]
+version = "0.12"
+
+[dev-dependencies.rspirv]
+version = "0.13"
+
+[dev-dependencies.serde]
+default-features = false
+features = ["default", "derive"]
+version = "1.0.225"
+
+[dev-dependencies.spirv]
+version = "0.4"
+
+[dev-dependencies.strum]
+default-features = false
+features = ["derive"]
+version = "0.28"
+
+[dev-dependencies.walkdir]
+version = "2.3"
+
+[features]
+arbitrary = ["dep:arbitrary", "bitflags/arbitrary", "half/arbitrary", "half/std", "naga-types/arbitrary"]
+default = []
+deserialize = ["dep:serde", "bitflags/serde", "half/serde", "hashbrown/serde", "naga-types/deserialize"]
+dot-out = []
+fs = []
+glsl-in = ["dep:pp-rs"]
+glsl-out = []
+hlsl-out = []
+hlsl-out-if-target-windows = []
+msl-out = []
+msl-out-if-target-apple = []
+serialize = ["dep:serde", "bitflags/serde", "half/serde", "hashbrown/serde", "naga-types/serialize"]
+spv-in = ["dep:petgraph", "petgraph/graphmap", "dep:spirv"]
+spv-out = ["dep:spirv"]
+stderr = ["codespan-reporting/std"]
+termcolor = ["codespan-reporting/termcolor"]
+wgsl-in = ["dep:unicode-ident"]
+wgsl-out = []
+
+[lib]
+path = "src/lib.rs"
+
+[lints.clippy]
+alloc_instead_of_core = "warn"
+std_instead_of_alloc = "warn"
+std_instead_of_core = "warn"
+
+[lints.rust]
+missing_debug_implementations = "warn"
+
+[package]
+autobenches = false
+autobins = false
+autoexamples = false
+autolib = false
+autotests = false
+description = "Shader translator and validator. Part of the wgpu project"
+edition = "2021"
+exclude = ["bin/**/*", "tests/**/*", "Cargo.lock", "target/**/*"]
+keywords = ["shader", "SPIR-V", "GLSL", "MSL"]
+license = "MIT OR Apache-2.0"
+name = "naga"
+readme = "README.md"
+repository = "https://github.com/gfx-rs/wgpu"
+rust-version = "1.87"
+version = "30.0.0"
+
+[package.metadata.docs.rs]
+all-features = true

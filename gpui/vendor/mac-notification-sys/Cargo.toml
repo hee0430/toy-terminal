@@ -1,0 +1,47 @@
+[build-dependencies.cc]
+version = "1.2"
+
+[dependencies.log]
+version = "0.4"
+
+[dependencies.objc2]
+version = "0.6"
+
+[dependencies.objc2-foundation]
+version = "0.3"
+
+[dependencies.time]
+version = "0.3"
+
+[dependencies.uuid]
+features = ["v4"]
+version = "1"
+
+[dev-dependencies.env_logger]
+version = "0.11"
+
+[lib]
+path = "src/lib.rs"
+
+[package]
+authors = ["Felix Döring <development@felixdoering.com>", "Hendrik Sollich <hendrik@hoodie.de>"]
+autobenches = false
+autobins = false
+autoexamples = false
+autolib = false
+autotests = false
+description = "Thin wrapper around macOS Notifications."
+documentation = "https://docs.rs/mac-notification-sys/latest/mac_notification_sys/"
+edition = "2024"
+homepage = "https://github.com/h4llow3En/mac-notification-sys"
+include = ["Cargo.toml", "build.rs", "objc/*", "src/*.rs", "tests/*.rs"]
+keywords = ["notification", "masOS", "osx", "notify"]
+license = "MIT/Apache-2.0"
+name = "mac-notification-sys"
+readme = "README.md"
+repository = "https://github.com/h4llow3En/mac-notification-sys"
+rust-version = "1.85"
+version = "0.6.15"
+
+[package.metadata.docs.rs]
+targets = ["aarch64-apple-darwin"]

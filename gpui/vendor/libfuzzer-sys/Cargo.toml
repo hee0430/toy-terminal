@@ -1,0 +1,37 @@
+[build-dependencies.cc]
+features = ["parallel"]
+version = "1.0.83"
+
+[dependencies.arbitrary]
+version = "1"
+
+[dev-dependencies.flate2]
+version = "1.1"
+
+[dev-dependencies.rand]
+default-features = false
+version = "0.10"
+
+[features]
+arbitrary-derive = ["arbitrary/derive"]
+default = ["link_libfuzzer"]
+link_libfuzzer = []
+
+[lib]
+path = "src/lib.rs"
+
+[package]
+authors = ["The rust-fuzz Project Developers"]
+autobenches = false
+autobins = false
+autoexamples = false
+autolib = false
+autotests = false
+description = "A wrapper around LLVM's libFuzzer runtime."
+edition = "2018"
+exclude = [".github", "ci", "libfuzzer/CMakeLists.txt", "libfuzzer/build.sh", "libfuzzer/scripts/unbalanced_allocs.py", "libfuzzer/standalone/StandaloneFuzzTargetMain.c", "libfuzzer/tests/CMakeLists.txt", "rust-toolchain", "update-libfuzzer.sh"]
+license = "(MIT OR Apache-2.0) AND NCSA"
+name = "libfuzzer-sys"
+readme = "README.md"
+repository = "https://github.com/rust-fuzz/libfuzzer"
+version = "0.4.13"

@@ -1,0 +1,60 @@
+[dependencies.bytecheck]
+default-features = false
+optional = true
+version = "0.6"
+
+[dependencies.bytemuck]
+optional = true
+version = "1"
+
+[dependencies.num-traits]
+default-features = false
+features = ["i128"]
+version = "0.2.18"
+
+[dependencies.rand]
+default-features = false
+optional = true
+version = "0.8"
+
+[dependencies.rkyv]
+default-features = false
+optional = true
+version = "0.7"
+
+[dependencies.serde]
+default-features = false
+optional = true
+version = "1.0"
+
+[features]
+bytecheck = ["dep:bytecheck"]
+bytemuck = ["dep:bytemuck"]
+default = ["std"]
+libm = ["num-traits/libm"]
+rand = ["dep:rand"]
+rkyv = ["dep:rkyv"]
+serde = ["dep:serde"]
+std = ["num-traits/std"]
+
+[lib]
+path = "src/lib.rs"
+
+[package]
+authors = ["The Rust Project Developers"]
+categories = ["algorithms", "data-structures", "science", "no-std"]
+description = "Complex numbers implementation for Rust"
+documentation = "https://docs.rs/num-complex"
+edition = "2021"
+exclude = ["/ci/*", "/.github/*"]
+homepage = "https://github.com/rust-num/num-complex"
+keywords = ["mathematics", "numerics"]
+license = "MIT OR Apache-2.0"
+name = "num-complex"
+readme = "README.md"
+repository = "https://github.com/rust-num/num-complex"
+rust-version = "1.60"
+version = "0.4.6"
+
+[package.metadata.docs.rs]
+features = ["bytemuck", "std", "serde", "rkyv/size_64", "bytecheck", "rand"]

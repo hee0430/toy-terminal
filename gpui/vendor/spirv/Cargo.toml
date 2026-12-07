@@ -1,0 +1,32 @@
+[dependencies.bitflags]
+version = "2.0"
+
+[dependencies.serde]
+default-features = false
+features = ["derive"]
+optional = true
+version = "1"
+
+[features]
+deserialize = ["serde", "bitflags/serde"]
+serialize = ["serde", "bitflags/serde"]
+
+[lib]
+path = "src/lib.rs"
+
+[package]
+authors = ["Lei Zhang <antiagainst@gmail.com>"]
+autobenches = false
+autobins = false
+autoexamples = false
+autolib = false
+autotests = false
+description = "Rust definition of SPIR-V structs and enums"
+documentation = "https://docs.rs/spirv"
+edition = "2018"
+keywords = ["spirv", "definition", "struct", "enum"]
+license = "Apache-2.0"
+name = "spirv"
+readme = "README.md"
+repository = "https://github.com/gfx-rs/rspirv"
+version = "0.4.0+sdk-1.4.341.0"

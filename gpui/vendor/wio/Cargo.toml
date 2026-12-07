@@ -1,0 +1,21 @@
+[dependencies.winapi]
+features = ["consoleapi", "errhandlingapi", "fileapi", "handleapi", "minwindef", "processthreadsapi", "std", "unknwnbase", "wincon", "winnt"]
+version = "0.3"
+
+[dev-dependencies.rand]
+version = "0.4"
+
+[lib]
+path = "src/lib.rs"
+
+[package]
+authors = ["Peter Atashian <retep998@gmail.com>"]
+categories = ["api-bindings", "os::windows-apis"]
+description = "Windows IO wrapper"
+include = ["/src/**/*", "/Cargo.toml", "/LICENSE-MIT", "/LICENSE-APACHE", "/build.rs", "/README.md"]
+keywords = ["windows", "ffi", "win32", "com"]
+license = "MIT/Apache-2.0"
+name = "wio"
+readme = "README.md"
+repository = "https://github.com/retep998/wio-rs"
+version = "0.2.2"

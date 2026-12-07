@@ -1,0 +1,19 @@
+[badges.travis-ci]
+repository = "notriddle/rust-float-ord"
+
+[dev-dependencies.rand]
+version = "0.8"
+
+[lib]
+path = "src/lib.rs"
+
+[package]
+authors = ["Michael Howell <michael@notriddle.com>"]
+categories = ["algorithms", "no-std"]
+description = "A total ordering for floating-point numbers"
+documentation = "https://docs.rs/float-ord/0.3.1/float-ord/"
+keywords = ["floats", "sort", "compare"]
+license = "MIT / Apache-2.0"
+name = "float-ord"
+repository = "https://github.com/notriddle/rust-float-ord"
+version = "0.3.2"

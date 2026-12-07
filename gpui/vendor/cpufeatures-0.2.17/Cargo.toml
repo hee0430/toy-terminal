@@ -1,0 +1,40 @@
+[lib]
+path = "src/lib.rs"
+
+[package]
+authors = ["RustCrypto Developers"]
+autobenches = false
+autobins = false
+autoexamples = false
+autolib = false
+autotests = false
+categories = ["hardware-support", "no-std"]
+description = """
+Lightweight runtime CPU feature detection for aarch64, loongarch64, and x86/x86_64 targets, 
+with no_std support and support for mobile targets including Android and iOS
+"""
+documentation = "https://docs.rs/cpufeatures"
+edition = "2018"
+keywords = ["cpuid", "target-feature"]
+license = "MIT OR Apache-2.0"
+name = "cpufeatures"
+readme = "README.md"
+repository = "https://github.com/RustCrypto/utils"
+resolver = "2"
+version = "0.2.17"
+
+[target.aarch64-linux-android.dependencies.libc]
+default-features = false
+version = "0.2.155"
+
+[target.'cfg(all(target_arch = "aarch64", target_os = "linux"))'.dependencies.libc]
+default-features = false
+version = "0.2.155"
+
+[target.'cfg(all(target_arch = "aarch64", target_vendor = "apple"))'.dependencies.libc]
+default-features = false
+version = "0.2.155"
+
+[target.'cfg(all(target_arch = "loongarch64", target_os = "linux"))'.dependencies.libc]
+default-features = false
+version = "0.2.155"

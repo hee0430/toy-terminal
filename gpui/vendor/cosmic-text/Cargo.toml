@@ -1,0 +1,130 @@
+[dependencies.bitflags]
+version = "2.10.0"
+
+[dependencies.core_maths]
+optional = true
+version = "0.1.1"
+
+[dependencies.cosmic_undo_2]
+optional = true
+version = "0.2.0"
+
+[dependencies.fontdb]
+default-features = false
+version = "0.23"
+
+[dependencies.harfrust]
+default-features = false
+version = "0.5.0"
+
+[dependencies.hashbrown]
+default-features = false
+optional = true
+version = "0.17"
+
+[dependencies.libm]
+optional = true
+version = "0.2.16"
+
+[dependencies.linebender_resource_handle]
+default-features = false
+version = "0.1.1"
+
+[dependencies.log]
+version = "0.4.29"
+
+[dependencies.modit]
+optional = true
+version = "0.1.5"
+
+[dependencies.rangemap]
+version = "1.7.1"
+
+[dependencies.rustc-hash]
+default-features = false
+version = "2.1.1"
+
+[dependencies.self_cell]
+version = "1.2.2"
+
+[dependencies.skrifa]
+default-features = false
+version = "0.40.0"
+
+[dependencies.smol_str]
+default-features = false
+version = "0.3.2"
+
+[dependencies.swash]
+default-features = false
+features = ["render", "scale"]
+optional = true
+version = "0.2.6"
+
+[dependencies.syntect]
+optional = true
+version = "5.3.0"
+
+[dependencies.sys-locale]
+optional = true
+version = "0.3.2"
+
+[dependencies.unicode-bidi]
+default-features = false
+features = ["hardcoded-data"]
+version = "0.3.18"
+
+[dependencies.unicode-linebreak]
+version = "0.1.5"
+
+[dependencies.unicode-script]
+version = "0.5.8"
+
+[dependencies.unicode-segmentation]
+version = "1.12.0"
+
+[dev-dependencies.criterion]
+default-features = false
+features = ["cargo_bench_support"]
+version = "0.8.1"
+
+[dev-dependencies.tiny-skia]
+version = "0.11.4"
+
+[features]
+default = ["std", "swash", "fontconfig"]
+fontconfig = ["fontdb/fontconfig", "std"]
+monospace_fallback = []
+no_std = ["hashbrown", "dep:libm", "skrifa/libm", "core_maths", "swash?/libm"]
+peniko = []
+shape-run-cache = []
+std = ["fontdb/memmap", "fontdb/std", "harfrust/std", "linebender_resource_handle/std", "skrifa/std", "swash?/std", "sys-locale", "unicode-bidi/std"]
+vi = ["modit", "syntect", "cosmic_undo_2"]
+warn_on_missing_glyphs = []
+wasm-web = ["sys-locale?/js"]
+
+[lib]
+path = "src/lib.rs"
+
+[package]
+authors = ["Jeremy Soller <jeremy@system76.com>"]
+autobenches = false
+autobins = false
+autoexamples = false
+autolib = false
+autotests = false
+description = "Pure Rust multi-line text handling"
+documentation = "https://docs.rs/cosmic-text/latest/cosmic_text/"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+name = "cosmic-text"
+readme = "README.md"
+repository = "https://github.com/pop-os/cosmic-text"
+rust-version = "1.89"
+version = "0.19.0"
+
+[package.metadata.docs.rs]
+features = ["vi"]
+
+[profile.test]
+opt-level = 1

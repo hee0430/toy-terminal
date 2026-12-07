@@ -1,0 +1,39 @@
+[dependencies.core-foundation]
+default-features = false
+version = "0.10"
+
+[dependencies.core-graphics]
+default-features = false
+version = "0.24"
+
+[dependencies.foreign-types]
+version = "0.5"
+
+[dependencies.libc]
+version = "0.2"
+
+[features]
+default = ["mountainlion", "link"]
+link = ["core-foundation/link", "core-graphics/link"]
+mountainlion = []
+
+[lib]
+path = "src/lib.rs"
+
+[package]
+authors = ["The Servo Project Developers"]
+autobenches = false
+autobins = false
+autoexamples = false
+autotests = false
+description = "Bindings to the Core Text framework."
+edition = "2018"
+license = "MIT OR Apache-2.0"
+name = "core-text"
+readme = "README.md"
+repository = "https://github.com/servo/core-foundation-rs"
+version = "21.0.0"
+
+[package.metadata.docs.rs]
+all-features = true
+default-target = "x86_64-apple-darwin"

@@ -1,0 +1,28 @@
+[dependencies.litrs]
+version = "1.0.0"
+
+[features]
+default = []
+self-test = []
+
+[lib]
+path = "src/lib.rs"
+
+[package]
+authors = ["Slint Developers <info@slint.dev>"]
+autobenches = false
+autobins = false
+autoexamples = false
+autolib = false
+autotests = false
+categories = ["development-tools"]
+description = "Extract documentation for the feature flags from comments in Cargo.toml"
+edition = "2018"
+homepage = "https://slint.rs"
+keywords = ["documentation", "features", "rustdoc", "macro"]
+license = "MIT OR Apache-2.0"
+name = "document-features"
+readme = "README.md"
+repository = "https://github.com/slint-ui/document-features"
+rust-version = "1.56"
+version = "0.2.12"

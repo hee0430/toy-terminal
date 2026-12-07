@@ -1,0 +1,105 @@
+[dependencies.ash]
+default-features = false
+features = ["debug"]
+optional = true
+version = "0.38"
+
+[dependencies.egui]
+default-features = false
+optional = true
+version = ">=0.24, <=0.27"
+
+[dependencies.egui_extras]
+default-features = false
+optional = true
+version = ">=0.24, <=0.27"
+
+[dependencies.hashbrown]
+optional = true
+version = "0.16.0"
+
+[dependencies.log]
+default-features = false
+version = "0.4"
+
+[dependencies.presser]
+default-features = false
+version = "0.3"
+
+[dependencies.thiserror]
+default-features = false
+version = "2.0"
+
+[dev-dependencies.ash]
+default-features = false
+features = ["debug", "loaded"]
+version = "0.38"
+
+[dev-dependencies.env_logger]
+version = "0.11"
+
+[features]
+d3d12 = ["dep:windows"]
+default = ["std", "d3d12", "vulkan", "metal"]
+hashbrown = ["dep:hashbrown"]
+metal = ["dep:objc2", "dep:objc2-metal", "dep:objc2-foundation"]
+std = ["presser/std"]
+visualizer = ["dep:egui", "dep:egui_extras"]
+vulkan = ["dep:ash"]
+
+[lib]
+path = "src/lib.rs"
+
+[package]
+authors = ["Traverse Research <opensource@traverseresearch.nl>"]
+autobenches = false
+autobins = false
+autoexamples = false
+autolib = false
+autotests = false
+categories = ["rendering", "rendering::graphics-api"]
+description = "Memory allocator for GPU memory in Vulkan and DirectX 12"
+documentation = "https://docs.rs/gpu-allocator/"
+edition = "2021"
+homepage = "https://github.com/Traverse-Research/gpu-allocator"
+include = ["/README.md", "/LICENSE-*", "/src", "/examples"]
+keywords = ["vulkan", "memory", "allocator"]
+license = "MIT OR Apache-2.0"
+name = "gpu-allocator"
+readme = "README.md"
+repository = "https://github.com/Traverse-Research/gpu-allocator"
+rust-version = "1.71"
+version = "0.28.0"
+
+[package.metadata.docs.rs]
+all-features = true
+
+[target.'cfg(target_vendor = "apple")'.dependencies.objc2]
+default-features = false
+optional = true
+version = "0.6"
+
+[target.'cfg(target_vendor = "apple")'.dependencies.objc2-foundation]
+default-features = false
+optional = true
+version = "0.3"
+
+[target.'cfg(target_vendor = "apple")'.dependencies.objc2-metal]
+default-features = false
+features = ["MTLAccelerationStructure", "MTLAllocation", "MTLBuffer", "MTLDevice", "MTLHeap", "MTLResidencySet", "MTLResource", "MTLTexture", "std"]
+optional = true
+version = "0.3"
+
+[target.'cfg(target_vendor = "apple")'.dev-dependencies.objc2-metal]
+default-features = false
+features = ["MTLPixelFormat"]
+version = "0.3"
+
+[target."cfg(windows)".dependencies.windows]
+features = ["Win32_Graphics_Direct3D12", "Win32_Graphics_Dxgi_Common"]
+optional = true
+version = ">=0.53, <=0.62"
+
+[target."cfg(windows)".dev-dependencies.windows]
+features = ["Win32_Graphics_Direct3D", "Win32_Graphics_Direct3D12", "Win32_Graphics_Dxgi_Common"]
+version = ">=0.58, <=0.62"

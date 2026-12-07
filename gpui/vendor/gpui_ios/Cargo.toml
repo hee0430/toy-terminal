@@ -1,0 +1,108 @@
+[features]
+runtime_shaders = ["gpui_apple/runtime_shaders"]
+
+[lib]
+path = "src/lib.rs"
+
+[lints.cargo]
+unused_dependencies = "allow"
+
+[lints.clippy]
+dbg_macro = "deny"
+declare_interior_mutable_const = "deny"
+disallowed_methods = "deny"
+large_enum_variant = "allow"
+let_underscore_future = "allow"
+nonminimal_bool = "allow"
+redundant_clone = "deny"
+single_range_in_vec_init = "allow"
+todo = "deny"
+too_many_arguments = "allow"
+type_complexity = "allow"
+
+[lints.clippy.style]
+level = "allow"
+priority = -1
+
+[lints.rust.unexpected_cfgs]
+level = "allow"
+priority = 0
+
+[package]
+autobenches = false
+autobins = false
+autoexamples = false
+autolib = false
+autotests = false
+edition = "2024"
+license = "Apache-2.0"
+name = "gpui_ios"
+publish = false
+readme = false
+version = "0.1.0"
+
+[target.'cfg(target_os = "ios")'.dependencies.anyhow]
+version = "1.0.86"
+
+[target.'cfg(target_os = "ios")'.dependencies.block2]
+version = "0.6"
+
+[target.'cfg(target_os = "ios")'.dependencies.futures]
+version = "0.3.34"
+
+[target.'cfg(target_os = "ios")'.dependencies.gpui]
+default-features = false
+path = '..\gpui'
+
+[target.'cfg(target_os = "ios")'.dependencies.gpui_apple]
+features = ["font-kit"]
+path = '..\gpui_apple'
+
+[target.'cfg(target_os = "ios")'.dependencies.log]
+default-features = false
+features = ["std"]
+version = "0.4"
+
+[target.'cfg(target_os = "ios")'.dependencies.objc2]
+version = "0.6"
+
+[target.'cfg(target_os = "ios")'.dependencies.objc2-core-foundation]
+default-features = true
+version = "=0.3.2"
+
+[target.'cfg(target_os = "ios")'.dependencies.objc2-foundation]
+default-features = false
+features = ["NSArray", "NSAttributedString", "NSBundle", "NSCoder", "NSData", "NSDate", "NSDictionary", "NSEnumerator", "NSError", "NSGeometry", "NSNull", "NSObjCRuntime", "NSObject", "NSProcessInfo", "NSRange", "NSRunLoop", "NSSet", "NSString", "NSURL", "NSValue", "objc2-core-foundation", "std", "NSThread", "NSOperation", "NSUserActivity", "block2"]
+version = "=0.3.2"
+
+[target.'cfg(target_os = "ios")'.dependencies.objc2-quartz-core]
+default-features = false
+features = ["std", "CALayer", "CAMetalLayer", "objc2-metal", "CADisplayLink"]
+version = "=0.3.2"
+
+[target.'cfg(target_os = "ios")'.dependencies.objc2-ui-kit]
+default-features = false
+features = ["std", "block2", "objc2-quartz-core", "objc2-core-foundation", "NSText", "UIApplication", "UICommand", "UICornerConfiguration", "UICornerRadius", "UIEvent", "UIGeometry", "UIGestureRecognizer", "UIPanGestureRecognizer", "UIScreenEdgePanGestureRecognizer", "UIInterface", "UIOpenURLContext", "UIPasteboard", "UIResponder", "UIScene", "UISceneConfiguration", "UISceneDefinitions", "UISceneOptions", "UISceneSession", "UIScreen", "UITextInput", "UITextInputTraits", "UITouch", "UITraitCollection", "UIView", "UIViewController", "UIWindow", "UIWindowScene"]
+version = "0.3.2"
+
+[target.'cfg(target_os = "ios")'.dependencies.parking_lot]
+version = "0.12.1"
+
+[target.'cfg(target_os = "ios")'.dependencies.raw-window-handle]
+version = "0.6"
+
+[target.'cfg(target_os = "ios")'.dependencies.uuid]
+features = ["serde", "v5"]
+version = "1.1"
+
+[target.'cfg(target_os = "ios")'.dev-dependencies.gpui_platform]
+default-features = false
+path = '..\gpui_platform'
+
+[target.'cfg(target_os = "ios")'.dev-dependencies.objc2-ui-kit]
+default-features = false
+features = ["std", "block2", "objc2-quartz-core", "objc2-core-foundation", "NSText", "UIApplication", "UICommand", "UICornerConfiguration", "UICornerRadius", "UIEvent", "UIGeometry", "UIGestureRecognizer", "UIPanGestureRecognizer", "UIScreenEdgePanGestureRecognizer", "UIInterface", "UIOpenURLContext", "UIPasteboard", "UIResponder", "UIScene", "UISceneConfiguration", "UISceneDefinitions", "UISceneOptions", "UISceneSession", "UIScreen", "UITextInput", "UITextInputTraits", "UITouch", "UITraitCollection", "UIView", "UIViewController", "UIWindow", "UIWindowScene", "UIConversationContext"]
+version = "0.3.2"
+
+[target.'cfg(target_os = "ios")'.dev-dependencies.slotmap]
+version = "1.0.6"

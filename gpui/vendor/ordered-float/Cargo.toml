@@ -1,0 +1,113 @@
+[dependencies.arbitrary]
+optional = true
+version = "1.0.0"
+
+[dependencies.borsh]
+default-features = false
+optional = true
+version = "1.2.0"
+
+[dependencies.bytemuck]
+default-features = false
+optional = true
+version = "1.12.2"
+
+[dependencies.derive-visitor]
+optional = true
+version = "0.4.0"
+
+[dependencies.facet]
+default-features = false
+features = ["alloc"]
+optional = true
+version = "0.46.5"
+
+[dependencies.num-cmp]
+optional = true
+version = "0.1.0"
+
+[dependencies.num-traits]
+default-features = false
+version = "0.2.9"
+
+[dependencies.proptest]
+optional = true
+version = "1.0.0"
+
+[dependencies.rand]
+default-features = false
+optional = true
+version = "0.8.3"
+
+[dependencies.rkyv]
+default-features = false
+features = ["rend"]
+optional = true
+version = "0.7.41"
+
+[dependencies.rkyv_08]
+default-features = false
+optional = true
+package = "rkyv"
+version = "0.8"
+
+[dependencies.schemars]
+optional = true
+version = "0.8.8"
+
+[dependencies.schemars1]
+optional = true
+package = "schemars"
+version = "1.2"
+
+[dependencies.serde]
+default-features = false
+optional = true
+version = "1.0"
+
+[dependencies.speedy]
+default-features = false
+optional = true
+version = "0.8.3"
+
+[dev-dependencies.serde_test]
+version = "1.0"
+
+[features]
+default = ["std"]
+facet = ["dep:facet"]
+libm = ["num-traits/libm"]
+randtest = ["rand/std", "rand/std_rng"]
+rkyv = ["rkyv_32"]
+rkyv_08 = ["rkyv_08_32"]
+rkyv_08_16 = ["dep:rkyv_08", "rkyv_08?/pointer_width_16"]
+rkyv_08_32 = ["dep:rkyv_08", "rkyv_08?/pointer_width_32"]
+rkyv_08_64 = ["dep:rkyv_08", "rkyv_08?/pointer_width_64"]
+rkyv_08_ck = ["dep:rkyv_08", "rkyv_08?/bytecheck"]
+rkyv_16 = ["dep:rkyv", "rkyv?/size_16"]
+rkyv_32 = ["dep:rkyv", "rkyv?/size_32"]
+rkyv_64 = ["dep:rkyv", "rkyv?/size_64"]
+rkyv_ck = ["rkyv?/validation"]
+serde = ["dep:serde", "rand?/serde1"]
+std = ["num-traits/std"]
+
+[lib]
+path = "src/lib.rs"
+
+[package]
+authors = ["Jonathan Reem <jonathan.reem@gmail.com>", "Matt Brubeck <mbrubeck@limpet.net>"]
+autobenches = false
+autobins = false
+autoexamples = false
+autolib = false
+autotests = false
+categories = ["science", "rust-patterns", "no-std"]
+description = "Wrappers for total ordering on floats"
+edition = "2021"
+keywords = ["no_std", "ord", "f64", "f32", "sort"]
+license = "MIT"
+name = "ordered-float"
+readme = "README.md"
+repository = "https://github.com/reem/rust-ordered-float"
+rust-version = "1.90"
+version = "5.5.1"

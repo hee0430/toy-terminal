@@ -1,0 +1,36 @@
+[dependencies.thiserror]
+version = "2"
+
+[dependencies.windows]
+features = ["Win32_Foundation", "Foundation_Collections", "Win32_System_SystemInformation", "Data_Xml_Dom", "UI_Notifications"]
+version = "0.62"
+
+[dependencies.windows-version]
+version = "0.1"
+
+[lib]
+path = "src/lib.rs"
+
+[package]
+authors = ["allenbenz", "Tauri Programme within The Commons Conservancy"]
+autobenches = false
+autobins = false
+autoexamples = false
+autolib = false
+autotests = false
+description = "An incomplete wrapper over the WinRT toast api"
+documentation = "https://docs.rs/tauri-winrt-notification/"
+edition = "2021"
+keywords = ["notification", "windows", "toast", "notify"]
+license = "MIT OR Apache-2.0"
+name = "tauri-winrt-notification"
+readme = "README.md"
+repository = "https://github.com/tauri-apps/winrt-notification"
+rust-version = "1.82"
+version = "0.8.1"
+
+[package.metadata.docs.rs]
+default-target = "x86_64-pc-windows-msvc"
+
+[target."cfg(windows)".dev-dependencies.windows-registry]
+version = "0.6.0"

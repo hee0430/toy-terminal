@@ -1,0 +1,207 @@
+[features]
+default = ["wayland", "x11"]
+screen-capture = ["gpui/screen-capture", "scap"]
+test-support = ["gpui/test-support"]
+wayland = ["dep:accesskit_unix", "gpui_wgpu", "ashpd/wayland", "calloop-wayland-source", "wayland-backend", "wayland-client", "wayland-cursor", "wayland-protocols", "wayland-protocols-plasma", "wayland-protocols-wlr", "filedescriptor", "xkbcommon/wayland", "open", "gpui/wayland", "uuid/v5"]
+x11 = ["dep:accesskit_unix", "gpui_wgpu", "ashpd", "as-raw-xcb-connection", "x11rb", "xkbcommon/x11", "xim", "filedescriptor", "open", "scap?/x11"]
+
+[lib]
+path = "src/lib.rs"
+
+[lints.cargo]
+unused_dependencies = "allow"
+
+[lints.clippy]
+dbg_macro = "deny"
+declare_interior_mutable_const = "deny"
+disallowed_methods = "deny"
+large_enum_variant = "allow"
+let_underscore_future = "allow"
+nonminimal_bool = "allow"
+redundant_clone = "deny"
+single_range_in_vec_init = "allow"
+todo = "deny"
+too_many_arguments = "allow"
+type_complexity = "allow"
+
+[lints.clippy.style]
+level = "allow"
+priority = -1
+
+[lints.rust.unexpected_cfgs]
+level = "allow"
+priority = 0
+
+[package]
+autobenches = false
+autobins = false
+autoexamples = false
+autolib = false
+autotests = false
+edition = "2024"
+license = "Apache-2.0"
+name = "gpui_linux"
+publish = false
+readme = false
+version = "0.1.0"
+
+[package.metadata.cargo-shear]
+ignored = ["scap"]
+
+[target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dependencies]
+calloop = "0.14.3"
+
+[target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dependencies.accesskit]
+features = ["enumn"]
+version = "0.24.0"
+
+[target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dependencies.accesskit_unix]
+optional = true
+version = "0.22"
+
+[target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dependencies.anyhow]
+version = "1.0.86"
+
+[target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dependencies.as-raw-xcb-connection]
+optional = true
+version = "1"
+
+[target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dependencies.ashpd]
+default-features = false
+features = ["async-io", "inhibit", "open_uri", "file_chooser", "settings"]
+optional = true
+version = "0.13"
+
+[target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dependencies.bytemuck]
+version = "1"
+
+[target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dependencies.calloop-wayland-source]
+optional = true
+version = "0.4.1"
+
+[target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dependencies.filedescriptor]
+optional = true
+version = "0.8.2"
+
+[target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dependencies.futures]
+version = "0.3.34"
+
+[target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dependencies.gpui]
+default-features = false
+path = '..\gpui'
+
+[target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dependencies.gpui_util]
+path = '..\gpui_util'
+
+[target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dependencies.gpui_wgpu]
+features = ["font-kit"]
+optional = true
+path = '..\gpui_wgpu'
+
+[target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dependencies.http_client]
+path = '..\http_client'
+
+[target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dependencies.libc]
+version = "0.2"
+
+[target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dependencies.log]
+default-features = false
+features = ["std"]
+version = "0.4"
+
+[target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dependencies.notify-rust]
+version = "4"
+
+[target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dependencies.oo7]
+default-features = false
+features = ["async-std", "native_crypto"]
+git = "https://github.com/zed-industries/oo7"
+rev = "731c1215edb6905876c6137ab300428c7b8d7c13"
+version = "0.6"
+
+[target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dependencies.open]
+optional = true
+version = "5.2.0"
+
+[target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dependencies.parking_lot]
+version = "0.12.1"
+
+[target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dependencies.raw-window-handle]
+version = "0.6"
+
+[target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dependencies.scap]
+default-features = false
+git = "https://github.com/zed-industries/scap"
+optional = true
+package = "zed-scap"
+rev = "b5c86ec58dd4b6b7732bf6ac8be03d6b1f190a82"
+version = "0.0.8-zed"
+
+[target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dependencies.smallvec]
+features = ["union", "const_new"]
+version = "1.6"
+
+[target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dependencies.smol]
+version = "2.0"
+
+[target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dependencies.strum]
+features = ["derive"]
+version = "0.28"
+
+[target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dependencies.url]
+version = "2.2"
+
+[target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dependencies.uuid]
+features = ["serde"]
+version = "1.1"
+
+[target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dependencies.wayland-backend]
+features = ["client_system", "dlopen", "log"]
+optional = true
+version = "0.3.15"
+
+[target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dependencies.wayland-client]
+optional = true
+version = "0.31.11"
+
+[target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dependencies.wayland-cursor]
+optional = true
+version = "0.31.11"
+
+[target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dependencies.wayland-protocols]
+features = ["client", "staging", "unstable"]
+optional = true
+version = "0.32.9"
+
+[target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dependencies.wayland-protocols-plasma]
+features = ["client"]
+optional = true
+version = "0.3.9"
+
+[target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dependencies.wayland-protocols-wlr]
+features = ["client"]
+optional = true
+version = "0.3.9"
+
+[target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dependencies.x11rb]
+features = ["allow-unsafe-code", "xkb", "randr", "xinput", "cursor", "resource_manager", "sync", "dri3"]
+optional = true
+version = "0.13.1"
+
+[target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dependencies.xim]
+features = ["x11rb-xcb", "x11rb-client"]
+git = "https://github.com/zed-industries/xim-rs.git"
+optional = true
+package = "zed-xim"
+rev = "16f35a2c881b815a2b6cdfd6687988e84f8447d8"
+version = "0.4.0-zed"
+
+[target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dependencies.xkbcommon]
+default-features = false
+optional = true
+version = "0.8"
+
+[target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dev-dependencies.gpui]
+default-features = false
+features = ["test-support"]
+path = '..\gpui'

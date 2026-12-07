@@ -1,0 +1,56 @@
+[dependencies.borsh]
+default-features = false
+features = ["derive"]
+optional = true
+version = "1.7.0"
+
+[dependencies.miniserde]
+optional = true
+version = "0.1"
+
+[dependencies.serde]
+default-features = false
+features = ["derive", "alloc"]
+optional = true
+version = "1.0"
+
+[dev-dependencies.generic-tests]
+version = "0.1"
+
+[dev-dependencies.rand]
+version = "0.10"
+
+[dev-dependencies.rand_xorshift]
+version = "0.5"
+
+[dev-dependencies.serde_json]
+version = "1.0"
+
+[features]
+allocator_api = []
+default = ["std"]
+std = ["serde?/std", "borsh?/std"]
+
+[lib]
+path = "src/lib.rs"
+
+[package]
+authors = ["Alexis Beingessner <a.beingessner@gmail.com>"]
+autobenches = false
+autobins = false
+autoexamples = false
+autolib = false
+autotests = false
+description = "A vector of bits"
+documentation = "https://docs.rs/bit-vec/"
+edition = "2021"
+keywords = ["data-structures", "bitvec", "bitmask", "bitmap", "bit"]
+license = "Apache-2.0 OR MIT"
+name = "bit-vec"
+readme = "README.md"
+repository = "https://github.com/contain-rs/bit-vec"
+rust-version = "1.85.0"
+version = "0.10.2"
+
+[package.metadata.docs.rs]
+features = ["borsh", "serde", "miniserde"]

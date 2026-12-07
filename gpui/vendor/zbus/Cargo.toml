@@ -1,0 +1,274 @@
+[dependencies.arrayvec]
+features = ["serde"]
+optional = true
+version = "0.7.4"
+
+[dependencies.async-trait]
+optional = true
+version = "0.1.80"
+
+[dependencies.bitflags]
+optional = true
+version = "2.13.2"
+
+[dependencies.camino]
+optional = true
+version = "1.1.9"
+
+[dependencies.chrono]
+default-features = false
+features = ["serde"]
+optional = true
+version = "0.4.38"
+
+[dependencies.endi]
+version = "1.1.0"
+
+[dependencies.futures-core]
+optional = true
+version = "0.3.30"
+
+[dependencies.heapless]
+features = ["serde"]
+optional = true
+version = "0.9.0"
+
+[dependencies.hex]
+optional = true
+version = "0.4.3"
+
+[dependencies.jiff]
+features = ["serde"]
+optional = true
+version = "1.0"
+
+[dependencies.ordered-stream]
+optional = true
+version = "0.2"
+
+[dependencies.serde]
+features = ["derive"]
+version = "1.0.200"
+
+[dependencies.serde_bytes]
+optional = true
+version = "0.11.14"
+
+[dependencies.serde_repr]
+optional = true
+version = "0.1.19"
+
+[dependencies.time]
+features = ["serde"]
+optional = true
+version = "0.3.36"
+
+[dependencies.tokio]
+features = ["rt", "net", "time", "sync"]
+optional = true
+version = "1.53.3"
+
+[dependencies.tracing]
+optional = true
+version = "0.1.40"
+
+[dependencies.url]
+features = ["serde"]
+optional = true
+version = "2.5.0"
+
+[dependencies.uuid]
+features = ["serde"]
+optional = true
+version = "1.8.0"
+
+[dependencies.winnow]
+version = "1.0"
+
+[dependencies.zbus_macros]
+default-features = false
+version = "6.6.0"
+
+[dependencies.zbus_utils]
+default-features = false
+version = "6.2.0"
+
+[dependencies.zcheapstr]
+features = ["serde"]
+version = "1.3.0"
+
+[dependencies.zruntime]
+default-features = false
+optional = true
+version = "0.2.0"
+
+[dev-dependencies.async-executor]
+version = "1.11.0"
+
+[dev-dependencies.async-io]
+version = "2.3.2"
+
+[dev-dependencies.async-task]
+version = "4.7.1"
+
+[dev-dependencies.bitflags]
+version = "2.13.2"
+
+[dev-dependencies.chrono]
+default-features = false
+features = ["serde", "serde", "alloc"]
+version = "0.4.38"
+
+[dev-dependencies.criterion]
+package = "codspeed-criterion-compat"
+version = "6.0.0"
+
+[dev-dependencies.doc-comment]
+version = "0.3.3"
+
+[dev-dependencies.futures-lite]
+default-features = false
+features = ["std"]
+version = "2.6.0"
+
+[dev-dependencies.futures-util]
+default-features = false
+features = ["io", "async-await-macro", "async-await"]
+version = "0.3.31"
+
+[dev-dependencies.libc]
+default-features = false
+version = "0.2"
+
+[dev-dependencies.ntest]
+version = "0.10.0"
+
+[dev-dependencies.polling]
+version = "3.11.0"
+
+[dev-dependencies.ron]
+version = "0.12.3"
+
+[dev-dependencies.serde_json]
+version = "1.0.116"
+
+[dev-dependencies.serde_repr]
+version = "0.1.19"
+
+[dev-dependencies.socket2]
+version = "0.6.5"
+
+[dev-dependencies.static_assertions]
+version = "1.1.0"
+
+[dev-dependencies.tempfile]
+version = "3.10.1"
+
+[dev-dependencies.test-log]
+default-features = false
+features = ["trace"]
+version = "0.2.16"
+
+[dev-dependencies.tokio]
+features = ["macros", "rt-multi-thread", "fs", "io-util", "net", "sync", "time", "test-util"]
+version = "1.53.3"
+
+[dev-dependencies.tracing]
+version = "0.1.40"
+
+[dev-dependencies.tracing-subscriber]
+default-features = false
+features = ["env-filter", "fmt", "ansi"]
+version = "0.3.18"
+
+[features]
+arrayvec = ["dep:arrayvec"]
+bus-impl = ["p2p"]
+camino = ["dep:camino"]
+chrono = ["dep:chrono"]
+comms = ["core", "dep:futures-core", "dep:ordered-stream", "dep:zruntime", "zruntime/broadcast", "zruntime/lock", "zruntime/unblock", "dep:async-trait", "dep:libc", "dep:windows-sys", "dep:uds_windows", "dep:socket2"]
+core = ["dep:bitflags", "zbus_macros/comms", "dep:serde_repr", "dep:uuid", "dep:libc", "dep:windows-sys", "dep:rustix", "dep:hex"]
+core-p2p = ["core", "uuid?/v4"]
+default = ["default-rt", "proxy", "service", "object-manager", "tracing"]
+default-rt = ["comms", "zruntime/runtime", "zruntime/helper", "zruntime/tcp", "zruntime/unix", "zruntime/process"]
+handover = ["comms", "dep:zoter"]
+heapless = ["dep:heapless"]
+ibus = ["comms", "tokio?/process"]
+jiff = ["dep:jiff"]
+object-manager = ["service"]
+option-as-array = []
+p2p = ["comms", "core-p2p"]
+proxy = ["comms", "zbus_macros/proxy"]
+serde_bytes = ["dep:serde_bytes"]
+service = ["comms", "zbus_macros/service"]
+time = ["dep:time"]
+tokio = ["comms", "dep:tokio"]
+tokio-multithread = ["tokio", "tokio/rt-multi-thread"]
+tracing = ["dep:tracing", "tokio?/tracing", "zruntime?/tracing"]
+unixexec = ["comms", "tokio?/process"]
+url = ["dep:url"]
+uuid = ["dep:uuid"]
+
+[lib]
+path = "src/lib.rs"
+
+[lints.rust.unexpected_cfgs]
+check-cfg = ["cfg(tokio_unstable)"]
+level = "warn"
+priority = 0
+
+[package]
+authors = ["Zeeshan Ali Khan <zeeshanak@gnome.org>"]
+autobenches = false
+autobins = false
+autoexamples = false
+autolib = false
+autotests = false
+categories = ["os::unix-apis", "data-structures", "encoding", "parsing"]
+description = "API for D-Bus communication and its wire format"
+edition = "2024"
+keywords = ["D-Bus", "DBus", "IPC", "serde"]
+license = "MIT"
+name = "zbus"
+readme = "README.md"
+repository = "https://github.com/z-galaxy/zbus/"
+rust-version = "1.89"
+version = "6.6.0"
+
+[package.metadata.docs.rs]
+all-features = true
+targets = ["x86_64-unknown-linux-gnu", "x86_64-pc-windows-gnu", "x86_64-apple-darwin", "x86_64-unknown-freebsd", "x86_64-unknown-netbsd", "aarch64-linux-android"]
+
+[target.'cfg(any(unix, target_os = "wasi"))'.dependencies.rustix]
+default-features = false
+features = ["net", "process", "std"]
+optional = true
+version = "1.1.2"
+
+[target.'cfg(not(target_os = "wasi"))'.dependencies.socket2]
+optional = true
+version = "0.6.5"
+
+[target.'cfg(target_os = "linux")'.dependencies.zoter]
+default-features = false
+optional = true
+version = "0.2.0"
+
+[target.'cfg(target_os = "macos")'.dependencies.tokio]
+features = ["process"]
+optional = true
+version = "1.53.3"
+
+[target."cfg(unix)".dependencies.libc]
+default-features = false
+optional = true
+version = "0.2"
+
+[target."cfg(windows)".dependencies.uds_windows]
+optional = true
+version = "1.1.0"
+
+[target."cfg(windows)".dependencies.windows-sys]
+features = ["Win32_Foundation", "Win32_Security_Authorization", "Win32_System_Memory", "Win32_System_WindowsProgramming", "Win32_Networking", "Win32_Networking_WinSock", "Win32_NetworkManagement", "Win32_NetworkManagement_IpHelper", "Win32_System_IO", "Win32_System_Threading"]
+optional = true
+version = "0.61"

@@ -81,6 +81,21 @@ cargo run --release                  # run
 .\installer\publish.ps1 -Notes "..." # build, sign, and publish a GitHub release (asks for the signing key password first)
 ```
 
+The gpui dependencies (including Zed's GPUI) are kept as source in `gpui/vendor/`, so the build works without access to GitHub or crates.io (`gpui/.cargo/config.toml` points to this folder). Do not edit files in `vendor/`: changing even one character makes the build fail.
+
+To change dependencies (upgrading a library for a security fix, or adding one), run these in the `gpui` folder:
+
+```powershell
+cargo install cargo-vendor-filterer   # once
+cargo update -p library-name         # upgrade one library (skip if you edited Cargo.toml)
+Move-Item .cargo\config.toml ..\config.toml.bak   # move the vendor config aside while fetching
+Remove-Item -Recurse -Force vendor
+cargo vendor-filterer --platform=x86_64-pc-windows-msvc --exclude-crate-path='*#tests' --exclude-crate-path='*#benches' vendor
+Move-Item ..\config.toml.bak .cargo\config.toml
+```
+
+`cargo-vendor-filterer` replaces crates that the Windows build does not use with empty stubs to cut the file count (the stub folders must exist for cargo to resolve). Do not exclude `examples`: some crates (winnow) include them in docs and the build fails. After the change, confirm `cargo build --release --offline` works and commit the `vendor/` changes together.
+
 **tauri** (requires Node.js, Rust, the MSVC toolchain, and WebView2)
 
 ```bash

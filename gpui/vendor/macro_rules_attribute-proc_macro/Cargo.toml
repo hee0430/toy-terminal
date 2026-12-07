@@ -1,0 +1,16 @@
+[dependencies]
+
+[features]
+verbose-expansions = []
+
+[lib]
+path = "src/lib.rs"
+
+[package]
+authors = ["Daniel Henry-Mantilla <daniel.henry.mantilla@gmail.com>"]
+description = "Use declarative macros as proc_macro attributes or derives"
+edition = "2018"
+license = "Apache-2.0 OR MIT OR Zlib"
+name = "macro_rules_attribute-proc_macro"
+repository = "https://github.com/danielhenrymantilla/macro_rules_attribute-rs"
+version = "0.2.3"

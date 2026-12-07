@@ -1,0 +1,153 @@
+[dependencies]
+cosmic-text = "0.19.0"
+
+[dependencies.anyhow]
+version = "1.0.86"
+
+[dependencies.bytemuck]
+version = "1"
+
+[dependencies.etagere]
+version = "0.2"
+
+[dependencies.font-kit]
+default-features = false
+git = "https://github.com/zed-industries/font-kit"
+optional = true
+package = "zed-font-kit"
+rev = "94b0f28166665e8fd2f53ff6d268a14955c82269"
+version = "0.14.1-zed"
+
+[dependencies.gpui]
+default-features = false
+path = '..\gpui'
+
+[dependencies.gpui_util]
+path = '..\gpui_util'
+
+[dependencies.image]
+default-features = false
+features = ["bmp", "dds", "exr", "ff", "gif", "hdr", "ico", "jpeg", "png", "pnm", "qoi", "rayon", "tga", "tiff", "webp"]
+optional = true
+version = "0.25.1"
+
+[dependencies.itertools]
+version = "0.14.0"
+
+[dependencies.log]
+default-features = false
+features = ["std"]
+version = "0.4"
+
+[dependencies.parking_lot]
+version = "0.12.1"
+
+[dependencies.profiling]
+version = "1"
+
+[dependencies.raw-window-handle]
+version = "0.6"
+
+[dependencies.smallvec]
+features = ["union", "const_new"]
+version = "1.6"
+
+[dependencies.swash]
+version = "0.2.6"
+
+[dependencies.unicode-bidi]
+default-features = false
+features = ["hardcoded-data"]
+version = "0.3.18"
+
+[dependencies.unicode-segmentation]
+version = "1.10"
+
+[dev-dependencies.criterion]
+features = ["html_reports"]
+version = "0.8.2"
+
+[dev-dependencies.gpui]
+default-features = false
+features = ["bench-support"]
+path = '..\gpui'
+
+[dev-dependencies.image]
+default-features = false
+features = ["bmp", "dds", "exr", "ff", "gif", "hdr", "ico", "jpeg", "png", "pnm", "qoi", "rayon", "tga", "tiff", "webp"]
+version = "0.25.1"
+
+[dev-dependencies.naga]
+features = ["wgsl-in"]
+git = "https://github.com/gfx-rs/wgpu"
+rev = "40f4aac8ab1a6c7830f869a4eefd643322a897d5"
+
+[features]
+bench-support = ["gpui/bench-support", "dep:image"]
+default = []
+font-kit = ["dep:font-kit"]
+test-support = ["gpui/test-support", "dep:image"]
+
+[lib]
+path = "src/lib.rs"
+
+[lints.cargo]
+unused_dependencies = "allow"
+
+[lints.clippy]
+dbg_macro = "deny"
+declare_interior_mutable_const = "deny"
+disallowed_methods = "deny"
+large_enum_variant = "allow"
+let_underscore_future = "allow"
+nonminimal_bool = "allow"
+redundant_clone = "deny"
+single_range_in_vec_init = "allow"
+todo = "deny"
+too_many_arguments = "allow"
+type_complexity = "allow"
+
+[lints.clippy.style]
+level = "allow"
+priority = -1
+
+[lints.rust.unexpected_cfgs]
+level = "allow"
+priority = 0
+
+[package]
+autobenches = false
+autobins = false
+autoexamples = false
+autolib = false
+autotests = false
+edition = "2024"
+license = "Apache-2.0"
+name = "gpui_wgpu"
+publish = false
+readme = false
+version = "0.1.0"
+
+[target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dependencies.wgpu]
+default-features = false
+features = ["std", "metal", "gles", "vulkan", "wgsl", "webgpu"]
+git = "https://github.com/gfx-rs/wgpu"
+rev = "40f4aac8ab1a6c7830f869a4eefd643322a897d5"
+
+[target.'cfg(not(any(target_os = "linux", target_os = "freebsd")))'.dependencies.wgpu]
+default-features = true
+git = "https://github.com/gfx-rs/wgpu"
+rev = "40f4aac8ab1a6c7830f869a4eefd643322a897d5"
+
+[target.'cfg(target_family = "wasm")'.dependencies.js-sys]
+version = "0.3"
+
+[target.'cfg(target_family = "wasm")'.dependencies.web-sys]
+features = ["HtmlCanvasElement"]
+version = "0.3"
+
+[target.'cfg(target_family = "wasm")'.dependencies.wgpu]
+default-features = false
+features = ["webgl"]
+git = "https://github.com/gfx-rs/wgpu"
+rev = "40f4aac8ab1a6c7830f869a4eefd643322a897d5"

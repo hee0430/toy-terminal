@@ -1,0 +1,25 @@
+[features]
+ctor = []
+default = []
+dtor = []
+link_section = []
+scattered_collect = []
+
+[lib]
+path = "src/lib.rs"
+
+[package]
+authors = ["Matt Mastracci <matthew@mastracci.com>"]
+autobenches = false
+autobins = false
+autoexamples = false
+autolib = false
+autotests = false
+categories = ["development-tools::procedural-macro-helpers", "development-tools::build-utils"]
+description = "proc-macro helpers for linktime crates (ctors, dtors, linker sections)"
+edition = "2021"
+license = "Apache-2.0 OR MIT"
+name = "linktime-proc-macro"
+readme = "README.md"
+repository = "https://github.com/mmastrac/linktime"
+version = "0.2.3"

@@ -1,0 +1,50 @@
+[dev-dependencies]
+env_logger = "0.11.5"
+log = "0.4.22"
+
+[features]
+default = ["es_modules"]
+es_modules = []
+
+[lib]
+path = "src/lib.rs"
+
+[package]
+authors = ["Jurgis Balciunas <chemicstry@gmail.com>"]
+autobenches = false
+autobins = false
+autoexamples = false
+autolib = false
+autotests = false
+categories = ["concurrency", "wasm"]
+description = "An std thread replacement for wasm32 target"
+documentation = "https://docs.rs/wasm_thread"
+edition = "2018"
+homepage = "https://github.com/chemicstry/wasm_thread"
+keywords = ["thread", "wasm", "parallel", "concurrency"]
+license = "Apache-2.0 OR MIT"
+name = "wasm_thread"
+readme = "README.md"
+repository = "https://github.com/chemicstry/wasm_thread"
+version = "0.3.3"
+
+[package.metadata.docs.rs]
+targets = ["wasm32-unknown-unknown"]
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+futures = "0.3.31"
+js-sys = "0.3.72"
+wasm-bindgen = "0.2.95"
+
+[target.'cfg(target_arch = "wasm32")'.dependencies.web-sys]
+features = ["Blob", "DedicatedWorkerGlobalScope", "MessageEvent", "Url", "Worker", "WorkerType", "WorkerOptions", "Window", "Navigator", "WorkerNavigator"]
+version = "0.3.72"
+
+[target.'cfg(target_arch = "wasm32")'.dev-dependencies]
+async-channel = "2.3.1"
+console_error_panic_hook = "0.1.7"
+wasm-bindgen-test = "0.3.45"
+
+[target.'cfg(target_arch = "wasm32")'.dev-dependencies.console_log]
+features = ["color"]
+version = "1.0.0"

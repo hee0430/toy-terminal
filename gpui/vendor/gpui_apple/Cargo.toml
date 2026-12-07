@@ -1,0 +1,183 @@
+[dependencies.gpui]
+default-features = false
+path = '..\gpui'
+
+[features]
+bench-support = ["gpui/bench-support"]
+default = []
+font-kit = ["dep:font-kit", "dep:core-text", "dep:objc2-core-text", "dep:pathfinder_geometry"]
+runtime_shaders = []
+test-support = ["gpui/test-support"]
+
+[lib]
+path = "src/lib.rs"
+
+[lints.cargo]
+unused_dependencies = "allow"
+
+[lints.clippy]
+dbg_macro = "deny"
+declare_interior_mutable_const = "deny"
+disallowed_methods = "deny"
+large_enum_variant = "allow"
+let_underscore_future = "allow"
+nonminimal_bool = "allow"
+redundant_clone = "deny"
+single_range_in_vec_init = "allow"
+todo = "deny"
+too_many_arguments = "allow"
+type_complexity = "allow"
+
+[lints.clippy.style]
+level = "allow"
+priority = -1
+
+[lints.rust.unexpected_cfgs]
+level = "allow"
+priority = 0
+
+[package]
+autobenches = false
+autobins = false
+autoexamples = false
+autolib = false
+autotests = false
+edition = "2024"
+license = "Apache-2.0"
+name = "gpui_apple"
+publish = false
+readme = false
+version = "0.1.0"
+
+[target.'cfg(any(target_os = "macos", target_os = "ios"))'.build-dependencies.cbindgen]
+default-features = false
+version = "0.28.0"
+
+[target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies.anyhow]
+version = "1.0.86"
+
+[target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies.async-task]
+version = "4.7"
+
+[target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies.block2]
+version = "0.6"
+
+[target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies.core-foundation]
+version = "0.10"
+
+[target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies.core-foundation-sys]
+version = "0.8.6"
+
+[target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies.core-graphics]
+version = "0.24"
+
+[target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies.core-text]
+optional = true
+version = "21"
+
+[target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies.dispatch2]
+default-features = false
+features = ["std", "block2"]
+version = "0.3"
+
+[target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies.etagere]
+version = "0.2"
+
+[target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies.font-kit]
+default-features = false
+features = ["source"]
+git = "https://github.com/zed-industries/font-kit"
+optional = true
+package = "zed-font-kit"
+rev = "94b0f28166665e8fd2f53ff6d268a14955c82269"
+version = "0.14.1-zed"
+
+[target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies.futures]
+version = "0.3.34"
+
+[target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies.gpui_util]
+path = '..\gpui_util'
+
+[target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies.image]
+default-features = false
+features = ["bmp", "dds", "exr", "ff", "gif", "hdr", "ico", "jpeg", "png", "pnm", "qoi", "rayon", "tga", "tiff", "webp"]
+version = "0.25.1"
+
+[target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies.libc]
+version = "0.2"
+
+[target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies.log]
+default-features = false
+features = ["std"]
+version = "0.4"
+
+[target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies.mach2]
+version = "0.6"
+
+[target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies.objc2]
+version = "0.6"
+
+[target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies.objc2-core-foundation]
+default-features = false
+features = ["std", "CFData", "CFDictionary", "CFString", "CFNumber", "CFBase", "CFCGTypes"]
+version = "=0.3.2"
+
+[target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies.objc2-core-graphics]
+default-features = false
+features = ["CGDirectDisplay", "CGColorSpace"]
+version = "=0.3.2"
+
+[target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies.objc2-core-text]
+default-features = false
+features = ["std", "CTFont", "CTFontDescriptor", "CTParagraphStyle"]
+optional = true
+version = "0.3.2"
+
+[target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies.objc2-core-video]
+default-features = false
+features = ["CVBuffer", "CVImageBuffer", "CVPixelBuffer", "CVMetalTexture", "CVMetalTextureCache", "CVReturn", "objc2", "objc2-metal"]
+version = "=0.3.2"
+
+[target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies.objc2-foundation]
+default-features = false
+features = ["NSArray", "NSAttributedString", "NSBundle", "NSCoder", "NSData", "NSDate", "NSDictionary", "NSEnumerator", "NSError", "NSGeometry", "NSNull", "NSObjCRuntime", "NSObject", "NSProcessInfo", "NSRange", "NSRunLoop", "NSSet", "NSString", "NSURL", "NSValue", "objc2-core-foundation", "std", "NSThread", "NSNotification", "NSOperation", "NSProcessInfo", "block2"]
+version = "=0.3.2"
+
+[target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies.objc2-metal]
+default-features = false
+features = ["std", "block2", "dispatch2", "MTLAllocation", "MTLBlitCommandEncoder", "MTLBuffer", "MTLCommandBuffer", "MTLCommandEncoder", "MTLCommandQueue", "MTLDepthStencil", "MTLDevice", "MTLDrawable", "MTLLibrary", "MTLPixelFormat", "MTLRenderCommandEncoder", "MTLRenderPass", "MTLRenderPipeline", "MTLResource", "MTLTexture", "MTLTypes"]
+version = "0.3.2"
+
+[target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies.objc2-quartz-core]
+default-features = false
+features = ["std", "CALayer", "CAMetalLayer", "objc2-metal", "CADisplayLink", "objc2-core-foundation", "objc2-core-graphics", "objc2-metal"]
+version = "=0.3.2"
+
+[target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies.objc2-security]
+default-features = false
+features = ["std", "SecBase", "SecItem"]
+version = "0.3.2"
+
+[target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies.parking_lot]
+version = "0.12.1"
+
+[target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies.pathfinder_geometry]
+optional = true
+version = "0.5"
+
+[target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies.smallvec]
+features = ["union", "const_new"]
+version = "1.6"
+
+[target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies.thiserror]
+version = "2.0.12"
+
+[target.'cfg(any(target_os = "macos", target_os = "ios"))'.dev-dependencies.gpui]
+default-features = false
+features = ["test-support"]
+path = '..\gpui'
+
+[target.'cfg(any(target_os = "macos", target_os = "ios"))'.dev-dependencies.objc2-core-video]
+default-features = false
+features = ["CVBuffer", "CVImageBuffer", "CVBase"]
+version = "=0.3.2"

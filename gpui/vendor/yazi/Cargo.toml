@@ -1,0 +1,27 @@
+[features]
+default = ["std"]
+std = []
+
+[lib]
+path = "src/lib.rs"
+
+[package]
+authors = ["Chad Brokaw <cbrokaw@gmail.com>"]
+autobenches = false
+autobins = false
+autoexamples = false
+autolib = false
+autotests = false
+categories = ["compression"]
+description = "DEFLATE/zlib compression and decompression."
+edition = "2021"
+homepage = "https://github.com/dfrg/yazi"
+keywords = ["deflate", "zlib", "compression", "decompression"]
+license = "Apache-2.0 OR MIT"
+name = "yazi"
+readme = "README.md"
+repository = "https://github.com/dfrg/yazi"
+version = "0.2.2"
+
+[target.'cfg(target_family = "wasm")'.dev-dependencies.wasm-bindgen-test]
+version = "0.3.37"

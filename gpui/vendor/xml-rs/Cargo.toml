@@ -1,0 +1,34 @@
+[badges.maintenance]
+status = "deprecated"
+
+[lib]
+path = "src/lib.rs"
+
+[package]
+authors = ["Vladimir Matveev <vmatveev@citrine.cc>"]
+autobenches = false
+autobins = false
+autoexamples = false
+autolib = false
+autotests = false
+categories = ["parser-implementations"]
+description = "An XML library in pure Rust"
+documentation = "https://docs.rs/xml/"
+edition = "2021"
+homepage = "https://lib.rs/crates/xml"
+include = ["src/**", "LICENSE", "README.md"]
+keywords = ["xml", "parser", "sax", "parsing", "writer"]
+license = "MIT"
+name = "xml-rs"
+readme = "README.md"
+repository = "https://github.com/kornelski/xml-rs"
+rust-version = "1.70"
+version = "0.8.29"
+
+[package.metadata.docs.rs]
+rustdoc-args = ["--generate-link-to-definition"]
+targets = ["x86_64-unknown-linux-gnu"]
+
+[package.metadata.release]
+tag-message = ""
+tag-name = "{{version}}"

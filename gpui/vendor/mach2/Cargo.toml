@@ -1,0 +1,26 @@
+[features]
+default = []
+unstable = []
+
+[lib]
+path = "src/lib.rs"
+
+[package]
+autobenches = false
+autobins = false
+autoexamples = false
+autolib = false
+autotests = false
+categories = ["api-bindings", "external-ffi-bindings", "no-std", "os"]
+description = "A Rust interface to the user-space API of the Mach 3.0 kernel that underlies OSX."
+edition = "2024"
+include = ["src/**/*", "LICENSE-*", "README.md"]
+keywords = ["kernel", "macos", "darwin"]
+license = "BSD-2-Clause OR MIT OR Apache-2.0"
+name = "mach2"
+readme = "README.md"
+repository = "https://github.com/JohnTitor/mach2"
+version = "0.6.0"
+
+[package.metadata.docs.rs]
+default-target = "aarch64-apple-darwin"

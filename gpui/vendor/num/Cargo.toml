@@ -1,0 +1,63 @@
+[dependencies.num-bigint]
+default-features = false
+optional = true
+version = "0.4.5"
+
+[dependencies.num-complex]
+default-features = false
+version = "0.4.6"
+
+[dependencies.num-integer]
+default-features = false
+features = ["i128"]
+version = "0.1.46"
+
+[dependencies.num-iter]
+default-features = false
+features = ["i128"]
+version = "0.1.45"
+
+[dependencies.num-rational]
+default-features = false
+version = "0.4.2"
+
+[dependencies.num-traits]
+default-features = false
+features = ["i128"]
+version = "0.2.19"
+
+[dev-dependencies]
+
+[features]
+alloc = ["dep:num-bigint", "num-rational/num-bigint"]
+default = ["std"]
+libm = ["num-complex/libm", "num-traits/libm"]
+num-bigint = ["dep:num-bigint"]
+rand = ["num-bigint/rand", "num-complex/rand"]
+serde = ["num-bigint/serde", "num-complex/serde", "num-rational/serde"]
+std = ["dep:num-bigint", "num-bigint/std", "num-complex/std", "num-integer/std", "num-iter/std", "num-rational/std", "num-rational/num-bigint-std", "num-traits/std"]
+
+[lib]
+path = "src/lib.rs"
+
+[package]
+authors = ["The Rust Project Developers"]
+categories = ["algorithms", "data-structures", "science", "no-std"]
+description = """
+A collection of numeric types and traits for Rust, including bigint,
+complex, rational, range iterators, generic integers, and more!
+"""
+documentation = "https://docs.rs/num"
+edition = "2021"
+exclude = ["/ci/*", "/.github/*"]
+homepage = "https://github.com/rust-num/num"
+keywords = ["mathematics", "numerics", "bignum"]
+license = "MIT OR Apache-2.0"
+name = "num"
+readme = "README.md"
+repository = "https://github.com/rust-num/num"
+rust-version = "1.60"
+version = "0.4.3"
+
+[package.metadata.docs.rs]
+features = ["std", "serde", "rand"]

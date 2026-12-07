@@ -1,0 +1,195 @@
+[dependencies.deranged-macros]
+optional = true
+version = "=0.3.1"
+
+[dependencies.num-traits]
+default-features = false
+optional = true
+version = "0.2.15"
+
+[dependencies.powerfmt]
+default-features = false
+optional = true
+version = "0.2.0"
+
+[dependencies.quickcheck]
+default-features = false
+optional = true
+version = "1.0.3"
+
+[dependencies.rand010]
+default-features = false
+optional = true
+package = "rand"
+version = "0.10.0"
+
+[dependencies.rand08]
+default-features = false
+optional = true
+package = "rand"
+version = "0.8.4"
+
+[dependencies.rand09]
+default-features = false
+optional = true
+package = "rand"
+version = "0.9.0"
+
+[dependencies.serde_core]
+default-features = false
+optional = true
+version = "1.0.220"
+
+[dev-dependencies.rand010]
+package = "rand"
+version = "0.10.0"
+
+[dev-dependencies.rand08]
+package = "rand"
+version = "0.8.4"
+
+[dev-dependencies.rand09]
+package = "rand"
+version = "0.9.0"
+
+[dev-dependencies.serde_json]
+version = "1.0.86"
+
+[dev-dependencies.serde_test2]
+version = "2.0.0"
+
+[features]
+alloc = []
+default = []
+macros = ["dep:deranged-macros"]
+num = ["dep:num-traits"]
+powerfmt = ["dep:powerfmt"]
+quickcheck = ["dep:quickcheck", "alloc"]
+rand = ["rand08", "rand09", "rand010"]
+rand010 = ["dep:rand010"]
+rand08 = ["dep:rand08"]
+rand09 = ["dep:rand09"]
+serde = ["dep:serde_core"]
+
+[lib]
+path = "src/lib.rs"
+
+[lints.clippy]
+alloc_instead_of_core = "deny"
+dbg_macro = "warn"
+decimal_literal_representation = "warn"
+explicit_auto_deref = "warn"
+get_unwrap = "warn"
+manual_let_else = "warn"
+missing_docs_in_private_items = "warn"
+missing_enforced_import_renames = "warn"
+obfuscated_if_else = "warn"
+option_if_let_else = "allow"
+print_stdout = "warn"
+redundant_pub_crate = "allow"
+semicolon_outside_block = "warn"
+std_instead_of_core = "deny"
+todo = "warn"
+undocumented_unsafe_blocks = "deny"
+unimplemented = "warn"
+uninlined_format_args = "warn"
+unnested_or_patterns = "warn"
+unwrap_in_result = "warn"
+unwrap_used = "warn"
+use_debug = "warn"
+
+[lints.clippy.all]
+level = "warn"
+priority = -1
+
+[lints.clippy.nursery]
+level = "warn"
+priority = -1
+
+[lints.rust]
+ambiguous_glob_reexports = "deny"
+clashing_extern_declarations = "deny"
+const_item_mutation = "deny"
+dangling_pointers_from_temporaries = "deny"
+deref_nullptr = "deny"
+drop_bounds = "deny"
+hidden_glob_reexports = "deny"
+improper_ctypes = "deny"
+improper_ctypes_definitions = "deny"
+invalid_from_utf8 = "deny"
+invalid_macro_export_arguments = "deny"
+invalid_nan_comparisons = "deny"
+invalid_reference_casting = "deny"
+invalid_value = "deny"
+macro_use_extern_crate = "warn"
+meta_variable_misuse = "warn"
+missing_abi = "warn"
+missing_copy_implementations = "warn"
+missing_debug_implementations = "warn"
+missing_docs = "warn"
+named_arguments_used_positionally = "deny"
+non_ascii_idents = "deny"
+noop_method_call = "warn"
+opaque_hidden_inferred_bound = "deny"
+overlapping_range_endpoints = "deny"
+single_use_lifetimes = "warn"
+suspicious_double_ref_op = "deny"
+trivial_casts = "warn"
+trivial_numeric_casts = "warn"
+unconditional_recursion = "deny"
+unnameable_test_items = "deny"
+unreachable_pub = "warn"
+unsafe_op_in_unsafe_fn = "deny"
+unstable_syntax_pre_expansion = "deny"
+unused_import_braces = "warn"
+unused_lifetimes = "warn"
+unused_qualifications = "warn"
+variant_size_differences = "warn"
+
+[lints.rust.future_incompatible]
+level = "deny"
+priority = -1
+
+[lints.rust.keyword_idents]
+level = "warn"
+priority = -1
+
+[lints.rust.let_underscore]
+level = "warn"
+priority = -1
+
+[lints.rust.unstable_name_collisions]
+level = "warn"
+priority = 1
+
+[lints.rust.unused]
+level = "warn"
+priority = -1
+
+[lints.rustdoc]
+private_doc_tests = "warn"
+unescaped_backticks = "warn"
+
+[package]
+authors = ["Jacob Pratt <jacob@jhpratt.dev>"]
+autobenches = false
+autobins = false
+autoexamples = false
+autolib = false
+autotests = false
+description = "Ranged integers"
+edition = "2024"
+include = ["src/**/*", "LICENSE-*", "README.md"]
+keywords = ["integer", "int", "range"]
+license = "MIT OR Apache-2.0"
+name = "deranged"
+readme = "README.md"
+repository = "https://github.com/jhpratt/deranged"
+resolver = "2"
+rust-version = "1.85.0"
+version = "0.5.9"
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--generate-link-to-definition", "--generate-macro-expansion"]
+targets = ["x86_64-unknown-linux-gnu"]

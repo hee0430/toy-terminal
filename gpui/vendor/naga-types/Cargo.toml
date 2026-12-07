@@ -1,0 +1,66 @@
+[dependencies.arbitrary]
+features = ["derive"]
+optional = true
+version = "1.4.2"
+
+[dependencies.hashbrown]
+default-features = false
+features = ["default-hasher", "inline-more"]
+version = "0.17"
+
+[dependencies.indexmap]
+default-features = false
+version = "2.11.4"
+
+[dependencies.rustc-hash]
+default-features = false
+version = "1.1"
+
+[dependencies.serde]
+default-features = false
+features = ["alloc", "derive"]
+optional = true
+version = "1.0.225"
+
+[dependencies.thiserror]
+default-features = false
+version = "2.0.12"
+
+[dev-dependencies.strum]
+default-features = false
+features = ["derive"]
+version = "0.28"
+
+[features]
+arbitrary = ["dep:arbitrary", "std", "indexmap/arbitrary"]
+deserialize = ["dep:serde", "indexmap/serde"]
+serialize = ["dep:serde", "indexmap/serde"]
+std = []
+
+[lib]
+path = "src/lib.rs"
+
+[lints.clippy]
+ref_as_ptr = "warn"
+
+[lints.rust]
+missing_debug_implementations = "warn"
+
+[package]
+autobenches = false
+autobins = false
+autoexamples = false
+autolib = false
+autotests = false
+description = "Common types for naga and wgpu"
+edition = "2021"
+homepage = "https://wgpu.rs/"
+license = "MIT OR Apache-2.0"
+name = "naga-types"
+readme = "README.md"
+repository = "https://github.com/gfx-rs/wgpu"
+version = "30.0.0"
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]

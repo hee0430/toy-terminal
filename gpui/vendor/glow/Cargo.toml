@@ -1,0 +1,54 @@
+[dependencies.log]
+optional = true
+version = "0.4.16"
+
+[features]
+debug_automatic_glGetError = []
+debug_trace_calls = []
+
+[lib]
+path = "src/lib.rs"
+
+[package]
+authors = ["Joshua Groves <josh@joshgroves.com>", "Dzmitry Malyshau <kvarkus@gmail.com>"]
+autobenches = false
+autobins = false
+autoexamples = false
+autolib = false
+autotests = false
+description = "GL on Whatever: a set of bindings to run GL (Open GL, OpenGL ES, and WebGL) anywhere, and avoid target-specific code."
+edition = "2021"
+homepage = "https://github.com/grovesNL/glow.git"
+license = "MIT OR Apache-2.0 OR Zlib"
+name = "glow"
+readme = "README.md"
+repository = "https://github.com/grovesNL/glow"
+version = "0.18.0"
+
+[package.metadata.docs.rs]
+default-target = "x86_64-unknown-linux-gnu"
+targets = ["x86_64-unknown-linux-gnu", "x86_64-apple-darwin", "x86_64-pc-windows-msvc", "i686-unknown-linux-gnu", "i686-pc-windows-msvc", "wasm32-unknown-unknown"]
+
+[target.'cfg(all(target_arch = "wasm64", not(target_os = "emscripten")))'.dependencies.js-sys]
+version = "~0.3.100"
+
+[target.'cfg(all(target_arch = "wasm64", not(target_os = "emscripten")))'.dependencies.wasm-bindgen]
+version = "~0.2.123"
+
+[target.'cfg(all(target_arch = "wasm64", not(target_os = "emscripten")))'.dependencies.web_sys]
+package = "web-sys"
+version = "~0.3.100"
+
+[target.'cfg(all(target_family = "wasm", not(target_os = "emscripten")))'.dependencies.js-sys]
+version = "~0.3"
+
+[target.'cfg(all(target_family = "wasm", not(target_os = "emscripten")))'.dependencies.slotmap]
+version = "1"
+
+[target.'cfg(all(target_family = "wasm", not(target_os = "emscripten")))'.dependencies.wasm-bindgen]
+version = "~0.2"
+
+[target.'cfg(all(target_family = "wasm", not(target_os = "emscripten")))'.dependencies.web_sys]
+features = ["Document", "Element", "HtmlCanvasElement", "HtmlImageElement", "HtmlVideoElement", "ImageBitmap", "ImageData", "VideoFrame", "WebGlActiveInfo", "WebGlBuffer", "WebGlFramebuffer", "WebGlProgram", "WebGlQuery", "WebGlRenderbuffer", "WebGlRenderingContext", "WebGl2RenderingContext", "WebGlSampler", "WebGlShader", "WebGlShaderPrecisionFormat", "WebGlSync", "WebGlTexture", "WebGlTransformFeedback", "WebGlUniformLocation", "WebGlVertexArrayObject", "Window", "AngleInstancedArrays", "ExtBlendMinmax", "ExtColorBufferFloat", "ExtColorBufferHalfFloat", "ExtDisjointTimerQuery", "ExtFragDepth", "ExtShaderTextureLod", "ExtSRgb", "ExtTextureFilterAnisotropic", "OesElementIndexUint", "OesStandardDerivatives", "OesTextureFloat", "OesTextureFloatLinear", "OesTextureHalfFloat", "OesTextureHalfFloatLinear", "OesVertexArrayObject", "WebglColorBufferFloat", "WebglCompressedTextureAstc", "WebglCompressedTextureEtc", "WebglCompressedTextureEtc1", "WebglCompressedTexturePvrtc", "WebglCompressedTextureS3tc", "WebglCompressedTextureS3tcSrgb", "WebglDebugRendererInfo", "WebglDebugShaders", "WebglDepthTexture", "WebglDrawBuffers", "WebglLoseContext", "OvrMultiview2"]
+package = "web-sys"
+version = "~0.3.60"

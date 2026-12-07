@@ -1,0 +1,50 @@
+[dependencies.futures-channel]
+optional = true
+version = "0.3"
+
+[dependencies.futures-core]
+optional = true
+version = "0.3"
+
+[dependencies.js-sys]
+version = "0.3.91"
+
+[dependencies.wasm-bindgen]
+version = "0.2.114"
+
+[dev-dependencies.futures-util]
+version = "0.3"
+
+[dev-dependencies.wasm-bindgen-futures]
+version = "0.4.45"
+
+[dev-dependencies.wasm-bindgen-test]
+version = "0.3.45"
+
+[features]
+default = []
+futures = ["futures-core", "futures-channel"]
+
+[lib]
+path = "src/lib.rs"
+
+[package]
+authors = ["Rust and WebAssembly Working Group"]
+autobenches = false
+autobins = false
+autoexamples = false
+autolib = false
+autotests = false
+categories = ["api-bindings", "asynchronous", "wasm"]
+description = "Convenience crate for working with JavaScript timers"
+edition = "2024"
+homepage = "https://github.com/rustwasm/gloo"
+license = "MIT OR Apache-2.0"
+name = "gloo-timers"
+readme = "README.md"
+repository = "https://github.com/rustwasm/gloo/tree/master/crates/timers"
+rust-version = "1.85"
+version = "0.4.1"
+
+[package.metadata.docs.rs]
+features = ["futures"]

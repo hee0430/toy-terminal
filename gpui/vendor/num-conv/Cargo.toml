@@ -1,0 +1,39 @@
+[features]
+
+[lib]
+path = "src/lib.rs"
+
+[lints.clippy]
+alloc-instead-of-core = "deny"
+std-instead-of-core = "deny"
+
+[lints.rust]
+missing-docs = "warn"
+unreachable-pub = "warn"
+unused = "warn"
+
+[package]
+authors = ["Jacob Pratt <jacob@jhpratt.dev>"]
+autobenches = false
+autobins = false
+autoexamples = false
+autolib = false
+autotests = false
+categories = ["no-std", "no-std::no-alloc", "rust-patterns"]
+description = """
+`num_conv` is a crate to convert between integer types without using `as` casts. This provides
+better certainty when refactoring, makes the exact behavior of code more explicit, and allows using
+turbofish syntax.
+"""
+edition = "2021"
+include = ["src/**/*", "LICENSE-*"]
+keywords = ["cast", "extend", "truncate", "convert", "integer"]
+license = "MIT OR Apache-2.0"
+name = "num-conv"
+readme = "README.md"
+repository = "https://github.com/jhpratt/num-conv"
+rust-version = "1.57.0"
+version = "0.2.2"
+
+[package.metadata.docs.rs]
+rustdoc-args = ["--generate-link-to-definition"]

@@ -1,0 +1,23 @@
+[build-dependencies.cc]
+version = "1"
+
+[build-dependencies.pkg-config]
+version = "0.3.11"
+
+[dependencies.libc]
+version = "0.2.42"
+
+[lib]
+path = "src/lib.rs"
+
+[package]
+authors = ["Coeuvre <coeuvre@gmail.com>"]
+description = "Low level binding for FreeType font library"
+edition = "2018"
+homepage = "https://github.com/PistonDevelopers/freetype-sys"
+keywords = ["freetype", "ffi"]
+license = "MIT"
+name = "freetype-sys"
+readme = "README.md"
+repository = "https://github.com/PistonDevelopers/freetype-sys.git"
+version = "0.20.1"

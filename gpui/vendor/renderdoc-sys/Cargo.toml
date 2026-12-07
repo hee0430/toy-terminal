@@ -1,0 +1,21 @@
+[badges.maintenance]
+status = "passively-maintained"
+
+[dependencies]
+
+[lib]
+path = "src/lib.rs"
+
+[package]
+authors = ["Eyal Kalderon <ebkalderon@gmail.com>"]
+categories = ["development-tools::debugging", "external-ffi-bindings", "rendering"]
+description = "Low-level bindings to the RenderDoc API"
+documentation = "https://docs.rs/renderdoc-sys"
+homepage = "https://github.com/ebkalderon/renderdoc-rs/tree/master/renderdoc-sys"
+keywords = ["ffi", "graphics", "profiling", "renderdoc", "tracing"]
+license = "MIT OR Apache-2.0"
+name = "renderdoc-sys"
+readme = "README.md"
+repository = "https://github.com/ebkalderon/renderdoc-rs"
+resolver = "2"
+version = "1.1.0"

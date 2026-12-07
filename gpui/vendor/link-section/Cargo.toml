@@ -1,0 +1,46 @@
+[dependencies.linktime-proc-macro]
+features = ["link_section"]
+optional = true
+version = "0.2.3"
+
+[dev-dependencies.macrotest]
+version = "1"
+
+[dev-dependencies.tempfile]
+version = "3"
+
+[dev-dependencies.trybuild]
+version = "1"
+
+[dev-dependencies.walkdir]
+version = "2"
+
+[features]
+default = ["proc_macro", "std"]
+proc_macro = ["dep:linktime-proc-macro"]
+std = []
+
+[lib]
+path = "src/lib.rs"
+
+[lints.rust.unexpected_cfgs]
+check-cfg = ["cfg(linktime_used_linker)", "cfg(linktime_asan)", "cfg(bsan)"]
+level = "warn"
+priority = 0
+
+[package]
+authors = ["Matt Mastracci <matthew@mastracci.com>"]
+autobenches = false
+autobins = false
+autoexamples = false
+autolib = false
+autotests = false
+categories = ["development-tools::build-utils", "no-std", "no-std::no-alloc", "embedded", "development-tools::procedural-macro-helpers"]
+description = "Link-time initialized slices for Rust, with full support for Linux, macOS, Windows, WASM and many more platforms."
+edition = "2021"
+license = "Apache-2.0 OR MIT"
+name = "link-section"
+readme = "README.md"
+repository = "https://github.com/mmastrac/linktime"
+rust-version = "1.85"
+version = "0.19.4"

@@ -1,0 +1,47 @@
+[badges.maintenance]
+status = "actively-developed"
+
+[build-dependencies.cc]
+optional = true
+version = "^1"
+
+[dependencies.libc]
+version = "^0.2"
+
+[dependencies.signal-hook-registry]
+version = "^1.4"
+
+[dev-dependencies]
+
+[features]
+channel = []
+default = ["channel", "iterator"]
+extended-siginfo = ["channel", "iterator", "extended-siginfo-raw"]
+extended-siginfo-raw = ["cc"]
+iterator = ["channel"]
+
+[lib]
+path = "src/lib.rs"
+
+[package]
+authors = ["Michal 'vorner' Vaner <vorner@vorner.cz>", "Thomas Himmelstoss <thimm@posteo.de>"]
+autobenches = false
+autobins = false
+autoexamples = false
+autolib = false
+autotests = false
+description = "Unix signal handling"
+documentation = "https://docs.rs/signal-hook"
+edition = "2018"
+include = ["CHANGELOG.md", "LICENSE-MIT", "LICENSE-APACHE", "README.md", "build.rs", "src/**/*.rs", "src/**/*.c", "tests/**/*.rs", "examples/**/*.rs"]
+keywords = ["signal", "unix", "daemon"]
+license = "MIT OR Apache-2.0"
+name = "signal-hook"
+readme = "README.md"
+repository = "https://github.com/vorner/signal-hook"
+rust-version = "1.66"
+version = "0.4.6"
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]

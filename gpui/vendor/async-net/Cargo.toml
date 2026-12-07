@@ -1,0 +1,27 @@
+[dependencies.async-io]
+version = "2.0.0"
+
+[dependencies.blocking]
+version = "1.0.0"
+
+[dependencies.futures-lite]
+version = "2.0.0"
+
+[lib]
+path = "src/lib.rs"
+
+[package]
+authors = ["Stjepan Glavina <stjepang@gmail.com>"]
+categories = ["asynchronous", "network-programming", "os"]
+description = "Async networking primitives for TCP/UDP/Unix communication"
+documentation = "https://docs.rs/async-net"
+edition = "2021"
+exclude = ["/.*"]
+homepage = "https://github.com/smol-rs/async-net"
+keywords = ["networking", "uds", "mio", "reactor", "std"]
+license = "Apache-2.0 OR MIT"
+name = "async-net"
+readme = "README.md"
+repository = "https://github.com/smol-rs/async-net"
+rust-version = "1.63"
+version = "2.0.0"

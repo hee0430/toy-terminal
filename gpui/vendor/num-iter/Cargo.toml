@@ -1,0 +1,41 @@
+[dependencies.num-integer]
+default-features = false
+features = ["i128"]
+version = "0.1.46"
+
+[dependencies.num-traits]
+default-features = false
+features = ["i128"]
+version = "0.2.11"
+
+[features]
+default = ["std"]
+i128 = []
+std = ["num-integer/std", "num-traits/std"]
+
+[lib]
+path = "src/lib.rs"
+
+[package]
+authors = ["The Rust Project Developers"]
+autobenches = false
+autobins = false
+autoexamples = false
+autolib = false
+autotests = false
+categories = ["algorithms", "science", "no-std"]
+description = "External iterators for generic mathematics"
+documentation = "https://docs.rs/num-iter"
+edition = "2018"
+exclude = ["/ci/*", "/.github/*"]
+homepage = "https://github.com/rust-num/num-iter"
+keywords = ["mathematics", "numerics"]
+license = "MIT OR Apache-2.0"
+name = "num-iter"
+readme = "README.md"
+repository = "https://github.com/rust-num/num-iter"
+rust-version = "1.31"
+version = "0.1.46"
+
+[package.metadata.docs.rs]
+features = ["std"]

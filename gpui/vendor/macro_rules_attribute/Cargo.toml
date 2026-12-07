@@ -1,0 +1,42 @@
+[dependencies.macro_rules_attribute-proc_macro]
+version = "=0.2.3"
+
+[dependencies.pastey]
+version = "0.2.3"
+
+[dev-dependencies.once_cell]
+version = "1.10.0"
+
+[dev-dependencies.pin-project-lite]
+version = "0.2.8"
+
+[dev-dependencies.serde]
+features = ["derive"]
+version = "1.0.136"
+
+[features]
+better-docs = []
+default = []
+verbose-expansions = ["macro_rules_attribute-proc_macro/verbose-expansions"]
+
+[lib]
+path = "src/lib.rs"
+
+[package]
+authors = ["Daniel Henry-Mantilla <daniel.henry.mantilla@gmail.com>"]
+categories = ["rust-patterns"]
+description = "Use declarative macros in attribute or derive position"
+documentation = "https://docs.rs/macro_rules_attribute"
+edition = "2018"
+exclude = ["*.sh"]
+homepage = "https://crates.io/crates/macro_rules_attribute"
+keywords = ["macro", "attribute", "decorator", "derive", "macro_rules"]
+license = "Apache-2.0 OR MIT OR Zlib"
+name = "macro_rules_attribute"
+readme = "README.md"
+repository = "https://github.com/danielhenrymantilla/macro_rules_attribute-rs"
+version = "0.2.3"
+
+[package.metadata.docs.rs]
+features = ["better-docs"]
+rustdoc-args = ["--html-before-content", "fix-docsrs-li-details-summary.html"]

@@ -1,0 +1,18 @@
+[dependencies.log]
+version = "0.4"
+
+[dependencies.pathfinder_simd]
+version = "0.5"
+
+[lib]
+path = "src/lib.rs"
+
+[package]
+authors = ["Patrick Walton <pcwalton@mimiga.net>"]
+description = "Basic SIMD-accelerated geometry/linear algebra"
+edition = "2018"
+homepage = "https://github.com/servo/pathfinder"
+license = "MIT/Apache-2.0"
+name = "pathfinder_geometry"
+repository = "https://github.com/servo/pathfinder"
+version = "0.5.1"

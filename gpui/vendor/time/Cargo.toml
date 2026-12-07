@@ -1,0 +1,256 @@
+[dependencies.deranged]
+version = "0.5.8"
+
+[dependencies.num-conv]
+version = "0.2.2"
+
+[dependencies.powerfmt]
+default-features = false
+version = "0.2.0"
+
+[dependencies.quickcheck]
+default-features = false
+optional = true
+version = "1.0.3"
+
+[dependencies.rand010]
+default-features = false
+optional = true
+package = "rand"
+version = "0.10.1"
+
+[dependencies.rand08]
+default-features = false
+optional = true
+package = "rand"
+version = "0.8.6"
+
+[dependencies.rand09]
+default-features = false
+optional = true
+package = "rand"
+version = "0.9.4"
+
+[dependencies.serde_core]
+default-features = false
+optional = true
+version = "1.0.220"
+
+[dependencies.time-core]
+version = "=0.1.9"
+
+[dependencies.time-macros]
+optional = true
+version = "=0.2.32"
+
+[dev-dependencies.num-conv]
+version = "0.2.2"
+
+[dev-dependencies.quickcheck_macros]
+version = "1.0.0"
+
+[dev-dependencies.rand08]
+default-features = false
+package = "rand"
+version = "0.8.6"
+
+[dev-dependencies.rand09]
+default-features = false
+features = ["small_rng"]
+package = "rand"
+version = "0.9.4"
+
+[dev-dependencies.rstest]
+default-features = false
+version = "0.26.1"
+
+[dev-dependencies.rstest_reuse]
+version = "0.7.0"
+
+[dev-dependencies.serde]
+default-features = false
+features = ["derive", "alloc"]
+version = "1.0.184"
+
+[dev-dependencies.serde_json]
+version = "1.0.68"
+
+[dev-dependencies.serde_test2]
+version = "2.0.0"
+
+[dev-dependencies.time-macros]
+version = "=0.2.32"
+
+[features]
+alloc = ["serde_core?/alloc"]
+default = ["std"]
+formatting = ["std", "time-macros?/formatting"]
+large-dates = ["time-core/large-dates", "time-macros?/large-dates"]
+local-offset = ["std", "dep:libc", "dep:num_threads"]
+macros = ["dep:time-macros"]
+parsing = ["time-macros?/parsing"]
+quickcheck = ["dep:quickcheck", "alloc", "deranged/quickcheck"]
+rand = ["rand08", "rand09", "rand010"]
+rand010 = ["dep:rand010", "deranged/rand010"]
+rand08 = ["dep:rand08", "deranged/rand08"]
+rand09 = ["dep:rand09", "deranged/rand09"]
+serde = ["dep:serde_core", "time-macros?/serde", "deranged/serde"]
+serde-human-readable = ["serde", "formatting", "parsing"]
+serde-well-known = ["serde", "formatting", "parsing"]
+std = ["alloc"]
+wasm-bindgen = ["dep:js-sys"]
+
+[lib]
+path = "src/lib.rs"
+
+[lints.clippy]
+alloc-instead-of-core = "deny"
+as-underscore = "warn"
+dbg-macro = "warn"
+decimal-literal-representation = "warn"
+explicit-auto-deref = "warn"
+get-unwrap = "warn"
+manual-let-else = "warn"
+missing-docs-in-private-items = "warn"
+missing-enforced-import-renames = "warn"
+missing-panics-doc = "warn"
+obfuscated-if-else = "warn"
+print-stdout = "warn"
+semicolon-outside-block = "warn"
+std-instead-of-core = "deny"
+todo = "warn"
+undocumented-unsafe-blocks = "deny"
+unimplemented = "warn"
+uninlined-format-args = "warn"
+unnested-or-patterns = "warn"
+unwrap-in-result = "warn"
+unwrap-used = "warn"
+use-debug = "warn"
+
+[lints.clippy.all]
+level = "warn"
+priority = -1
+
+[lints.clippy.incompatible-msrv]
+level = "allow"
+priority = 1
+
+[lints.clippy.nursery]
+level = "warn"
+priority = -1
+
+[lints.clippy.option-if-let-else]
+level = "allow"
+priority = 1
+
+[lints.clippy.redundant-pub-crate]
+level = "allow"
+priority = 1
+
+[lints.clippy.uninhabited-references]
+level = "allow"
+priority = 1
+
+[lints.rust]
+ambiguous-glob-reexports = "deny"
+clashing-extern-declarations = "deny"
+const-item-mutation = "deny"
+dangling-pointers-from-temporaries = "deny"
+deref-nullptr = "deny"
+drop-bounds = "deny"
+future-incompatible = "deny"
+hidden-glob-reexports = "deny"
+improper-ctypes = "deny"
+improper-ctypes-definitions = "deny"
+invalid-from-utf8 = "deny"
+invalid-macro-export-arguments = "deny"
+invalid-nan-comparisons = "deny"
+invalid-reference-casting = "deny"
+invalid-value = "deny"
+keyword-idents = "warn"
+let-underscore = "warn"
+macro-use-extern-crate = "warn"
+meta-variable-misuse = "warn"
+missing-abi = "warn"
+missing-copy-implementations = "warn"
+missing-debug-implementations = "warn"
+missing-docs = "warn"
+named-arguments-used-positionally = "deny"
+non-ascii-idents = "deny"
+noop-method-call = "warn"
+opaque-hidden-inferred-bound = "deny"
+overlapping-range-endpoints = "deny"
+single-use-lifetimes = "warn"
+suspicious-double-ref-op = "deny"
+trivial-casts = "warn"
+trivial-numeric-casts = "warn"
+unconditional-recursion = "deny"
+unnameable-test-items = "deny"
+unreachable-pub = "warn"
+unsafe-op-in-unsafe-fn = "deny"
+unstable-syntax-pre-expansion = "deny"
+unused-import-braces = "warn"
+unused-lifetimes = "warn"
+unused-qualifications = "warn"
+variant-size-differences = "warn"
+
+[lints.rust.unexpected_cfgs]
+check-cfg = ["cfg(__ui_tests)", "cfg(bench)"]
+level = "deny"
+priority = 0
+
+[lints.rust.unstable-name-collisions]
+level = "allow"
+priority = 1
+
+[lints.rust.unused]
+level = "warn"
+priority = -1
+
+[lints.rustdoc]
+private-doc-tests = "warn"
+unescaped-backticks = "warn"
+
+[package]
+authors = ["Jacob Pratt <open-source@jhpratt.dev>", "Time contributors"]
+autobenches = false
+autobins = false
+autoexamples = false
+autolib = false
+autotests = false
+categories = ["date-and-time", "no-std", "parser-implementations", "value-formatting"]
+description = "Date and time library. Fully interoperable with the standard library. Mostly compatible with #![no_std]."
+edition = "2024"
+homepage = "https://time-rs.github.io"
+include = ["{src,tests,benchmarks}/**/*", "LICENSE-*", "README.md"]
+keywords = ["date", "time", "calendar", "duration"]
+license = "MIT OR Apache-2.0"
+name = "time"
+readme = "README.md"
+repository = "https://github.com/time-rs/time"
+rust-version = "1.88.0"
+version = "0.3.55"
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--generate-link-to-definition"]
+targets = ["x86_64-unknown-linux-gnu"]
+
+[target."cfg(__ui_tests)".dev-dependencies.trybuild]
+version = "1.0.102"
+
+[target.'cfg(all(target_family = "wasm", not(any(target_os = "emscripten", target_os = "wasi"))))'.dependencies.js-sys]
+optional = true
+version = "0.3.58"
+
+[target."cfg(bench)".dev-dependencies.criterion]
+default-features = false
+version = "0.8.1"
+
+[target.'cfg(target_family = "unix")'.dependencies.libc]
+optional = true
+version = "0.2.98"
+
+[target.'cfg(target_family = "unix")'.dependencies.num_threads]
+optional = true
+version = "0.1.2"

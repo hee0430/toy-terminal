@@ -1,0 +1,61 @@
+[dev-dependencies.raw-window-handle]
+version = "0.6.0"
+
+[features]
+alloc = []
+default = ["std"]
+std = ["alloc"]
+
+[lib]
+path = "src/lib.rs"
+
+[package]
+autobenches = false
+autobins = false
+autoexamples = false
+autolib = false
+autotests = false
+categories = ["game-development", "graphics", "os::macos-apis"]
+description = "Interop library between Metal and raw-window-handle"
+documentation = "https://docs.rs/raw-window-metal"
+edition = "2021"
+exclude = [".github/*"]
+keywords = ["window", "metal", "graphics"]
+license = "MIT OR Apache-2.0"
+name = "raw-window-metal"
+readme = "README.md"
+repository = "https://github.com/rust-windowing/raw-window-metal"
+rust-version = "1.71"
+version = "1.1.0"
+
+[package.metadata.docs.rs]
+rustdoc-args = ["--cfg", "docsrs"]
+targets = ["x86_64-apple-darwin", "aarch64-apple-darwin", "aarch64-apple-ios", "aarch64-apple-ios-macabi", "x86_64-apple-ios"]
+
+[target.'cfg(all(target_vendor = "apple", not(target_os = "macos")))'.dev-dependencies.objc2-ui-kit]
+default-features = false
+features = ["UIResponder", "UIView"]
+version = "0.3.0"
+
+[target.'cfg(target_os = "macos")'.dev-dependencies.objc2-app-kit]
+default-features = false
+features = ["NSResponder", "NSView"]
+version = "0.3.0"
+
+[target.'cfg(target_vendor = "apple")'.dependencies.objc2]
+version = "0.6.0"
+
+[target.'cfg(target_vendor = "apple")'.dependencies.objc2-core-foundation]
+default-features = false
+features = ["CFCGTypes"]
+version = "0.3.0"
+
+[target.'cfg(target_vendor = "apple")'.dependencies.objc2-foundation]
+default-features = false
+features = ["objc2-core-foundation", "NSDictionary", "NSGeometry", "NSKeyValueObserving", "NSObjCRuntime", "NSString", "NSThread", "NSValue"]
+version = "0.3.0"
+
+[target.'cfg(target_vendor = "apple")'.dependencies.objc2-quartz-core]
+default-features = false
+features = ["objc2-metal", "objc2-core-foundation", "CALayer", "CAMetalLayer"]
+version = "0.3.0"

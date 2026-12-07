@@ -1,0 +1,196 @@
+[build-dependencies.cfg_aliases]
+version = "0.2.2"
+
+[dependencies.arrayvec]
+default-features = false
+version = "0.7.1"
+
+[dependencies.bit-set]
+default-features = false
+version = "0.11"
+
+[dependencies.bit-vec]
+default-features = false
+version = "0.10"
+
+[dependencies.bitflags]
+version = "2.9"
+
+[dependencies.bytemuck]
+features = ["extern_crate_alloc", "min_const_generics"]
+version = "1.22"
+
+[dependencies.document-features]
+version = "0.2.10"
+
+[dependencies.hashbrown]
+default-features = false
+features = ["default-hasher", "inline-more"]
+version = "0.17"
+
+[dependencies.indexmap]
+default-features = false
+version = "2.11.4"
+
+[dependencies.log]
+version = "0.4.29"
+
+[dependencies.macro_rules_attribute]
+optional = true
+version = "0.2"
+
+[dependencies.naga]
+path = '..\naga'
+version = "30.0.0"
+
+[dependencies.naga-types]
+path = '..\naga-types'
+version = "30.0.0"
+
+[dependencies.num-traits]
+default-features = false
+version = "0.2.16"
+
+[dependencies.profiling]
+default-features = false
+version = "1.0.1"
+
+[dependencies.raw-window-handle]
+default-features = false
+version = "0.6.2"
+
+[dependencies.ron]
+optional = true
+version = "0.12"
+
+[dependencies.rustc-hash]
+default-features = false
+version = "1.1"
+
+[dependencies.scopeguard]
+default-features = false
+version = "1.2"
+
+[dependencies.serde]
+default-features = false
+features = ["derive"]
+optional = true
+version = "1.0.225"
+
+[dependencies.smallvec]
+version = "1.14"
+
+[dependencies.thiserror]
+default-features = false
+version = "2.0.12"
+
+[dependencies.wgpu-hal]
+default-features = true
+path = '..\wgpu-hal'
+version = "30.0.0"
+
+[dependencies.wgpu-naga-bridge]
+path = '..\wgpu-naga-bridge'
+version = "30.0.0"
+
+[dependencies.wgpu-sync]
+default-features = false
+path = '..\wgpu-sync'
+version = "30.0.0"
+
+[dependencies.wgpu-types]
+default-features = false
+path = '..\wgpu-types'
+version = "30.0.0"
+
+[features]
+angle = ["wgpu-core-deps-apple/angle"]
+api_log_info = []
+counters = ["wgpu-types/counters"]
+default = ["std"]
+drm = ["wgpu-core-deps-windows/drm", "wgpu-core-deps-linux-android-bsd/drm"]
+dx12 = ["wgpu-core-deps-windows/dx12"]
+fragile-send-sync-non-atomic-wasm = ["wgpu-hal/fragile-send-sync-non-atomic-wasm"]
+gles = ["wgpu-core-deps-linux-android-bsd/gles", "wgpu-core-deps-windows/gles", "wgpu-core-deps-emscripten/gles"]
+glsl = ["naga/glsl-in"]
+metal = ["wgpu-core-deps-apple/metal"]
+noop = []
+observe_locks = ["std", "dep:ron", "serde/serde_derive"]
+portable-atomic = ["wgpu-sync/portable-atomic", "wgpu-hal/portable-atomic"]
+renderdoc = ["wgpu-core-deps-linux-android-bsd/renderdoc", "wgpu-core-deps-windows/renderdoc"]
+replay = ["serde", "naga/deserialize", "std"]
+resource_log_info = []
+serde = ["dep:serde", "wgpu-types/serde", "arrayvec/serde", "hashbrown/serde", "smallvec/serde", "macro_rules_attribute"]
+spirv = ["naga/spv-in"]
+static-dxc = ["wgpu-hal/static-dxc"]
+std = ["wgpu-sync/std"]
+strict_asserts = ["wgpu-types/strict_asserts"]
+trace = ["serde", "std", "dep:ron", "naga/serialize", "wgpu-types/trace"]
+vulkan = ["wgpu-core-deps-linux-android-bsd/vulkan", "wgpu-core-deps-windows/vulkan"]
+vulkan-portability = ["wgpu-core-deps-apple/vulkan-portability"]
+webgl = ["wgpu-core-deps-wasm/webgl", "wgpu-types/web"]
+wgsl = ["naga/wgsl-in"]
+
+[lib]
+path = "src/lib.rs"
+
+[lints.rust]
+missing_debug_implementations = "warn"
+
+[lints.rust.unexpected_cfgs]
+check-cfg = ["cfg(wgpu_validate_locks)", "cfg(wgpu_validate_locks_debug)"]
+level = "warn"
+priority = 0
+
+[package]
+autobenches = false
+autobins = false
+autoexamples = false
+autolib = false
+autotests = false
+description = "Core implementation logic of wgpu, the cross-platform, safe, pure-rust graphics API"
+edition = "2021"
+homepage = "https://wgpu.rs/"
+keywords = ["graphics"]
+license = "MIT OR Apache-2.0"
+name = "wgpu-core"
+readme = false
+repository = "https://github.com/gfx-rs/wgpu"
+rust-version = "1.87"
+version = "30.0.0"
+
+[package.metadata.cargo-machete]
+ignored = ["cfg_aliases"]
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]
+targets = ["x86_64-unknown-linux-gnu", "x86_64-apple-darwin", "x86_64-pc-windows-msvc", "wasm32-unknown-unknown"]
+
+[target.'cfg(all(target_family = "wasm", not(target_os = "emscripten")))'.dependencies.wgpu-core-deps-wasm]
+optional = true
+path = 'platform-deps\wasm'
+version = "30.0.0"
+
+[target.'cfg(any(target_os = "linux", target_os = "android", target_os = "freebsd", target_os = "netbsd"))'.dependencies.wgpu-core-deps-linux-android-bsd]
+optional = true
+path = 'platform-deps\linux-android-bsd'
+version = "30.0.0"
+
+[target.'cfg(not(target_family = "wasm"))'.dev-dependencies.proptest]
+version = ">=1, <1.7"
+
+[target.'cfg(target_os = "emscripten")'.dependencies.wgpu-core-deps-emscripten]
+optional = true
+path = 'platform-deps\emscripten'
+version = "30.0.0"
+
+[target.'cfg(target_vendor = "apple")'.dependencies.wgpu-core-deps-apple]
+optional = true
+path = 'platform-deps\apple'
+version = "30.0.0"
+
+[target."cfg(windows)".dependencies.wgpu-core-deps-windows]
+optional = true
+path = 'platform-deps\windows'
+version = "30.0.0"

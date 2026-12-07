@@ -1,0 +1,52 @@
+[dependencies.log]
+version = "0.4"
+
+[dependencies.memmap2]
+optional = true
+version = "0.9"
+
+[dependencies.slotmap]
+default-features = false
+version = "1.0.6"
+
+[dependencies.tinyvec]
+features = ["alloc"]
+version = "1.6.0"
+
+[dependencies.ttf-parser]
+default-features = false
+features = ["opentype-layout", "apple-layout", "variable-fonts", "glyph-names", "no-std-float"]
+version = "0.25"
+
+[dev-dependencies.env_logger]
+default-features = false
+version = "0.10"
+
+[features]
+default = ["std", "fs", "memmap", "fontconfig"]
+fontconfig = ["fontconfig-parser", "fs"]
+fs = ["std"]
+memmap = ["fs", "memmap2"]
+std = ["ttf-parser/std"]
+
+[lib]
+path = "src/lib.rs"
+
+[package]
+authors = ["Yevhenii Reizner <razrfalcon@gmail.com>"]
+categories = ["text-processing"]
+description = "A simple, in-memory font database with CSS-like queries."
+documentation = "https://docs.rs/fontdb/"
+edition = "2018"
+keywords = ["font", "db", "css", "truetype", "ttf"]
+license = "MIT"
+name = "fontdb"
+readme = "README.md"
+repository = "https://github.com/RazrFalcon/fontdb"
+rust-version = "1.60"
+version = "0.23.0"
+
+[target.'cfg(all(unix, not(any(target_os = "macos", target_os = "android"))))'.dependencies.fontconfig-parser]
+default-features = false
+optional = true
+version = "0.5"

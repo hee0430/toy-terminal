@@ -1,0 +1,21 @@
+[build-dependencies.gl_generator]
+version = "0.14"
+
+[lib]
+path = "src/lib.rs"
+
+[package]
+authors = ["Kirill Chibisov <contact@kchibisov.com>"]
+autobenches = false
+autobins = false
+autoexamples = false
+autolib = false
+autotests = false
+description = "The wgl bindings for glutin"
+edition = "2021"
+license = "Apache-2.0"
+name = "glutin_wgl_sys"
+readme = "README.md"
+repository = "https://github.com/rust-windowing/glutin"
+rust-version = "1.70.0"
+version = "0.6.1"

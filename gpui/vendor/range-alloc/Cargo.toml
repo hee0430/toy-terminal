@@ -1,0 +1,21 @@
+[lib]
+path = "src/lib.rs"
+
+[package]
+authors = ["the gfx-rs Developers"]
+autobenches = false
+autobins = false
+autoexamples = false
+autolib = false
+autotests = false
+categories = ["memory-management"]
+description = "Generic range allocator"
+documentation = "https://docs.rs/range-alloc"
+edition = "2018"
+homepage = "https://github.com/gfx-rs/range-alloc"
+keywords = ["allocator"]
+license = "MIT OR Apache-2.0"
+name = "range-alloc"
+readme = "README.md"
+repository = "https://github.com/gfx-rs/range-alloc"
+version = "0.1.5"

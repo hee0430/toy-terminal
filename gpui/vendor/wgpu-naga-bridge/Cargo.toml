@@ -1,0 +1,34 @@
+[dependencies.naga]
+path = '..\naga'
+version = "30.0.0"
+
+[dependencies.wgpu-types]
+default-features = false
+path = '..\wgpu-types'
+version = "30.0.0"
+
+[lib]
+path = "src/lib.rs"
+
+[lints.clippy]
+ref_as_ptr = "warn"
+
+[lints.rust]
+missing_debug_implementations = "warn"
+
+[package]
+autobenches = false
+autobins = false
+autoexamples = false
+autolib = false
+autotests = false
+description = "Conversions between naga and wgpu-types. Part of the wgpu project"
+edition = "2021"
+homepage = "https://wgpu.rs/"
+keywords = ["graphics"]
+license = "MIT OR Apache-2.0"
+name = "wgpu-naga-bridge"
+readme = false
+repository = "https://github.com/gfx-rs/wgpu"
+rust-version = "1.87"
+version = "30.0.0"

@@ -1,0 +1,24 @@
+[dependencies.proc-macro2]
+version = "1.0"
+
+[dependencies.quote]
+version = "1.0"
+
+[dependencies.syn]
+features = ["fold", "full"]
+version = "2.0"
+
+[lib]
+path = "src/lib.rs"
+
+[package]
+authors = ["Luca Barbato <lu_zero@gentoo.org>"]
+categories = ["development-tools::testing"]
+description = "Simple procedural macro attribute for repetitive tests"
+edition = "2018"
+keywords = ["proc_macro", "testing"]
+license = "MIT"
+name = "interpolate_name"
+readme = "README.md"
+repository = "https://github.com/lu-zero/interpolate_name"
+version = "0.2.4"

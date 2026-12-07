@@ -1,0 +1,50 @@
+[build-dependencies.pkg-config]
+optional = true
+version = "^0.3"
+
+[dependencies.libc]
+version = "^0.2"
+
+[dependencies.libloading]
+optional = true
+version = "^0.8"
+
+[dev-dependencies.gl]
+version = "^0.14"
+
+[dev-dependencies.wayland-client]
+version = "^0.28"
+
+[dev-dependencies.wayland-egl]
+version = "^0.28"
+
+[dev-dependencies.wayland-protocols]
+features = ["client"]
+version = "^0.28"
+
+[features]
+1_0 = []
+1_1 = ["1_0"]
+1_2 = ["1_1"]
+1_3 = ["1_2"]
+1_4 = ["1_3"]
+1_5 = ["1_4"]
+default = ["1_5"]
+dynamic = ["libloading"]
+no-pkg-config = []
+static = ["pkg-config"]
+
+[lib]
+path = "src/lib.rs"
+
+[package]
+authors = ["Timothée Haudebourg <author@haudebourg.net>", "Sean Kerr <sean@metatomic.io>"]
+description = "Rust bindings for EGL"
+documentation = "https://docs.rs/khronos-egl"
+edition = "2021"
+keywords = ["egl", "gl", "khronos", "opengl"]
+license = "MIT/Apache-2.0"
+name = "khronos-egl"
+readme = "README.md"
+repository = "https://github.com/timothee-haudebourg/khronos-egl"
+version = "6.0.0"

@@ -1,0 +1,78 @@
+[dependencies]
+bitflags = "2.4"
+byteorder = "1.2"
+float-ord = "0.3"
+lazy_static = "1.1"
+libc = "0.2"
+log = "0.4.4"
+pathfinder_geometry = "0.5"
+pathfinder_simd = "0.5.4"
+
+[dependencies.freetype]
+optional = true
+version = "0.7"
+
+[dependencies.yeslogic-fontconfig-sys]
+optional = true
+version = "6.0"
+
+[dev-dependencies]
+clap = "4"
+colored = "2"
+pbr = "1.0"
+prettytable-rs = "0.10"
+
+[features]
+default = ["source"]
+loader-freetype = ["freetype"]
+loader-freetype-default = ["loader-freetype"]
+source = []
+source-fontconfig = ["yeslogic-fontconfig-sys"]
+source-fontconfig-default = ["source-fontconfig"]
+source-fontconfig-dlopen = ["yeslogic-fontconfig-sys/dlopen"]
+
+[lib]
+path = "src/lib.rs"
+
+[package]
+authors = ["Patrick Walton <pcwalton@mimiga.net>"]
+autobenches = false
+autobins = false
+autoexamples = false
+autolib = false
+autotests = false
+description = "A cross-platform font loading library"
+edition = "2018"
+exclude = ["resources/**"]
+homepage = "https://github.com/servo/font-kit"
+license = "MIT OR Apache-2.0"
+name = "zed-font-kit"
+readme = "README.md"
+repository = "https://github.com/servo/font-kit"
+rust-version = "1.77"
+version = "0.14.1-zed"
+
+[target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies]
+core-foundation = "0.10"
+core-graphics = "0.24"
+core-text = "21.0.0"
+
+[target.'cfg(not(any(target_arch = "wasm32", target_family = "windows", target_os = "android", target_env = "ohos")))'.dependencies]
+dirs = "6.0"
+
+[target.'cfg(not(any(target_family = "windows", target_os = "macos", target_os = "ios")))'.dependencies]
+freetype-sys = "0.20"
+
+[target.'cfg(not(any(target_family = "windows", target_os = "macos", target_os = "ios", target_arch = "wasm32", target_env = "ohos")))'.dependencies]
+yeslogic-fontconfig-sys = "6.0"
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+walkdir = "2.1"
+
+[target.'cfg(target_family = "windows")'.dependencies.dwrote]
+default-features = false
+version = "0.11"
+
+[target.'cfg(target_family = "windows")'.dependencies.winapi]
+features = ["dwrite", "minwindef", "sysinfoapi", "winbase", "winnt"]
+version = "0.3"

@@ -1,0 +1,60 @@
+[dependencies.cfg-if]
+version = "1"
+
+[dependencies.lock_api]
+default-features = false
+version = "0.4.6"
+
+[dependencies.once_cell]
+default-features = false
+features = ["alloc", "race"]
+version = "1.21"
+
+[dependencies.parking_lot]
+optional = true
+version = "0.12.3"
+
+[features]
+default = ["std"]
+portable-atomic = ["dep:portable-atomic", "dep:portable-atomic-util"]
+std = ["dep:parking_lot", "once_cell/std"]
+
+[lib]
+path = "src/lib.rs"
+
+[lints.clippy]
+alloc_instead_of_core = "warn"
+std_instead_of_alloc = "warn"
+std_instead_of_core = "warn"
+
+[lints.rust]
+missing_debug_implementations = "warn"
+
+[package]
+autobenches = false
+autobins = false
+autoexamples = false
+autolib = false
+autotests = false
+description = "Synchronization primitives for wgpu. Not meant for general use."
+edition = "2021"
+homepage = "https://wgpu.rs/"
+keywords = ["graphics"]
+license = "MIT OR Apache-2.0"
+name = "wgpu-sync"
+readme = false
+repository = "https://github.com/gfx-rs/wgpu"
+rust-version = "1.87"
+version = "30.0.0"
+
+[package.metadata.docs.rs]
+all-features = true
+
+[target.'cfg(any(not(target_has_atomic = "ptr"), not(target_has_atomic = "64"), not(target_has_atomic = "32"), not(target_has_atomic = "16"), not(target_has_atomic = "8")))'.dependencies.portable-atomic]
+optional = true
+version = "1.10"
+
+[target.'cfg(not(target_has_atomic = "ptr"))'.dependencies.portable-atomic-util]
+features = ["alloc"]
+optional = true
+version = "0.2.4"

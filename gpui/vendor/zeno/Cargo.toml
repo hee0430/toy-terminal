@@ -1,0 +1,40 @@
+[dependencies.libm]
+default-features = false
+optional = true
+version = "0.2.7"
+
+[dev-dependencies.criterion]
+default-features = false
+features = ["cargo_bench_support"]
+version = "0.5.1"
+
+[dev-dependencies.fastrand]
+default-features = false
+version = "2.0.1"
+
+[features]
+default = ["eval", "std"]
+eval = []
+libm = ["dep:libm"]
+std = []
+
+[lib]
+path = "src/lib.rs"
+
+[package]
+authors = ["Chad Brokaw <cbrokaw@gmail.com>"]
+autobenches = false
+autobins = false
+autoexamples = false
+autolib = false
+autotests = false
+categories = ["graphics"]
+description = "High performance, low level 2D path rasterization."
+edition = "2021"
+homepage = "https://github.com/dfrg/zeno"
+keywords = ["path", "rasterizer", "svg"]
+license = "Apache-2.0 OR MIT"
+name = "zeno"
+readme = "README.md"
+repository = "https://github.com/dfrg/zeno"
+version = "0.3.3"

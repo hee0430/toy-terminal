@@ -1,0 +1,57 @@
+[dependencies.bytemuck]
+version = "1.13.1"
+
+[dependencies.core_maths]
+optional = true
+version = "0.1"
+
+[dependencies.font-types]
+features = ["bytemuck"]
+version = "0.11.0"
+
+[dependencies.serde]
+features = ["derive"]
+optional = true
+version = "1.0"
+
+[dev-dependencies.criterion]
+version = "0.3.0"
+
+[dev-dependencies.rand]
+version = "0.8.5"
+
+[dev-dependencies.serde_json]
+version = "1.0"
+
+[features]
+codegen_test = []
+default = ["std"]
+experimental_traverse = ["std"]
+ift = []
+libm = ["dep:core_maths"]
+scaler_test = []
+serde = ["dep:serde", "font-types/serde"]
+spec_next = []
+std = ["font-types/std"]
+
+[lib]
+path = "src/lib.rs"
+
+[package]
+autobenches = false
+autobins = false
+autoexamples = false
+autolib = false
+autotests = false
+categories = ["text-processing", "parsing", "graphics"]
+description = "Reading OpenType font files."
+edition = "2021"
+license = "MIT OR Apache-2.0"
+name = "read-fonts"
+readme = "README.md"
+repository = "https://github.com/googlefonts/fontations"
+rust-version = "1.85"
+version = "0.37.0"
+
+[package.metadata.docs.rs]
+features = ["libm", "serde", "std"]

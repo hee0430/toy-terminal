@@ -1,0 +1,76 @@
+[dependencies.ordered-float]
+default-features = false
+optional = true
+version = "5.3.0"
+
+[dependencies.quickcheck]
+optional = true
+version = "1.0.3"
+
+[dependencies.serde]
+default-features = false
+optional = true
+version = "1"
+
+[dev-dependencies.chrono]
+version = "0.4"
+
+[dev-dependencies.criterion]
+version = "0.7"
+
+[dev-dependencies.ordered-float]
+features = ["proptest"]
+version = "5.3.0"
+
+[dev-dependencies.permutator]
+version = "0.4"
+
+[dev-dependencies.proptest]
+version = "1.4"
+
+[dev-dependencies.rand]
+version = "0.9"
+
+[dev-dependencies.rustc_version]
+version = "0.4"
+
+[dev-dependencies.serde_json]
+version = "1"
+
+[dev-dependencies.test-strategy]
+version = "0.4"
+
+[features]
+const_fn = []
+nightly = []
+ordered-float5 = ["dep:ordered-float"]
+quickcheck = ["dep:quickcheck"]
+serde1 = ["serde", "ordered-float?/serde"]
+
+[lib]
+path = "src/lib.rs"
+
+[package]
+authors = ["Jeff Parsons <jeff@parsons.io>"]
+autobenches = false
+autobins = false
+autoexamples = false
+autolib = false
+autotests = false
+categories = ["data-structures"]
+description = """
+Map and set data structures whose keys are stored as ranges.
+
+Contiguous and overlapping ranges that map to the same value are coalesced into a single range.
+"""
+documentation = "https://docs.rs/rangemap"
+edition = "2018"
+exclude = [".github/*", "bors.toml", "pre_commit.sh", "README.fuzz.md"]
+homepage = "https://github.com/jeffparsons/rangemap"
+license = "MIT/Apache-2.0"
+name = "rangemap"
+readme = "README.md"
+repository = "https://github.com/jeffparsons/rangemap"
+resolver = "2"
+rust-version = "1.81.0"
+version = "1.9.0"

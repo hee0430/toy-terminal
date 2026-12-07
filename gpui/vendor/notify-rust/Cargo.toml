@@ -1,0 +1,111 @@
+[dependencies.log]
+version = "0.4"
+
+[dev-dependencies.async-std]
+features = ["attributes"]
+version = "1.13.2"
+
+[dev-dependencies.cfg-if]
+version = "1.0"
+
+[dev-dependencies.color-backtrace]
+version = "0.7"
+
+[dev-dependencies.env_logger]
+version = "0.11"
+
+[dev-dependencies.maplit]
+version = "1.0"
+
+[features]
+async = ["zbus/default-rt"]
+d = ["dbus"]
+d_vendored = ["dbus/vendored"]
+debug_namespace = []
+default = ["z"]
+images = ["images_no_default_features", "image/rayon", "image/default-formats"]
+images_no_default_features = ["image", "lazy_static"]
+preview-macos-un = ["dep:mac-usernotifications"]
+tokio = ["zbus/tokio"]
+z = ["zbus", "serde", "async"]
+z-with-tokio = ["zbus", "serde", "tokio"]
+
+[lib]
+path = "src/lib.rs"
+
+[package]
+authors = ["Hendrik Sollich <hendrik@hoodie.de>"]
+autobenches = false
+autobins = false
+autoexamples = false
+autolib = false
+autotests = false
+description = "Show desktop notifications (linux, bsd, mac). Pure Rust dbus client and server."
+documentation = "https://docs.rs/notify-rust/"
+edition = "2021"
+include = ["README.md", "History.md", "CHANGELOG.md", "LICENSE-*", "Cargo.toml", "src/**/*.rs", "tests/*.rs"]
+keywords = ["desktop", "notification", "notify", "linux", "macos"]
+license = "MIT OR Apache-2.0"
+name = "notify-rust"
+readme = "README.md"
+repository = "https://github.com/hoodie/notify-rust"
+rust-version = "1.89.0"
+version = "4.19.0"
+
+[package.metadata.bundle]
+identifier = "de.hoodie.notify-rust.example"
+name = "notify-rust-example"
+short_description = "notify-rust example"
+version = "4"
+
+[target.'cfg(all(unix, not(target_os = "macos")))'.dependencies.dbus]
+optional = true
+version = "0.9"
+
+[target.'cfg(all(unix, not(target_os = "macos")))'.dependencies.env_logger]
+optional = true
+version = "0.11"
+
+[target.'cfg(all(unix, not(target_os = "macos")))'.dependencies.futures-lite]
+version = "2.6.1"
+
+[target.'cfg(all(unix, not(target_os = "macos")))'.dependencies.image]
+default-features = false
+optional = true
+version = "0.25"
+
+[target.'cfg(all(unix, not(target_os = "macos")))'.dependencies.lazy_static]
+optional = true
+version = "1.5"
+
+[target.'cfg(all(unix, not(target_os = "macos")))'.dependencies.serde]
+features = ["derive"]
+optional = true
+version = "1"
+
+[target.'cfg(all(unix, not(target_os = "macos")))'.dependencies.zbus]
+default-features = false
+features = ["proxy"]
+optional = true
+version = "6"
+
+[target.'cfg(target_os="macos")'.dependencies.chrono]
+optional = true
+version = "0.4"
+
+[target.'cfg(target_os="macos")'.dependencies.mac-notification-sys]
+version = "0.6.15"
+
+[target.'cfg(target_os="macos")'.dependencies.mac-usernotifications]
+optional = true
+version = "0.3.1"
+
+[target.'cfg(target_os="macos")'.dev-dependencies.objc2-foundation]
+version = "0.3.2"
+
+[target.'cfg(target_os="macos")'.dev-dependencies.oslog]
+version = "0.2"
+
+[target.'cfg(target_os="windows")'.dependencies.winrt-notification]
+package = "tauri-winrt-notification"
+version = "0.8"

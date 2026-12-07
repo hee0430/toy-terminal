@@ -1,0 +1,40 @@
+[dependencies.generic-array]
+features = ["more_lengths"]
+version = "=0.14.7"
+
+[dependencies.rand_core]
+optional = true
+version = "0.6"
+
+[dependencies.typenum]
+version = "1.14"
+
+[features]
+getrandom = ["rand_core/getrandom"]
+std = []
+
+[lib]
+path = "src/lib.rs"
+
+[package]
+authors = ["RustCrypto Developers"]
+autobenches = false
+autobins = false
+autoexamples = false
+autolib = false
+autotests = false
+categories = ["cryptography", "no-std"]
+description = "Common cryptographic traits"
+documentation = "https://docs.rs/crypto-common"
+edition = "2018"
+keywords = ["crypto", "traits"]
+license = "MIT OR Apache-2.0"
+name = "crypto-common"
+readme = "README.md"
+repository = "https://github.com/RustCrypto/traits"
+resolver = "2"
+version = "0.1.7"
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]

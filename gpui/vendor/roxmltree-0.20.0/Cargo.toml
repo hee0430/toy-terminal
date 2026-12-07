@@ -1,0 +1,21 @@
+[features]
+default = ["std", "positions"]
+positions = []
+std = []
+
+[lib]
+path = "src/lib.rs"
+
+[package]
+authors = ["Yevhenii Reizner <razrfalcon@gmail.com>"]
+categories = ["parser-implementations"]
+description = "Represent an XML as a read-only tree."
+documentation = "https://docs.rs/roxmltree/"
+edition = "2021"
+keywords = ["xml", "parser", "tree", "dom"]
+license = "MIT OR Apache-2.0"
+name = "roxmltree"
+readme = "README.md"
+repository = "https://github.com/RazrFalcon/roxmltree"
+rust-version = "1.60"
+version = "0.20.0"

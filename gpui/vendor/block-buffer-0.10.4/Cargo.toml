@@ -1,0 +1,18 @@
+[dependencies.generic-array]
+version = "0.14"
+
+[lib]
+path = "src/lib.rs"
+
+[package]
+authors = ["RustCrypto Developers"]
+categories = ["cryptography", "no-std"]
+description = "Buffer type for block processing of data"
+documentation = "https://docs.rs/block-buffer"
+edition = "2018"
+keywords = ["block", "buffer"]
+license = "MIT OR Apache-2.0"
+name = "block-buffer"
+readme = "README.md"
+repository = "https://github.com/RustCrypto/utils"
+version = "0.10.4"
