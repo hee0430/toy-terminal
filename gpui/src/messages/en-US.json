@@ -113,7 +113,7 @@
       },
       "terminal": {
         "title": "Terminal",
-        "body": "Ctrl+F: search in the terminal\nCtrl+mouse wheel: change the font size\nSelecting with the mouse copies, and right-click pastes. Multi-line pastes ask for confirmation first."
+        "body": "Ctrl+F: search in the terminal\nCtrl+mouse wheel: change the font size\nShift+PageUp/PageDown: scroll the terminal history\nCtrl+,: open settings\nF2: rename the selected item in the SFTP panel\nSelecting with the mouse copies, and right-click pastes. Multi-line pastes ask for confirmation first."
       },
       "sidebar": {
         "title": "Left panel",

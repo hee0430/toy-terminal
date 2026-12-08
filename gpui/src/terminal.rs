@@ -1029,11 +1029,7 @@ impl TerminalView {
                 return;
             }
         }
-        // 붙여넣기: Ctrl+V (복사는 선택만 하면 자동으로 되고, Ctrl+C는 항상 ^C다)
-        if m.control && k.key == "v" {
-            self.paste(cx);
-            return;
-        }
+        // 붙여넣기 단축키는 없다 (우클릭으로 붙여넣는다). Ctrl+V는 셸의 리터럴 입력(^V)이라 그대로 보낸다.
         // Shift+PageUp/Down: 버퍼를 스크롤
         if m.shift && !m.control && !m.alt && (k.key == "pageup" || k.key == "pagedown") {
             let s = if k.key == "pageup" { Scroll::PageUp } else { Scroll::PageDown };
