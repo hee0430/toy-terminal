@@ -4,6 +4,7 @@ mod admin;
 mod app;
 mod box_glyph;
 mod buffer;
+mod color_picker;
 mod dialogs;
 mod edit;
 mod fonts;

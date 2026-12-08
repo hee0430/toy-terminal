@@ -10,6 +10,7 @@ use crate::settings::{
     AUTO, CUSTOM, DEFAULT_KEEPALIVE, DEFAULT_SCROLLBACK, DEFAULT_SIZE, MIN_KEEPALIVE, Scheme, Settings, bundled_schemes,
     clamp_keepalive, clamp_scrollback, clamp_size, hex_u32,
 };
+use crate::color_picker::{ColorPicker, PickerEvent};
 use crate::text_field::{TextField, TextFieldEvent};
 use crate::widgets::{accent, btn, btn_hover, button, cancel_button, checkbox, danger, hover, line, ok_button, panel_bg, radio, selected, side_bg, text, text_dim};
 
@@ -94,6 +95,8 @@ struct Entry {
 struct CustomEditor {
     fields: Vec<(String, Entity<TextField>)>,
     error: Option<String>,
+    /// 색 견본을 눌러 연 색 선택기 (몇 번째 칸인지, 선택기)
+    picker: Option<(usize, Entity<ColorPicker>)>,
 }
 
 pub struct SettingsForm {
@@ -414,7 +417,28 @@ impl SettingsForm {
                 (label, f)
             })
             .collect();
-        self.custom_editor = Some(CustomEditor { fields, error: None });
+        self.custom_editor = Some(CustomEditor { fields, error: None, picker: None });
+        cx.notify();
+    }
+
+    /// i번째 칸의 색을 고르는 선택기를 연다. 확인하면 그 칸에 #rrggbb가 들어간다.
+    fn open_picker(&mut self, i: usize, cx: &mut Context<Self>) {
+        let Some(ed) = &self.custom_editor else { return };
+        let Some((_, field)) = ed.fields.get(i) else { return };
+        let initial = field.read(cx).text().to_string();
+        let picker = cx.new(|cx| ColorPicker::new(&initial, cx));
+        cx.subscribe(&picker, move |this, _, ev: &PickerEvent, cx| {
+            let Some(ed) = &mut this.custom_editor else { return };
+            if let (PickerEvent::Picked(hex), Some((_, f))) = (ev, ed.fields.get(i)) {
+                f.update(cx, |f, cx| f.set_text(hex, cx));
+            }
+            ed.picker = None;
+            cx.notify();
+        })
+        .detach();
+        if let Some(ed) = &mut self.custom_editor {
+            ed.picker = Some((i, picker));
+        }
         cx.notify();
     }
 
@@ -531,9 +555,19 @@ impl SettingsForm {
                 Some(Scheme { n: CUSTOM.into(), b: v[0].clone(), f: v[1].clone(), c: v[2].clone(), s: v[3].clone(), a: v[4..].to_vec() })
             };
             let preview = read(ed).map(|s| scheme_preview(&s, &self.family()));
-            let grid = div().flex().flex_row().flex_wrap().gap_x_3().gap_y_1().children(ed.fields.iter().map(|(label, f)| {
+            let grid = div().flex().flex_row().flex_wrap().gap_x_3().gap_y_1().children(ed.fields.iter().enumerate().map(|(i, (label, f))| {
                 let valid = normalize_hex(f.read(cx).text());
-                let swatch = div().flex_none().w(px(18.)).h(px(18.)).rounded_sm().border_1().border_color(rgb(if valid.is_some() { line() } else { 0xd24c4c })).bg(rgb(valid.as_deref().map(hex_u32).unwrap_or(0)));
+                let swatch = div()
+                    .id(("swatch", i))
+                    .flex_none()
+                    .w(px(18.))
+                    .h(px(18.))
+                    .rounded_sm()
+                    .border_1()
+                    .border_color(rgb(if valid.is_some() { line() } else { 0xd24c4c }))
+                    .bg(rgb(valid.as_deref().map(hex_u32).unwrap_or(0)))
+                    .cursor_pointer()
+                    .on_click(cx.listener(move |this, _, _, cx| this.open_picker(i, cx)));
                 div().w(px(250.)).flex().flex_row().items_center().gap_2().child(swatch).child(div().w(px(70.)).flex_none().text_size(px(11.)).child(label.clone())).child(div().w(px(90.)).child(f.clone()))
             }));
             return div()
@@ -874,14 +908,22 @@ impl Render for SettingsForm {
             Page::Help => self.help_page(),
             Page::About => self.about_page(cx),
         };
+        // 색 선택기는 설정 창 위에 작은 모달로 띄운다 (바깥 클릭은 막고, Esc는 선택기만 닫는다)
+        let picker = self.custom_editor.as_ref().and_then(|ed| ed.picker.as_ref()).map(|(_, p)| p.clone());
         div()
             .font_family(crate::widgets::UI_FONT).line_height(gpui::relative(1.33))
             .track_focus(&self.focus_handle)
-            .on_key_down(cx.listener(|_, ev: &KeyDownEvent, _, cx| {
+            .on_key_down(cx.listener(|this, ev: &KeyDownEvent, _, cx| {
                 if ev.keystroke.key == "escape" {
-                    cx.emit(SettingsEvent::Closed);
+                    if let Some(ed) = this.custom_editor.as_mut().filter(|ed| ed.picker.is_some()) {
+                        ed.picker = None;
+                        cx.notify();
+                    } else {
+                        cx.emit(SettingsEvent::Closed);
+                    }
                 }
             }))
+            .relative()
             .w(px(780.))
             .h(px(580.))
             .flex()
@@ -905,5 +947,17 @@ impl Render for SettingsForm {
                     .child(div().id("settings-close").px_2().cursor_pointer().hover(|s| s.bg(rgb(hover()))).child("✕").on_click(cx.listener(|_, _, _, cx| cx.emit(SettingsEvent::Closed)))),
             )
             .child(div().flex().flex_row().flex_1().min_h_0().child(menu).child(div().id("settings-page").flex_1().min_w_0().overflow_y_scroll().p_4().child(page)))
+            .children(picker.map(|p| {
+                div()
+                    .absolute()
+                    .size_full()
+                    .rounded_lg()
+                    .bg(gpui::rgba(0x00000080))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .occlude()
+                    .child(crate::widgets::dialog_box(430.).child(Self::heading(t("settings.colors.picker.title"))).child(p))
+            }))
     }
 }
