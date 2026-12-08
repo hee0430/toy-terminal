@@ -594,9 +594,10 @@ impl AppView {
                 let lines = text.trim_end_matches(['\r', '\n']).split(['\r', '\n']).count();
                 // 확인을 기다리는 동안 활성 칸이 바뀌어도 붙여넣기를 시작한 칸에 보낸다
                 let (text, tab) = (text.clone(), Some(src.clone()));
-                this.confirm(
+                this.confirm_with(
                     t_args("term.pasteMultiline", &[("count", &lines.to_string())]),
                     t("term.paste"),
+                    true,
                     Box::new(move |_, _, cx| {
                         if let Some(tab) = tab {
                             tab.update(cx, |tv, cx| tv.paste_confirmed(&text, cx));
@@ -614,7 +615,15 @@ impl AppView {
 
     /// 예/아니오를 묻고, 예일 때만 `then`을 실행한다.
     fn confirm(&mut self, message: String, ok_label: String, then: After, window: &mut Window, cx: &mut Context<Self>) {
-        let view = cx.new(|cx| ConfirmView::new(message, ok_label, cx));
+        self.confirm_with(message, ok_label, false, then, window, cx);
+    }
+
+    /// `default_yes`면 처음 포커스가 확인 버튼에 있다 (Enter로 바로 진행).
+    fn confirm_with(&mut self, message: String, ok_label: String, default_yes: bool, then: After, window: &mut Window, cx: &mut Context<Self>) {
+        let view = cx.new(|cx| {
+            let v = ConfirmView::new(message, ok_label, cx);
+            if default_yes { v.default_yes() } else { v }
+        });
         let mut then = Some(then);
         cx.subscribe_in(&view, window, move |this, _, ev: &ConfirmEvent, window, cx| {
             this.close_modal(window, cx);

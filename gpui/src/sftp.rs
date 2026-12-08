@@ -11,8 +11,6 @@ pub struct Entry {
     pub name: String,
     pub is_dir: bool,
     pub size: u64,
-    /// unix epoch 초
-    pub modified: u64,
 }
 
 pub struct Listing {
@@ -63,7 +61,7 @@ pub async fn list(sftp: &SftpSession, path: &str) -> Result<Listing, String> {
                 is_dir = target.file_type().is_dir();
             }
         }
-        entries.push(Entry { name, is_dir, size: m.size.unwrap_or(0), modified: m.mtime.unwrap_or(0) as u64 });
+        entries.push(Entry { name, is_dir, size: m.size.unwrap_or(0) });
     }
     // 폴더 먼저, 이름순
     entries.sort_by(|a, b| b.is_dir.cmp(&a.is_dir).then(a.name.to_lowercase().cmp(&b.name.to_lowercase())));

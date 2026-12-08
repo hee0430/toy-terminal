@@ -141,7 +141,8 @@ fn node_id(n: &Node) -> &str {
 }
 
 impl Folder {
-    /// id로 찾는다 (자기 자신 포함하지 않음)
+    /// id로 찾는다 (자기 자신 포함하지 않음). 앱은 쓰지 않고 시험에서만 쓴다.
+    #[cfg(test)]
     pub fn find_profile(&self, id: &str) -> Option<&Profile> {
         self.children.iter().find_map(|n| match n {
             Node::Profile(p) if p.id == id => Some(p),
