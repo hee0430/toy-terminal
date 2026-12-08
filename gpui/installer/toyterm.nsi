@@ -42,6 +42,7 @@ VIProductVersion "${VERSION}.0"
 VIAddVersionKey "ProductName" "ToyTerm"
 VIAddVersionKey "FileVersion" "${VERSION}"
 VIAddVersionKey "FileDescription" "ToyTerm 설치"
+VIAddVersionKey "LegalCopyright" "Copyright (c) 2026 hee0430"
 
 ; 앱이 켜져 있으면(자동 업데이트로 실행된 경우 앱이 곧 끝난다) 파일이 풀릴 때까지 최대 20초 기다린다
 Function .onInit

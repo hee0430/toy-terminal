@@ -1168,7 +1168,7 @@ impl AppView {
                     // 테두리는 터미널(스크롤바 포함) 위에 얹는다: 포커스된 칸은 accent, 동시 입력 중이면 모든 칸이 danger
                     .when(focus || bc, |d| d.child(div().absolute().top_0().left_0().right(px(1.)).bottom(px(1.)).border_2().border_color(rgb(if bc { danger() } else { accent() }))))
                     // 칸을 누르면(어느 버튼이든) 그 탭이 활성이 된다 (터미널 안의 클릭보다 먼저)
-                    .capture_any_mouse_down(cx.listener(move |this, ev: &gpui::MouseDownEvent, window, cx| {
+                    .capture_any_mouse_down(cx.listener(move |this, _ev: &gpui::MouseDownEvent, window, cx| {
                         if this.active != tab_ix {
                             this.select(tab_ix, window, cx);
                         }
