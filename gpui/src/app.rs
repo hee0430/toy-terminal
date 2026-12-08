@@ -1152,11 +1152,10 @@ impl AppView {
             .min_w_0()
             .h_full()
             .flex()
-            // 왼쪽 여백: 사이드바 크기 조절 손잡이(터미널 쪽으로 3px 겹침)를 글씨에서 떼어 놓는다
-            .pl(px(8.))
-            .child(gpui::canvas(move |b, _, _| bounds.set(b), |_, _, _, _| {}).absolute().top_0().bottom_0().right_0().left(px(8.)));
+            .child(gpui::canvas(move |b, _, _| bounds.set(b), |_, _, _, _| {}).absolute().top_0().bottom_0().right_0().left_0());
+        // 왼쪽 여백(칸마다): 사이드바 크기 조절 손잡이(터미널 쪽으로 3px 겹침)를 글씨에서 떼어 놓는다
         if !split {
-            return root.when_some(vis.first().cloned(), |d, t| d.child(div().size_full().child(t)));
+            return root.when_some(vis.first().cloned(), |d, t| d.child(div().size_full().pl(px(8.)).child(t)));
         }
         let (c, r) = (self.col_ratio, self.row_ratio);
         let bc = self.broadcast;
@@ -1171,6 +1170,7 @@ impl AppView {
                     .id(("pane", i))
                     .relative()
                     .size_full()
+                    .pl(px(8.))
                     .overflow_hidden()
                     .bg(rgb(term_bg))
                     .child(tab.clone())
