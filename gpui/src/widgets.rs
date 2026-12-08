@@ -88,13 +88,13 @@ pub fn button(id: impl Into<ElementId>, caption: impl Into<gpui::SharedString>, 
 
 /// 대화상자 취소 버튼 (회색, 흰 글자)
 pub fn cancel_button(id: impl Into<ElementId>, caption: impl Into<gpui::SharedString>) -> Stateful<Div> {
-    div().id(id).tab_index(0).px_3().py_1().rounded_sm().border_1().border_color(gpui::transparent_black()).cursor_pointer().text_size(px(12.)).text_color(rgb(0xffffff)).bg(rgb(BTN_GRAY)).focus_visible(|s| s.border_color(rgb(accent()))).hover(|s| s.opacity(0.85)).child(caption.into())
+    div().id(id).tab_index(0).px(px(11.)).py(px(3.)).rounded_sm().border_2().border_color(gpui::transparent_black()).cursor_pointer().text_size(px(12.)).text_color(rgb(0xffffff)).bg(rgb(BTN_GRAY)).focus(|s| s.border_color(rgb(text()))).hover(|s| s.opacity(0.85)).child(caption.into())
 }
 
 /// 대화상자 확인 버튼. danger면 빨강(삭제), 아니면 초록.
 pub fn ok_button(id: impl Into<ElementId>, caption: impl Into<gpui::SharedString>, danger: bool) -> Stateful<Div> {
     let c = if danger { BTN_RED } else { BTN_GREEN };
-    div().id(id).tab_index(0).px_3().py_1().rounded_sm().border_1().border_color(gpui::transparent_black()).cursor_pointer().text_size(px(12.)).text_color(rgb(0xffffff)).bg(rgb(c)).focus_visible(|s| s.border_color(rgb(accent()))).hover(|s| s.opacity(0.85)).child(caption.into())
+    div().id(id).tab_index(0).px(px(11.)).py(px(3.)).rounded_sm().border_2().border_color(gpui::transparent_black()).cursor_pointer().text_size(px(12.)).text_color(rgb(0xffffff)).bg(rgb(c)).focus(|s| s.border_color(rgb(text()))).hover(|s| s.opacity(0.85)).child(caption.into())
 }
 
 /// 화면 글꼴: 기존 앱의 CSS(font: 13px "Segoe UI")와 같다. 지정하지 않으면 시스템 글꼴(한국어 Windows는 맑은 고딕)이 쓰여 글자 폭이 달라진다.

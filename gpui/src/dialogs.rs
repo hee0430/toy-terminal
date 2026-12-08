@@ -22,19 +22,27 @@ pub struct ConfirmView {
     /// 취소·확인 버튼의 포커스. 처음엔 취소에 있고, Enter는 포커스된 버튼을 누른다 (기존 대화상자와 같다)
     no_focus: FocusHandle,
     yes_focus: FocusHandle,
+    /// true면 처음 포커스가 확인에 있다
+    default_yes: bool,
 }
 
 impl EventEmitter<ConfirmEvent> for ConfirmView {}
 
 impl ConfirmView {
     pub fn new(message: String, ok_label: String, cx: &mut Context<Self>) -> Self {
-        Self { message, ok_label, focus_handle: cx.focus_handle(), no_focus: cx.focus_handle().tab_index(0).tab_stop(true), yes_focus: cx.focus_handle().tab_index(0).tab_stop(true) }
+        Self { message, ok_label, focus_handle: cx.focus_handle(), no_focus: cx.focus_handle().tab_index(0).tab_stop(true), yes_focus: cx.focus_handle().tab_index(0).tab_stop(true), default_yes: false }
+    }
+
+    /// 처음 포커스를 확인 버튼에 둔다
+    pub fn default_yes(mut self) -> Self {
+        self.default_yes = true;
+        self
     }
 }
 
 impl Focusable for ConfirmView {
     fn focus_handle(&self, _: &App) -> FocusHandle {
-        self.no_focus.clone()
+        if self.default_yes { self.yes_focus.clone() } else { self.no_focus.clone() }
     }
 }
 
