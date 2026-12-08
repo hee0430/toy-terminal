@@ -12,8 +12,12 @@ if (-not $ghToken) { throw 'gh에 hee0430 계정이 로그인돼 있지 않습�
 $env:GH_TOKEN = $ghToken
 $app = Split-Path $PSScriptRoot -Parent
 $root = Split-Path $app -Parent
-# 서명에 쓰는 Tauri CLI(npx tauri signer)는 tauri 프로젝트의 node_modules에 있다.
-$tauriDir = Join-Path $root 'tauri'
+# 서명에 쓰는 Tauri CLI(npx tauri signer)는 installer\signer 에 따로 둔다 (없으면 설치한다).
+$tauriDir = Join-Path $PSScriptRoot 'signer'
+if (-not (Test-Path (Join-Path $tauriDir 'node_modules\.bin\tauri.cmd'))) {
+    npm ci --prefix $tauriDir
+    if ($LASTEXITCODE -ne 0) { throw '서명 도구(@tauri-apps/cli) 설치에 실패했습니다.' }
+}
 
 # 0. 서명 키 암호 확인. 빌드가 몇 분 걸리므로 틀린 암호를 빌드 뒤에야 알지 않도록, 먼저 묻고 작은 파일에 서명해 본다 (3번까지).
 $key = if ($env:TAURI_SIGNING_PRIVATE_KEY_PATH) { $env:TAURI_SIGNING_PRIVATE_KEY_PATH } else { Join-Path $HOME '.tauri\toyterm.key' }

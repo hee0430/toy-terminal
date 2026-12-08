@@ -1,0 +1,8 @@
+{
+  "name": "toyterm-signer",
+  "private": true,
+  "description": "publish.ps1이 설치 파일에 서명할 때 쓰는 Tauri CLI (npx tauri signer sign)",
+  "devDependencies": {
+    "@tauri-apps/cli": "2.12.4"
+  }
+}
