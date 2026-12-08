@@ -185,6 +185,12 @@
         "foreground": "글자",
         "cursor": "커서",
         "selection": "선택 영역"
+      },
+      "picker": {
+        "title": "색 편집",
+        "red": "빨강",
+        "green": "녹색",
+        "blue": "파랑"
       }
     },
     "ansi": {

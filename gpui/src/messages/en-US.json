@@ -185,6 +185,12 @@
         "foreground": "Foreground",
         "cursor": "Cursor",
         "selection": "Selection"
+      },
+      "picker": {
+        "title": "Edit color",
+        "red": "Red",
+        "green": "Green",
+        "blue": "Blue"
       }
     },
     "ansi": {
