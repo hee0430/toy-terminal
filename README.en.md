@@ -38,7 +38,7 @@ An SSH/local shell terminal for Windows. Open multiple servers in tabs and split
 * Split panes (up to 4, drag the borders to resize) and synchronized input
 * Rename tabs, drag to reorder, blue dot when a background tab gets new output
 * In-terminal search (Ctrl+F), scrollback line setting, font size with Ctrl+mouse wheel
-* About 900 color schemes, dark/light mode, font choice (including JetBrains Mono, Cascadia Mono, D2Coding)
+* About 900 color schemes, dark/light mode, font choice (including JetBrains Mono, Cascadia Mono)
 * Korean and English
 
 **Files and assistant**

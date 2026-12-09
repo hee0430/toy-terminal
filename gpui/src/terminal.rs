@@ -1271,7 +1271,7 @@ impl gpui::Element for TerminalElement {
             (look.settings.font_family.clone(), look.settings.font_size as f32, look.palette.clone(), look.settings.highlight.clone())
         };
         let font_size = px(size_pt);
-        let base_font: Font = font(if family.is_empty() { "Cascadia Mono".to_string() } else { family });
+        let base_font: Font = font(if family.is_empty() { "JetBrains Mono".to_string() } else { family });
         let font_id = window.text_system().resolve_font(&base_font);
         // 줄 높이: xterm처럼 글꼴의 글자 높이(위+아래)를 화면 점 단위로 올림한다
         let scale = window.scale_factor();
