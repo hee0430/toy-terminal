@@ -67,7 +67,7 @@ const ANSI_NAMES: [&str; 16] = [
 ];
 /// 목록 한 행의 높이(px)
 const ROW_H: f32 = 136.;
-const BUNDLED_FONTS: [&str; 3] = ["D2Coding", "JetBrains Mono", "Cascadia Mono"];
+const BUNDLED_FONTS: [&str; 2] = ["JetBrains Mono", "Cascadia Mono"];
 const WINDOWS_FONTS: [&str; 2] = ["Consolas", "Courier New"];
 
 /// 키워드 단어 한 줄
@@ -463,7 +463,7 @@ impl SettingsForm {
     }
 
     fn family(&self) -> String {
-        if self.settings.font_family.is_empty() { "Cascadia Mono".into() } else { self.settings.font_family.clone() }
+        if self.settings.font_family.is_empty() { "JetBrains Mono".into() } else { self.settings.font_family.clone() }
     }
 
     // ---------- 페이지 ----------

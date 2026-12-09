@@ -133,7 +133,8 @@ impl Settings {
             s.dblclick = v.into();
         }
         if let Some(v) = text("fontFamily").filter(|v| v.chars().count() <= 100) {
-            s.font_family = v.trim().into();
+            // D2Coding은 `]`가 깨져 보여 목록에서 뺐다. 이미 쓰던 사람은 기본 글꼴로 돌린다
+            s.font_family = if v.trim().eq_ignore_ascii_case("D2Coding") { String::new() } else { v.trim().into() };
         }
         if let Some(n) = r.get("fontSize").and_then(Value::as_f64) {
             s.font_size = clamp_size(n);
@@ -268,14 +269,15 @@ mod tests {
     #[test]
     fn 틀린_값은_기본값_범위를_넘는_값은_범위_안으로() {
         let s = Settings::from_value(&json!({
-            "theme": "purple", "fontSize": 99, "scrollback": 5, "keepalive": 3, "sidebarWidth": 9000, "fontFamily": "  D2Coding "
+            "theme": "purple", "fontSize": 99, "scrollback": 5, "keepalive": 3, "sidebarWidth": 9000, "fontFamily": "  Consolas "
         }));
         assert_eq!(s.theme, "system");
         assert_eq!(s.font_size, MAX_SIZE);
         assert_eq!(s.scrollback, MIN_SCROLLBACK);
         assert_eq!(s.keepalive, MIN_KEEPALIVE);
         assert_eq!(s.sidebar_width, 700);
-        assert_eq!(s.font_family, "D2Coding");
+        assert_eq!(s.font_family, "Consolas");
+        assert_eq!(Settings::from_value(&json!({"fontFamily": " d2coding "})).font_family, "");
         assert_eq!(Settings::from_value(&json!({"keepalive": 0})).keepalive, 0);
         assert_eq!(Settings::from_value(&json!("깨짐")).font_size, DEFAULT_SIZE);
     }
