@@ -1282,6 +1282,8 @@ impl gpui::Element for TerminalElement {
             .advance(font_id, font_size, 'M')
             .map(|s| s.width)
             .unwrap_or(px(10.));
+        // 칸 너비를 화면 점 단위 정수로 맞춘다 (소수면 칸마다 배경 사각형의 경계가 화면 점 사이에 걸려 선택 영역에 세로줄이 생긴다)
+        let cell_w = px(((f32::from(cell_w) * scale).round().max(1.)) / scale);
 
         // 창 크기에 맞춰 격자 크기를 다시 계산하고, 바뀌었으면 터미널과 셸에 알린다
         let dims = Dims {
