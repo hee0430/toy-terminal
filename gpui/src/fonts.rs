@@ -1,6 +1,7 @@
 //! 앱에 넣어 둔 글꼴 (SIL OFL 1.1, 라이선스는 assets/fonts). 시작할 때 한 번 등록한다.
-//! 터미널 글꼴(D2Coding, JetBrains Mono, Cascadia Mono)은 어느 PC에서나 쓸 수 있고,
+//! 터미널 글꼴(JetBrains Mono, Cascadia Mono)은 어느 PC에서나 쓸 수 있고,
 //! 아이콘 글꼴(Font Awesome)은 프로필 아이콘에 쓴다 (`icons.rs`).
+//! D2Coding은 터미널 글꼴 목록에서 뺐고(`]`가 다르게 보임), 세로 탭 글자의 한글 윤곽선(`UI_FONT`)에만 쓴다.
 use std::borrow::Cow;
 
 use gpui::App;
