@@ -11,6 +11,7 @@ mod fonts;
 mod highlight;
 mod icon_picker;
 mod i18n;
+mod log;
 mod hostkeys;
 mod icons;
 mod paths;
@@ -21,11 +22,14 @@ mod settings;
 mod sftp;
 mod osc7;
 mod sftp_view;
+#[cfg(windows)]
+mod vdrag;
 mod vtext;
 mod settings_form;
 mod single;
 mod ssh;
 mod terminal;
+mod transfer;
 mod update;
 mod text_field;
 mod widgets;
@@ -49,6 +53,7 @@ fn parse_cli(args: &[String]) -> Option<SshParams> {
 }
 
 fn main() {
+    log::install_panic_hook();
     let args: Vec<String> = std::env::args().collect();
     // 관리자 셸 도우미로 승격 실행된 경우: 화면 없이 셸만 중계하고 끝낸다
     if args.iter().any(|a| a == "--admin-helper") {
@@ -65,7 +70,10 @@ fn main() {
         cx.on_app_quit(|_| async { edit::cleanup_stale() }).detach();
         let (settings, load_error) = match settings::load() {
             Ok(s) => (s, None),
-            Err(e) => (settings::Settings::default(), Some(e)),
+            Err(e) => {
+                log::error(&e);
+                (settings::Settings::default(), Some(e))
+            }
         };
         let dark = match settings.theme.as_str() {
             "dark" => true,

@@ -67,6 +67,8 @@ pub struct TextField {
     was_focused: bool,
     /// 입력할 수 있는 글자 수 (기존 input의 maxLength)
     max_chars: Option<usize>,
+    /// 클릭으로 포커스를 받을 때 글자 전체를 선택한다 (이미 포커스가 있으면 클릭한 자리에 커서를 둔다)
+    select_all_on_focus: bool,
 }
 
 impl EventEmitter<TextFieldEvent> for TextField {}
@@ -86,11 +88,16 @@ impl TextField {
             is_selecting: false,
             was_focused: false,
             max_chars: None,
+            select_all_on_focus: false,
         }
     }
 
     pub fn set_placeholder(&mut self, text: &str) {
         self.placeholder = text.to_string().into();
+    }
+
+    pub fn set_select_all_on_focus(&mut self, on: bool) {
+        self.select_all_on_focus = on;
     }
 
     pub fn set_max_chars(&mut self, n: usize) {
@@ -223,7 +230,14 @@ impl TextField {
     }
 
     fn on_mouse_down(&mut self, event: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        let had_focus = self.focus_handle.is_focused(window);
         window.focus(&self.focus_handle, cx);
+        if self.select_all_on_focus && !had_focus {
+            // 드래그 선택이 이어지지 않게 하고, 놓을 때까지 전체 선택을 유지한다
+            self.is_selecting = false;
+            self.select_all_text(cx);
+            return;
+        }
         self.is_selecting = true;
         if event.modifiers.shift {
             self.select_to(self.index_for_mouse_position(event.position), window, cx);
