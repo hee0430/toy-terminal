@@ -121,11 +121,11 @@
       },
       "tools": {
         "title": "SFTP",
-        "body": "SFTP works only in SSH tabs; drag files from Explorer to upload.\nRight-click a file or empty space for edit, rename (F2), copy path, permissions, properties, and more.\nTurn on 'Follow terminal location' and the SFTP panel follows the folder you change to in the terminal.\nChange the editor program and the double-click behavior in Settings > SFTP."
+        "body": "SFTP works only in SSH tabs. Drag files from Explorer to upload, or drag files from the list to an Explorer window or the desktop to download them to that folder.\nPause, resume, and clear all transfers in the queue on the 'Transfers' tab.\nRight-click a file or empty space for edit, rename (F2), copy path, permissions, properties, and more.\nTurn on 'Follow terminal location' and the SFTP panel follows the folder you change to in the terminal.\nChange the editor program and the double-click behavior in Settings > SFTP."
       },
       "data": {
         "title": "Stored files",
-        "body": "Stored next to the executable.\nprofiles.json (sessions), settings.json (settings), known_hosts.json (server fingerprints), secrets.json (encrypted passwords)\nOpen this folder with 'Open data folder' in Settings > General. When moving to another PC, copy these files together.\nThe master password is stored nowhere, so it cannot be recovered if forgotten."
+        "body": "Stored next to the executable.\nprofiles.json (sessions), settings.json (settings), known_hosts.json (server fingerprints), secrets.json (encrypted passwords)\nOpen this folder with 'Open data folder' in Settings > General. When moving to another PC, copy these files together.\nThe master password is stored nowhere, so it cannot be recovered if forgotten.\nWhen an error occurs it is recorded in toyterm.log in the logs folder. Please send this file when reporting a problem."
       },
       "update": {
         "title": "Updates",

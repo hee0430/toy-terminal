@@ -43,7 +43,7 @@ An SSH/local shell terminal for Windows. Open multiple servers in tabs and split
 
 **Files and assistant**
 
-* SFTP panel: upload (drag and drop from Explorer), folder download, file editing
+* SFTP panel: upload (drag from Explorer), download (drag to Explorer or the desktop), transfer queue (pause/resume), folder download, file editing
 * AI assistant: connect an OpenAI-compatible server to ask questions and get command suggestions. On SSH tabs you can also enable command execution; only read-only commands run automatically and everything else asks for approval.
   * Your questions and terminal content are sent to the server you specify. You are asked for consent for each new server address.
   * The API key is stored in plain text in `settings.json`. It is meant for use with a server you operate yourself.
