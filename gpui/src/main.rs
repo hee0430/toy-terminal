@@ -17,6 +17,7 @@ mod icons;
 mod paths;
 mod profile_form;
 mod profiles;
+mod recent;
 mod secrets;
 mod settings;
 mod sftp;

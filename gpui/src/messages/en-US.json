@@ -125,7 +125,7 @@
       },
       "data": {
         "title": "Stored files",
-        "body": "Stored next to the executable.\nprofiles.json (sessions), settings.json (settings), known_hosts.json (server fingerprints), secrets.json (encrypted passwords)\nOpen this folder with 'Open data folder' in Settings > General. When moving to another PC, copy these files together.\nThe master password is stored nowhere, so it cannot be recovered if forgotten.\nWhen an error occurs it is recorded in toyterm.log in the logs folder. Please send this file when reporting a problem."
+        "body": "Stored next to the executable.\nprofiles.json (sessions), settings.json (settings), known_hosts.json (server fingerprints), secrets.json (encrypted passwords), recent.json (recent connections of the New session window)\nOpen this folder with 'Open data folder' in Settings > General. When moving to another PC, copy these files together.\nThe master password is stored nowhere, so it cannot be recovered if forgotten.\nWhen an error occurs it is recorded in toyterm.log in the logs folder. Please send this file when reporting a problem."
       },
       "update": {
         "title": "Updates",
@@ -382,6 +382,15 @@
     "keyPassLabel": "The key file for {name} has a passphrase. Enter it",
     "userTitle": "Account",
     "userLabel": "Account (user name) for {host}",
+    "quickButton": "+ New session",
+    "quickTitle": "New session",
+    "quickHost": "Host",
+    "quickPort": "Port",
+    "quickUser": "User (optional)",
+    "quickHostEmpty": "Enter a host",
+    "quickPortInvalid": "Port must be a number from 1 to 65535",
+    "quickRecent": "Recent",
+    "quickConnect": "Connect",
     "passwordTitle": "Password",
     "failed": "Connection failed: {error}"
   },

@@ -439,6 +439,146 @@ impl Render for SaveRangeView {
     }
 }
 
+pub enum QuickConnectEvent {
+    /// 호스트, 포트, 사용자(비어 있을 수 있다)
+    Connect { host: String, port: u16, user: String },
+    Cancel,
+}
+
+/// 저장하지 않는 SSH 접속 입력창: 호스트, 포트(기본 22), 사용자(선택)
+pub struct QuickConnectView {
+    host: Entity<TextField>,
+    port: Entity<TextField>,
+    user: Entity<TextField>,
+    recent: Vec<crate::recent::Entry>,
+    error: Option<String>,
+    focus_handle: FocusHandle,
+}
+
+impl EventEmitter<QuickConnectEvent> for QuickConnectView {}
+
+impl QuickConnectView {
+    pub fn new(cx: &mut Context<Self>) -> Self {
+        let field = |initial: &str, cx: &mut Context<Self>| {
+            let f = cx.new(|cx| TextField::new("", false, cx));
+            f.update(cx, |f, cx| f.set_text(initial, cx));
+            cx.subscribe(&f, |this, _, ev: &TextFieldEvent, cx| {
+                if matches!(ev, TextFieldEvent::Enter) {
+                    this.submit(cx);
+                }
+            })
+            .detach();
+            f
+        };
+        let (host, port, user) = (field("", cx), field("22", cx), field("", cx));
+        Self { host, port, user, recent: crate::recent::load(), error: None, focus_handle: cx.focus_handle() }
+    }
+
+    pub fn first_focus(&self, cx: &App) -> FocusHandle {
+        self.host.focus_handle(cx)
+    }
+
+    fn submit(&mut self, cx: &mut Context<Self>) {
+        let host = self.host.read(cx).text().trim().to_string();
+        let port = self.port.read(cx).text().trim().to_string();
+        if host.is_empty() {
+            self.error = Some(t("connect.quickHostEmpty"));
+            return cx.notify();
+        }
+        let Some(port) = port.parse::<u16>().ok().filter(|p| *p >= 1) else {
+            self.error = Some(t("connect.quickPortInvalid"));
+            return cx.notify();
+        };
+        let user = self.user.read(cx).text().trim().to_string();
+        cx.emit(QuickConnectEvent::Connect { host, port, user });
+    }
+
+    /// 최근 항목을 세 칸에 채운다
+    fn fill(&mut self, e: &crate::recent::Entry, cx: &mut Context<Self>) {
+        self.host.update(cx, |f, cx| f.set_text(&e.host, cx));
+        self.port.update(cx, |f, cx| f.set_text(&e.port.to_string(), cx));
+        self.user.update(cx, |f, cx| f.set_text(&e.user, cx));
+        self.error = None;
+        cx.notify();
+    }
+}
+
+impl Focusable for QuickConnectView {
+    fn focus_handle(&self, _: &App) -> FocusHandle {
+        self.focus_handle.clone()
+    }
+}
+
+impl Render for QuickConnectView {
+    fn render(&mut self, _w: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        dialog_box(380.)
+            .track_focus(&self.focus_handle)
+            .on_key_down(cx.listener(|_, ev: &KeyDownEvent, _, cx| {
+                if ev.keystroke.key == "escape" {
+                    cx.emit(QuickConnectEvent::Cancel);
+                }
+            }))
+            .child(div().text_size(px(16.)).font_weight(gpui::FontWeight::BOLD).child(t("connect.quickTitle")))
+            .child(crate::widgets::field_row(t("connect.quickHost"), self.host.clone()).my_1())
+            .child(crate::widgets::field_row(t("connect.quickPort"), self.port.clone()).my_1())
+            .child(crate::widgets::field_row(t("connect.quickUser"), self.user.clone()).my_1())
+            .when_some(self.error.clone(), |d, e| d.child(div().text_size(px(11.)).text_color(rgb(crate::widgets::danger())).child(e)))
+            .when(!self.recent.is_empty(), |d| {
+                d.child(div().mt_1().text_size(px(11.)).text_color(rgb(text_dim())).child(t("connect.quickRecent"))).child(
+                    div().flex().flex_col().max_h(px(180.)).children(self.recent.iter().cloned().enumerate().map(|(i, e)| {
+                        let caption = format!("{}{}{}", if e.user.is_empty() { String::new() } else { format!("{}@", e.user) }, e.host, if e.port == 22 { String::new() } else { format!(":{}", e.port) });
+                        let (pick, del) = (e.clone(), e);
+                        div()
+                            .id(("quick-recent", i))
+                            .flex()
+                            .flex_row()
+                            .justify_between()
+                            .items_center()
+                            .px_2()
+                            .py_1()
+                            .rounded_sm()
+                            .cursor_pointer()
+                            .text_size(px(12.))
+                            .hover(|s| s.bg(rgb(crate::widgets::hover())))
+                            .child(caption)
+                            .child(
+                                div()
+                                    .id(("quick-recent-del", i))
+                                    .px_1()
+                                    .text_size(px(11.))
+                                    .text_color(rgb(text_dim()))
+                                    .hover(|s| s.text_color(rgb(text())))
+                                    // 지우기를 눌러도 아래 항목의 클릭(채우기)이 함께 동작하지 않게 한다
+                                    .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        this.recent = crate::recent::remove(&del);
+                                        cx.notify();
+                                    }))
+                                    .child("✕"),
+                            )
+                            .on_click(cx.listener(move |this, ev: &gpui::ClickEvent, _, cx| {
+                                if ev.click_count() >= 2 {
+                                    cx.emit(QuickConnectEvent::Connect { host: pick.host.clone(), port: pick.port, user: pick.user.clone() });
+                                } else {
+                                    this.fill(&pick, cx);
+                                }
+                            }))
+                    })),
+                )
+            })
+            .child(
+                div()
+                    .flex()
+                    .flex_row()
+                    .justify_between()
+                    .gap_2()
+                    .mt_2()
+                    .child(cancel_button("quick-cancel", t("common.cancel")).on_click(cx.listener(|_, _, _, cx| cx.emit(QuickConnectEvent::Cancel))))
+                    .child(ok_button("quick-ok", t("connect.quickConnect"), false).on_click(cx.listener(|this, _, _, cx| this.submit(cx)))),
+            )
+    }
+}
+
 pub enum ConnectingEvent {
     Cancel,
 }
