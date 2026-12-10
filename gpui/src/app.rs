@@ -141,7 +141,10 @@ impl AppView {
     pub fn new(initial_ssh: Option<SshParams>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let (profiles, profiles_ok, status) = match profiles::load() {
             Ok(p) => (p, true, None),
-            Err(e) => (profiles::default_tree(), false, Some(t_args("profile.loadFailed", &[("error", &e)]))),
+            Err(e) => {
+                crate::log::error(&e);
+                (profiles::default_tree(), false, Some(t_args("profile.loadFailed", &[("error", &e)])))
+            }
         };
         let status = status.or_else(|| cx.global::<Look>().load_error.clone());
         // 테마가 "시스템"이면 OS의 밝은/어두운 모드가 바뀔 때 바로 따라간다
@@ -255,6 +258,7 @@ impl AppView {
                     let _ = cx.update(|cx| cx.quit());
                 }
                 Err(e) => {
+                    crate::log::error(&format!("업데이트 실패: {e}"));
                     let _ = this.update(cx, |this, cx| {
                         this.status = Some(t_args("update.failed", &[("error", &e)]));
                         cx.notify();

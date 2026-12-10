@@ -17,3 +17,6 @@
 - **메시지**: `gpui/src/messages/{ko,en-US}.json`, `t`/`t_args`. 두 파일의 키·`{값}` 일치는 테스트가 확인한다. 쓰지 않는 키는 테스트가 못 잡으므로 가끔 직접 훑는다(동적 키: `settings.ansi.*`, `settings.help.*.title/body`, `settings.colors.filter.*`). 백엔드 오류 문구는 한국어로 두고 번역하지 않는다.
 - **데이터 파일**: 실행 파일 옆(또는 `TOYTERM_DATA`)에서 기존 앱의 profiles.json, settings.json, known_hosts.json, secrets.json을 그대로 읽는다. 프로필 아이콘은 `extra["icon"]`에 원본 JSON을 보존한다.
 - 앱을 시험으로 켜기 전에 떠 있는 앱을 끄고 하나만 남긴다(실행 중이면 exe가 잠겨 빌드가 실패한다).
+
+## 오류 로그
+`gpui/src/log.rs`. 오류가 날 때만 `데이터 폴더/logs/toyterm.log`에 덧붙인다(정상이면 파일 없음). 실행마다 첫 기록 앞에 머리말(버전, 설치형/포터블, 윈도우 버전), 512KB를 넘으면 `.old`로 교체. 패닉 훅이 메시지·위치·호출 순서를 남긴다. 기록 지점: 설정·프로필 읽기 실패, 업데이트 설치 실패. 비밀번호·호스트·계정은 넘기지 않는다.
