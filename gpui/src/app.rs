@@ -1533,8 +1533,23 @@ impl AppView {
                     Node::Profile(p) => (p.id.clone(), p.name.clone(), false, false),
                 };
                 let icon: gpui::AnyElement = match &node {
-                    Node::Folder(_) => div().flex_none().child(if open { "▾ 📂" } else { "▸ 📁" }).into_any_element(),
-                    Node::Profile(p) => crate::icons::icon_element(p.icon().as_ref(), if p.is_ssh() { "🔐" } else { "💻" }, 13.),
+                    Node::Folder(_) => div()
+                        .flex_none()
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .child(div().w(px(12.)).flex().justify_center().child(if open { "▾" } else { "▸" }))
+                        .child(div().w(px(16.)).flex().justify_center().child(if open { "📂" } else { "📁" }))
+                        .into_any_element(),
+                    // 폴더의 화살표 자리를 비워 두어 폴더와 프로필의 아이콘·이름이 같은 세로선에 선다
+                    Node::Profile(p) => div()
+                        .flex_none()
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .child(div().w(px(12.)))
+                        .child(div().w(px(16.)).flex().justify_center().child(crate::icons::icon_element(p.icon().as_ref(), if p.is_ssh() { "🔐" } else { "💻" }, 13.)))
+                        .into_any_element(),
                 };
                 let admin = matches!(&node, Node::Profile(p) if p.admin == Some(true));
                 let open_id = id.clone();
@@ -1568,7 +1583,7 @@ impl AppView {
                     .items_center()
                     .gap_1p5()
                     .py(px(3.))
-                    .pl(px(8. + 14. * depth as f32))
+                    .pl(px(8. + 20. * depth as f32))
                     .pr(px(8.))
                     .cursor_pointer()
                     .text_size(px(12.))
