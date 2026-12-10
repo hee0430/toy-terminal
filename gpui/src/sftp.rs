@@ -167,13 +167,6 @@ pub async fn local_mkdirs(paths: &[PathBuf]) -> Result<(), String> {
     Ok(())
 }
 
-pub async fn download(sftp: &SftpSession, remote: &str, local: &Path) -> Result<(), String> {
-    let mut src = sftp.open(remote.to_string()).await.map_err(|e| format!("{remote}: {e}"))?;
-    let mut dst = tokio::fs::File::create(local).await.map_err(|e| format!("{}: {e}", local.display()))?;
-    tokio::io::copy(&mut src, &mut dst).await.map_err(|e| format!("{remote}: {e}"))?;
-    dst.flush().await.map_err(|e| e.to_string())
-}
-
 pub async fn upload(sftp: &SftpSession, local: &Path, remote: &str) -> Result<(), String> {
     let mut src = tokio::fs::File::open(local).await.map_err(|e| format!("{}: {e}", local.display()))?;
     let mut dst = sftp.create(remote.to_string()).await.map_err(|e| format!("{remote}: {e}"))?;

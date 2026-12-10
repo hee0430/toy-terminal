@@ -21,11 +21,14 @@ mod settings;
 mod sftp;
 mod osc7;
 mod sftp_view;
+#[cfg(windows)]
+mod vdrag;
 mod vtext;
 mod settings_form;
 mod single;
 mod ssh;
 mod terminal;
+mod transfer;
 mod update;
 mod text_field;
 mod widgets;

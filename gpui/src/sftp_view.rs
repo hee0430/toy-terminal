@@ -28,6 +28,13 @@ pub struct EditCtx {
     pub cancels: Arc<std::sync::Mutex<Vec<Arc<std::sync::atomic::AtomicBool>>>>,
 }
 
+/// SFTP 패널 아래 탭: 파일 목록 / 받기 큐
+#[derive(Clone, Copy, PartialEq)]
+enum Tab {
+    Files,
+    Transfers,
+}
+
 /// 우클릭 메뉴 항목이 하는 일
 #[derive(Clone)]
 pub enum SftpAct {
@@ -74,6 +81,10 @@ pub enum SftpEvent {
 }
 
 const FLASH_MS: u64 = 4000;
+/// 전송 탭 한 줄의 높이 (목록이 보이는 줄만 만들려고 모두 같게 둔다)
+const QUEUE_ROW_H: f32 = 24.;
+const QUEUE_SIZE_W: f32 = 64.;
+const QUEUE_STATUS_W: f32 = 56.;
 /// 패널의 정사각 버튼 크기 (논리 픽셀). 위쪽(↑ ⟳)과 아래쪽(다운로드 등)이 같다.
 const BTN: f32 = 30.;
 
@@ -118,6 +129,16 @@ pub struct SftpView {
     /// 이 패널이 지금 화면에 보이는가 (앱이 알려 준다). 보일 때만 터미널 위치를 따라간다.
     pub shown: bool,
     focus_handle: FocusHandle,
+    /// 파일 행에서 왼쪽 버튼을 누른 위치. 6px 넘게 움직이면 탐색기로 끌어내기를 시작한다 (실험).
+    drag_origin: Option<(Point<Pixels>, usize)>,
+    /// 받기 큐 (연결이 바뀌면 새로 만든다). 전송 탭에 보인다.
+    queue: Option<(Arc<SftpSession>, crate::transfer::Queue)>,
+    /// 큐가 일하는 동안 화면을 0.2초마다 새로 그리는 작업이 돌고 있는가
+    ticking: bool,
+    /// 목록을 읽는 중인 작업 (취소 버튼이 멈춘다)
+    listing: Option<tokio::task::AbortHandle>,
+    tab: Tab,
+    queue_scroll: gpui::UniformListScrollHandle,
 }
 
 impl EventEmitter<SftpEvent> for SftpView {}
@@ -126,7 +147,11 @@ impl SftpView {
     pub fn new(term: Entity<TerminalView>, edit: EditCtx, cx: &mut Context<Self>) -> Self {
         // 요청이 안 가면(끊긴 탭) 보내는 쪽을 바로 버려 "열 수 없음"으로 알린다
         let rx = term.read(cx).request_sftp().unwrap_or_else(|| tokio::sync::oneshot::channel().1);
-        let path_field = cx.new(|cx| TextField::new("", false, cx));
+        let path_field = cx.new(|cx| {
+            let mut f = TextField::new("", false, cx);
+            f.set_select_all_on_focus(true);
+            f
+        });
         cx.subscribe(&path_field, |this, _, ev: &TextFieldEvent, cx| {
             if matches!(ev, TextFieldEvent::Enter) {
                 this.refresh(None, true, None, cx);
@@ -169,6 +194,12 @@ impl SftpView {
             follow: false,
             shown: false,
             focus_handle: cx.focus_handle(),
+            drag_origin: None,
+            queue: None,
+            ticking: false,
+            listing: None,
+            tab: Tab::Files,
+            queue_scroll: gpui::UniformListScrollHandle::new(),
         }
     }
 
@@ -212,6 +243,36 @@ impl SftpView {
 
     pub fn edit_skipped(&mut self, name: &str, cx: &mut Context<Self>) {
         self.flash(t_args("sftp.edit.skipped", &[("name", name)]), FLASH_MS, cx);
+    }
+
+    /// `io`와 같지만 목록을 읽는 동안 취소할 수 있다. 취소하면 `done`은 불리지 않는다.
+    fn io_listing<T: Send + 'static>(
+        &mut self,
+        fut: impl Future<Output = Result<T, String>> + Send + 'static,
+        cx: &mut Context<Self>,
+        done: impl FnOnce(&mut Self, Result<T, String>, &mut Context<Self>) + 'static,
+    ) {
+        let task = ssh::runtime().spawn(fut);
+        self.listing = Some(task.abort_handle());
+        cx.spawn(async move |this, cx| {
+            let res = task.await;
+            this.update(cx, |this, cx| {
+                this.listing = None;
+                match res {
+                    Ok(r) => done(this, r, cx),
+                    Err(e) if e.is_cancelled() => this.flash(t("sftp.cancelled"), FLASH_MS, cx),
+                    Err(e) => done(this, Err(e.to_string()), cx),
+                }
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    fn cancel_listing(&mut self) {
+        if let Some(h) = self.listing.take() {
+            h.abort();
+        }
     }
 
     /// 백엔드 작업(비동기)을 돌리고 끝나면 화면 쪽에서 `done`을 실행한다.
@@ -326,7 +387,7 @@ impl SftpView {
         let Some(s) = self.sftp.clone() else { return };
         let remote: Vec<RemoteItem> = items.iter().map(|e| RemoteItem { path: sftp::join(&self.path, &e.name), name: e.name.clone(), is_dir: e.is_dir }).collect();
         self.flash(t("sftp.listing"), 0, cx);
-        self.io(async move { sftp::plan_download(&s, remote, &dest).await }, cx, |this, res, cx| match res {
+        self.io_listing(async move { sftp::plan_download(&s, remote, &dest).await }, cx, |this, res, cx| match res {
             Err(e) => this.flash(t_args("sftp.error", &[("error", &e)]), 0, cx),
             Ok(plan) => {
                 let existing = plan.files.iter().filter(|f| f.exists).count();
@@ -351,49 +412,83 @@ impl SftpView {
         });
     }
 
-    /// 파일을 하나씩 받으며 "i/n"을 보인다. 폴더(빈 폴더 포함)는 먼저 만든다.
+    /// 받을 파일을 전송 큐에 넣는다. 폴더(빈 폴더 포함)는 먼저 만들어 둔다.
     fn run_download(&mut self, plan: DownloadPlan, skip_existing: bool, existing: usize, cx: &mut Context<Self>) {
-        let Some(s) = self.sftp.clone() else { return };
         let unsafe_count = plan.skipped;
         let todo: Vec<_> = plan.files.into_iter().filter(|f| !(skip_existing && f.exists)).collect();
         let dirs = plan.dirs;
-        let n = todo.len();
-        self.transfer(
-            "sftp.progress",
-            n,
-            move |counter| async move {
-                sftp::local_mkdirs(&dirs).await?;
-                let (mut ok, mut failed, mut last) = (0usize, 0usize, String::new());
-                for f in &todo {
-                    match sftp::download(&s, &f.remote, &f.local).await {
-                        Ok(()) => ok += 1,
-                        Err(e) => {
-                            failed += 1;
-                            last = e;
-                        }
-                    }
-                    counter.fetch_add(1, Ordering::Relaxed);
+        self.io(async move { sftp::local_mkdirs(&dirs).await }, cx, move |this, res, cx| {
+            if let Err(e) = res {
+                return this.flash(t_args("sftp.error", &[("error", &e)]), 0, cx);
+            }
+            let n = todo.len();
+            let files = todo.into_iter().map(|f| (f.remote.rsplit('/').next().unwrap_or_default().to_string(), f.remote, f.local)).collect();
+            this.enqueue(files, cx);
+            let mut parts = vec![t_args("sftp.queued", &[("count", &n.to_string())])];
+            if skip_existing && existing > 0 {
+                parts.push(t_args("sftp.skippedExisting", &[("count", &existing.to_string())]));
+            }
+            if unsafe_count > 0 {
+                parts.push(t_args("sftp.unsafe", &[("count", &unsafe_count.to_string())]));
+            }
+            this.flash(join_list(&parts), FLASH_MS, cx);
+        });
+    }
+
+    /// 큐에 넣으면 바로 받기 시작한다 (일시정지 중이면 재개할 때까지 기다린다).
+    fn enqueue(&mut self, files: Vec<(String, String, PathBuf)>, cx: &mut Context<Self>) {
+        let Some(sftp) = self.sftp.clone() else { return };
+        // 연결이 새로 맺어졌으면 큐도 새로 만든다 (이전 연결의 큐는 버려진다)
+        if !matches!(&self.queue, Some((s, _)) if Arc::ptr_eq(s, &sftp)) {
+            self.queue = Some((sftp.clone(), crate::transfer::Queue::new(sftp)));
+        }
+        if let Some((_, q)) = &self.queue {
+            q.add(files);
+        }
+        self.pump(cx);
+    }
+
+    /// 큐가 일하는 동안 화면을 0.2초마다 새로 그린다. 할 일이 없어지면 멈춘다.
+    fn pump(&mut self, cx: &mut Context<Self>) {
+        if self.ticking {
+            return;
+        }
+        self.ticking = true;
+        cx.spawn(async move |this, cx| {
+            loop {
+                let busy = this.update(cx, |this, cx| {
+                    cx.notify();
+                    this.queue.as_ref().is_some_and(|(_, q)| q.busy())
+                });
+                if !matches!(busy, Ok(true)) {
+                    break;
                 }
-                Ok((ok, failed, last))
-            },
-            cx,
-            move |this, res, cx| match res {
-                Err(e) => this.flash(t_args("sftp.error", &[("error", &e)]), 0, cx),
-                Ok((ok, failed, last)) => {
-                    let mut parts = vec![t_args("sftp.done", &[("count", &ok.to_string())])];
-                    if failed > 0 {
-                        parts.push(t_args("sftp.failed", &[("count", &failed.to_string()), ("error", &last)]));
-                    }
-                    if skip_existing && existing > 0 {
-                        parts.push(t_args("sftp.skippedExisting", &[("count", &existing.to_string())]));
-                    }
-                    if unsafe_count > 0 {
-                        parts.push(t_args("sftp.unsafe", &[("count", &unsafe_count.to_string())]));
-                    }
-                    this.flash(join_list(&parts), 0, cx);
-                }
-            },
-        );
+                cx.background_executor().timer(Duration::from_millis(200)).await;
+            }
+            this.update(cx, |this, cx| {
+                this.ticking = false;
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    fn toggle_pause(&mut self, cx: &mut Context<Self>) {
+        if let Some((_, q)) = &self.queue {
+            let paused = q.summary().2;
+            q.set_paused(!paused);
+        }
+        self.pump(cx);
+        cx.notify();
+    }
+
+    fn clear_queue(&mut self, cx: &mut Context<Self>) {
+        if let Some((_, q)) = &self.queue {
+            q.clear();
+        }
+        self.pump(cx);
+        cx.notify();
     }
 
     /// 전송 한 번. 끝날 때까지 0.15초마다 "i/n"으로 메시지를 갱신한다.
@@ -476,7 +571,7 @@ impl SftpView {
     fn upload_paths(&mut self, paths: Vec<PathBuf>, dest: String, cx: &mut Context<Self>) {
         let Some(s) = self.sftp.clone() else { return };
         self.flash(t("sftp.listing"), 0, cx);
-        self.io(async move { sftp::plan_upload(&s, paths, &dest).await }, cx, |this, res, cx| match res {
+        self.io_listing(async move { sftp::plan_upload(&s, paths, &dest).await }, cx, |this, res, cx| match res {
             Err(e) => this.flash(t_args("sftp.error", &[("error", &e)]), 0, cx),
             Ok(plan) => {
                 if plan.files.is_empty() && plan.dirs.is_empty() {
@@ -937,6 +1032,48 @@ impl Render for SftpView {
                     this.select_row(i, m.shift, m.control || m.platform);
                     cx.notify();
                 }))
+                // 탐색기로 끌어내기: 눌렀다가 6px 넘게 움직이면 가상 파일 끌기를 시작한다. 선택 안의 행이면 선택 전체, 아니면 그 행만 끌고 간다.
+                .on_mouse_down(MouseButton::Left, cx.listener(move |this, ev: &gpui::MouseDownEvent, _, _| {
+                    this.drag_origin = Some((ev.position, i));
+                }))
+                .on_mouse_up(MouseButton::Left, cx.listener(|this, _: &gpui::MouseUpEvent, _, _| {
+                    this.drag_origin = None;
+                }))
+                .on_mouse_move(cx.listener(move |this, ev: &gpui::MouseMoveEvent, _window, cx| {
+                    let Some((o, row)) = this.drag_origin else { return };
+                    if ev.pressed_button != Some(MouseButton::Left) {
+                        this.drag_origin = None;
+                        return;
+                    }
+                    let (dx, dy) = (f32::from(ev.position.x - o.x), f32::from(ev.position.y - o.y));
+                    if dx * dx + dy * dy < 36. {
+                        return;
+                    }
+                    this.drag_origin = None;
+                    #[cfg(windows)]
+                    {
+                        let rows: Vec<usize> = if this.selected.contains(&row) { this.selected.iter().copied().collect() } else { vec![row] };
+                        let items: Vec<Entry> = rows.iter().filter_map(|r| this.entries.get(*r)).cloned().collect();
+                        if items.is_empty() {
+                            return;
+                        }
+                        // 끌고 가는 동안은 이름만 알린다. 놓은 자리가 바탕화면·탐색기 창이면 그 폴더로 받는다.
+                        let files = items.iter().map(|e| crate::vdrag::VFile { name: e.name.clone(), size: e.size, is_dir: e.is_dir }).collect();
+                        // 끌기는 앱 상태를 빌리지 않은 비동기 작업에서 부른다 (defer에서 부르면 already borrowed로 죽는다)
+                        cx.spawn(async move |this, cx| match crate::vdrag::start(files) {
+                            Ok(Some(dest)) => {
+                                this.update(cx, |this, cx| this.plan_download(items, dest, cx)).ok();
+                            }
+                            Ok(None) => {}
+                            Err(e) => {
+                                this.update(cx, |this, cx| this.flash(t_args("sftp.error", &[("error", &e)]), 0, cx)).ok();
+                            }
+                        })
+                        .detach();
+                    }
+                    #[cfg(not(windows))]
+                    let _ = (row, _window, cx);
+                }))
                 // 우클릭: 선택 밖의 항목이면 그 항목만 선택하고, 선택 안의 항목이면 선택 전체에 적용한다.
                 .on_mouse_down(MouseButton::Right, cx.listener(move |this, ev: &gpui::MouseDownEvent, _, cx| {
                     cx.stop_propagation();
@@ -989,6 +1126,153 @@ impl Render for SftpView {
             .overflow_y_scroll()
             .children(rows);
 
+        // ---- 받기 큐 (전송 탭) ----
+        let (queue_len, unfinished, queue_paused) = self.queue.as_ref().map(|(_, q)| q.summary()).unwrap_or_default();
+        // 일시정지 중이면 재개할 수 있어야 하므로 켜 둔다. 아니면 끝나지 않은 항목이 있을 때만 쓴다.
+        let pause_enabled = queue_paused || unfinished > 0;
+        // 지울 항목이 없으면 눌러도 달라지는 게 없다
+        let clear_enabled = queue_len > 0;
+        let q_btn = |id: &'static str, label: String, enabled: bool| {
+            div()
+                .id(id)
+                .px(px(10.))
+                .py(px(4.))
+                .rounded(px(4.))
+                .border_1()
+                .border_color(rgb(line()))
+                .bg(rgb(crate::widgets::btn()))
+                .when(enabled, |d| d.cursor_pointer().hover(|s| s.bg(rgb(crate::widgets::btn_hover()))))
+                .when(!enabled, |d| d.opacity(0.4))
+                .text_size(px(11.))
+                .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())
+                .child(label)
+        };
+        // 항목이 많아도 보이는 줄만 만든다 (줄 높이는 모두 같다)
+        // 표 형태: 이름(남는 폭) | 크기 | 상태. 머리글과 줄이 같은 열 폭을 쓴다.
+        let cell = |w: Option<f32>, right: bool| {
+            let d = div().h_full().flex().items_center().overflow_hidden().whitespace_nowrap().text_ellipsis().px(px(6.));
+            let d = match w {
+                Some(w) => d.w(px(w)).flex_none(),
+                None => d.flex_1().min_w_0(),
+            };
+            if right { d.justify_end() } else { d }
+        };
+        let queue_rows = move |it: crate::transfer::Item| {
+            use crate::transfer::State;
+            let pct = if it.size > 0 { ((it.done as f64 / it.size as f64) * 100.0).min(100.0) } else { 0.0 };
+            let pct_text = if it.size > 0 { format!("{pct:.0}%") } else { human(it.done) };
+            let status = match &it.state {
+                State::Waiting => t("sftp.stateWaiting"),
+                State::Running => pct_text,
+                State::Paused => t_args("sftp.statePausedAt", &[("progress", &pct_text)]),
+                State::Done => t("sftp.stateDone"),
+                State::Failed(_) => t("sftp.stateFailed"),
+            };
+            let show_bar = it.size > 0 && matches!(it.state, State::Running | State::Paused);
+            let size_text = if it.size > 0 { human(it.size) } else { "-".to_string() };
+            // 실패한 줄은 상태 칸에 마우스를 올리면 사유 전체를 보여 준다
+            let fail_hint = if let State::Failed(e) = &it.state { Some(e.clone()) } else { None };
+            div()
+                .w_full()
+                .relative()
+                .flex()
+                .flex_row()
+                .items_center()
+                .h(px(QUEUE_ROW_H))
+                .text_size(px(11.))
+                .border_b_1()
+                .border_color(rgb(line()))
+                .child(cell(None, false).child(it.name.clone()))
+                .child(cell(Some(QUEUE_SIZE_W), true).opacity(0.8).child(size_text))
+                .child(match fail_hint {
+                    Some(h) => cell(Some(QUEUE_STATUS_W), false).id(("queue-fail", it.id as usize)).opacity(0.8).child(status).tooltip(crate::widgets::tip(h)).into_any_element(),
+                    None => cell(Some(QUEUE_STATUS_W), false).opacity(0.8).child(status).into_any_element(),
+                })
+                // 진행 막대는 줄 아래쪽에 얇게 깐다
+                .when(show_bar, |d| {
+                    d.child(div().absolute().left_0().bottom_0().h(px(2.)).bg(rgb(accent())).w(gpui::relative((pct / 100.0) as f32)))
+                })
+        };
+        let queue_head = div()
+            .w_full()
+            .flex()
+            .flex_row()
+            .items_center()
+            .h(px(QUEUE_ROW_H))
+            .text_size(px(11.))
+            .opacity(0.7)
+            .border_b_1()
+            .border_color(rgb(line()))
+            .child(cell(None, false).child(t("sftp.colName")))
+            .child(cell(Some(QUEUE_SIZE_W), true).child(t("sftp.colSize")))
+            .child(cell(Some(QUEUE_STATUS_W), false).child(t("sftp.colStatus")));
+        let transfers = div()
+            .flex_1()
+            .min_h_0()
+            .flex()
+            .flex_col()
+            .child(
+                div()
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .gap_1()
+                    .p(px(6.))
+                    .child(q_btn("queue-pause", if queue_paused { t("sftp.resume") } else { t("sftp.pause") }, pause_enabled).when(pause_enabled, |d| d.on_click(cx.listener(|this, _, _, cx| this.toggle_pause(cx)))))
+                    .child(q_btn("queue-clear", t("sftp.clearAll"), clear_enabled).when(clear_enabled, |d| d.on_click(cx.listener(|this, _, _, cx| this.clear_queue(cx))))),
+            )
+            .child(queue_head)
+            .child(
+                if queue_len == 0 {
+                    div().flex_1().p(px(10.)).text_size(px(11.)).opacity(0.6).child(t("sftp.queueEmpty")).into_any_element()
+                } else {
+                    gpui::uniform_list(
+                        "queue-list",
+                        queue_len,
+                        cx.processor(move |this, range: std::ops::Range<usize>, _w, _cx| {
+                            let items = this.queue.as_ref().map(|(_, q)| q.range(range)).unwrap_or_default();
+                            items.into_iter().map(queue_rows).collect::<Vec<_>>()
+                        }),
+                    )
+                    .track_scroll(&self.queue_scroll)
+                    .flex_1()
+                    .min_h_0()
+                    .into_any_element()
+                },
+            );
+        let tab_btn = |id: &'static str, label: String, active: bool| {
+            div()
+                .id(id)
+                .px(px(12.))
+                .py(px(5.))
+                .text_size(px(11.))
+                .cursor_pointer()
+                .border_t_2()
+                .border_color(rgb(if active { accent() } else { panel_bg() }))
+                .when(!active, |d| d.opacity(0.65))
+                .child(label)
+        };
+        let tabs = div()
+            .flex()
+            .flex_row()
+            .border_t_1()
+            .border_color(rgb(line()))
+            .child(tab_btn("tab-files", t("sftp.tabFiles"), self.tab == Tab::Files).on_click(cx.listener(|this, _, _, cx| {
+                this.tab = Tab::Files;
+                cx.notify();
+            })))
+            .child(
+                tab_btn(
+                    "tab-transfers",
+                    if unfinished > 0 { t_args("sftp.tabTransfersCount", &[("count", &unfinished.to_string())]) } else { t("sftp.tabTransfers") },
+                    self.tab == Tab::Transfers,
+                )
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.tab = Tab::Transfers;
+                    cx.notify();
+                })),
+            );
+
         let foot = div()
             .flex()
             .flex_row()
@@ -1006,7 +1290,27 @@ impl Render for SftpView {
             })
             .child(icon_btn("sftp-upload", "fas fa-circle-arrow-up", c_up, true).tooltip(tip(t("sftp.upload"))).on_click(cx.listener(|this, _, _, cx| this.act(SftpAct::Upload, cx))))
             .child(icon_btn("sftp-mkdir", "fas fa-folder-plus", c_folder, true).tooltip(tip(t("sftp.mkdir"))).on_click(cx.listener(|this, _, _, cx| this.act(SftpAct::Mkdir, cx))))
-            .child(div().flex_1().min_w_0().overflow_hidden().whitespace_nowrap().text_ellipsis().text_right().text_size(px(10.)).opacity(0.8).child(self.message.clone()));
+            .child(div().flex_1().min_w_0().overflow_hidden().whitespace_nowrap().text_ellipsis().text_right().text_size(px(10.)).opacity(0.8).child(self.message.clone()))
+            .when(self.listing.is_some(), |d| {
+                d.child(
+                    div()
+                        .id("sftp-listing-cancel")
+                        .px(px(8.))
+                        .py(px(3.))
+                        .rounded(px(4.))
+                        .border_1()
+                        .border_color(rgb(line()))
+                        .bg(rgb(crate::widgets::btn()))
+                        .cursor_pointer()
+                        .hover(|s| s.bg(rgb(crate::widgets::btn_hover())))
+                        .text_size(px(11.))
+                        .child(t("common.cancel"))
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.cancel_listing();
+                            cx.notify();
+                        })),
+                )
+            });
 
         let follow = checkbox("sftp-follow", t("sftp.follow"), self.follow).text_size(px(11.)).on_click(cx.listener(|this, _, _, cx| this.toggle_follow(cx)));
 
@@ -1044,7 +1348,8 @@ impl Render for SftpView {
                 this.upload_paths(paths.paths().to_vec(), dest, cx);
             }))
             .child(head)
-            .child(list)
+            .child(if self.tab == Tab::Files { list.into_any_element() } else { transfers.into_any_element() })
+            .child(tabs)
             .child(foot)
             .child(div().border_t_1().border_color(rgb(line())).px(px(8.)).pt(px(6.)).pb(px(8.)).text_size(px(11.)).opacity(0.85).child(follow))
             .child(
