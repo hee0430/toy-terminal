@@ -125,7 +125,7 @@
       },
       "data": {
         "title": "저장되는 파일",
-        "body": "실행 파일과 같은 폴더에 저장됩니다.\nprofiles.json(세션 목록), settings.json(설정), known_hosts.json(서버 지문), secrets.json(암호화한 비밀번호)\n설정 > 일반의 '데이터 폴더 열기'로 이 폴더를 열 수 있습니다. 다른 PC로 옮길 때는 이 파일들을 함께 복사하세요.\n마스터 비밀번호는 어디에도 저장되지 않아서 잊으면 복구할 수 없습니다.\n오류가 나면 logs 폴더의 toyterm.log에 기록됩니다. 문제를 알릴 때 이 파일을 함께 보내 주세요."
+        "body": "실행 파일과 같은 폴더에 저장됩니다.\nprofiles.json(세션 목록), settings.json(설정), known_hosts.json(서버 지문), secrets.json(암호화한 비밀번호), recent.json(새 세션 창의 최근 접속)\n설정 > 일반의 '데이터 폴더 열기'로 이 폴더를 열 수 있습니다. 다른 PC로 옮길 때는 이 파일들을 함께 복사하세요.\n마스터 비밀번호는 어디에도 저장되지 않아서 잊으면 복구할 수 없습니다.\n오류가 나면 logs 폴더의 toyterm.log에 기록됩니다. 문제를 알릴 때 이 파일을 함께 보내 주세요."
       },
       "update": {
         "title": "업데이트",
@@ -382,6 +382,15 @@
     "keyPassLabel": "{name} 키 파일에 암호가 설정되어 있습니다. 키 암호를 입력하세요",
     "userTitle": "계정",
     "userLabel": "{host}에 접속할 계정(사용자 이름)",
+    "quickButton": "+ 새 세션",
+    "quickTitle": "새 세션",
+    "quickHost": "호스트",
+    "quickPort": "포트",
+    "quickUser": "사용자 (선택)",
+    "quickHostEmpty": "호스트를 입력하세요",
+    "quickPortInvalid": "포트는 1~65535 사이의 숫자입니다",
+    "quickRecent": "최근 접속",
+    "quickConnect": "접속",
     "passwordTitle": "비밀번호",
     "failed": "접속 실패: {error}"
   },

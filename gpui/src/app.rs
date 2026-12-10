@@ -2,7 +2,7 @@
 use crate::i18n::{t, t_args};
 use gpui::{AnyView, Context, Entity, Focusable, Window, div, prelude::*, px, rgb, rgba};
 
-use crate::dialogs::{ChooseEvent, ChooseView, ConfirmEvent, ConfirmView, ConnectingEvent, ConnectingView, Opt, PermsEvent, PermsView, PromptEvent, PromptView, SaveRangeEvent, SaveRangeView};
+use crate::dialogs::{ChooseEvent, ChooseView, ConfirmEvent, ConfirmView, ConnectingEvent, ConnectingView, Opt, PermsEvent, PermsView, PromptEvent, PromptView, QuickConnectEvent, QuickConnectView, SaveRangeEvent, SaveRangeView};
 use crate::profile_form::{FormEvent, ProfileForm};
 use crate::profiles::{self, Folder, Node, Profile};
 use crate::secrets::Secrets;
@@ -132,6 +132,8 @@ pub struct AppView {
     drop_hint: Option<(String, profiles::DropPos)>,
     resizing: bool,
     modal: Option<AnyView>,
+    /// 새 세션 창으로 시작한 접속 (성공하면 최근 접속에 남긴다)
+    quick_last: Option<crate::recent::Entry>,
     /// 삭제 확인을 기다리는 항목 id (한 번 더 누르면 지운다)
 
     status: Option<String>,
@@ -216,6 +218,7 @@ impl AppView {
             drop_hint: None,
             resizing: false,
             modal: None,
+            quick_last: None,
 
             status,
         };
@@ -335,6 +338,27 @@ impl AppView {
         }
     }
 
+    /// 새 세션 버튼: 호스트·포트·사용자만 받아 저장 없이 바로 접속한다 (사용자를 비우면 접속 흐름이 먼저 묻는다)
+    fn quick_connect(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.connecting || self.modal.is_some() {
+            return;
+        }
+        let view = cx.new(QuickConnectView::new);
+        cx.subscribe_in(&view, window, |this, _, ev: &QuickConnectEvent, window, cx| {
+            this.close_modal(window, cx);
+            let QuickConnectEvent::Connect { host, port, user } = ev else { return };
+            this.connecting = true;
+            this.status = None;
+            this.quick_last = Some(crate::recent::Entry { host: host.clone(), port: *port, user: user.clone() });
+            let params = SshParams { host: host.clone(), port: *port, user: user.clone(), keepalive_secs: cx.global::<Look>().settings.keepalive as u64, ..Default::default() };
+            this.ssh_ask_user(host.clone(), String::new(), params, None, window, cx);
+        })
+        .detach();
+        window.focus(&view.read(cx).first_focus(cx), cx);
+        self.modal = Some(view.into());
+        cx.notify();
+    }
+
     /// 명령줄(`--ssh`)로 받은 접속
     fn open_ssh(&mut self, title: String, params: SshParams, profile: Option<Profile>, window: &mut Window, cx: &mut Context<Self>) {
         self.connecting = true;
@@ -426,6 +450,12 @@ impl AppView {
             match ev {
                 TerminalEvent::SshConnected => {
                     let tab = this.pending.take().unwrap();
+                    // 새 세션 창으로 연 접속이 성공하면 최근 접속에 남긴다
+                    if profile.is_none() {
+                        if let Some(e) = this.quick_last.take() {
+                            crate::recent::push(e);
+                        }
+                    }
                     this.connecting = false;
                     this.status = None;
                     this.close_modal(window, cx);
@@ -535,10 +565,7 @@ impl AppView {
             self.under = self.modal.take();
         }
         let view = cx.new(|cx| {
-            let mut v = PromptView::with(title, label, &initial, password, cx).notes(notes);
-            if password {
-                v = v.stacked();
-            }
+            let mut v = PromptView::with(title, label, &initial, password, cx).notes(notes).stacked();
             if let Some(e) = error {
                 v.set_error(e, cx);
             }
@@ -1696,7 +1723,18 @@ impl AppView {
         let pane = div().w(px(self.sidebar_w)).flex_none().h_full().flex().flex_col().bg(rgb(panel_bg())).border_r_1().border_color(rgb(line()));
         let pane = match sftp_body {
             Some(v) => pane.child(v),
-            None => pane.child(list).child(status),
+            None => pane
+                .child(
+                    div().flex_none().px(px(8.)).py(px(6.)).border_b_1().border_color(rgb(line())).child(
+                        crate::widgets::button("quick-new", t("connect.quickButton"), false)
+                            .w_full()
+                            .flex()
+                            .justify_center()
+                            .on_click(cx.listener(|this, _, window, cx| this.quick_connect(window, cx))),
+                    ),
+                )
+                .child(list)
+                .child(status),
         };
         let splitter = div()
             .id("sidebar-splitter")

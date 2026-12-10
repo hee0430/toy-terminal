@@ -379,7 +379,7 @@ impl ProfileForm {
     /// 선택 상자: 현재 값 버튼 + 펼치면 아래에 항목들
     fn select(&self, id: gpui::SharedString, sel: Sel, current: String, options: Vec<(String, String)>, cx: &mut Context<Self>) -> gpui::Div {
         let open = self.open == Some(sel);
-        let mut d = div().flex().flex_col().child(
+        let mut d = div().relative().flex().flex_col().child(
             div()
                 .id(id.clone())
                 .flex()
@@ -403,7 +403,8 @@ impl ProfileForm {
                 })),
         );
         if open {
-            d = d.child(div().flex().flex_col().mt(px(2.)).rounded_sm().border_1().border_color(rgb(line())).bg(rgb(panel_bg())).children(options.into_iter().enumerate().map(|(i, (value, caption))| {
+            // 목록은 위에 겹쳐 그린다 (아래 항목을 밀어내면 선택할 때마다 창 크기가 변한다)
+            d = d.child(gpui::deferred(div().absolute().top(px(30.)).left_0().w_full().flex().flex_col().rounded_sm().border_1().border_color(rgb(line())).bg(rgb(panel_bg())).occlude().children(options.into_iter().enumerate().map(|(i, (value, caption))| {
                 div()
                     .id(gpui::SharedString::from(format!("{id}-{i}")))
                     .px_2()
@@ -413,7 +414,7 @@ impl ProfileForm {
                     .hover(|s| s.bg(rgb(hover())))
                     .child(caption)
                     .on_click(cx.listener(move |this, _, _, cx| this.pick(sel, &value, cx)))
-            })));
+            }))));
         }
         d
     }
