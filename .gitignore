@@ -2,8 +2,6 @@
 node_modules/
 dist/
 release/
-tauri/src-tauri/target/
-tauri/src-tauri/gen/schemas/
 
 # 실제 서버 정보와 개인 데이터: 프로필, 호스트 지문, 저장된 비밀번호(secrets.json), 설정, 로그
 import/
