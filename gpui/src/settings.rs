@@ -68,6 +68,16 @@ pub fn bundled_schemes() -> &'static [Scheme] {
     S.get_or_init(|| serde_json::from_str(include_str!("../assets/schemes.json")).unwrap_or_default())
 }
 
+/// 마지막으로 닫을 때의 창 위치와 크기 (최대화면 복원 크기)
+#[derive(Clone, Copy, Debug, Serialize)]
+pub struct WindowState {
+    pub x: f32,
+    pub y: f32,
+    pub w: f32,
+    pub h: f32,
+    pub maximized: bool,
+}
+
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Settings {
@@ -85,6 +95,9 @@ pub struct Settings {
     pub highlight: Highlight,
     /// SFTP 패널을 열 때 터미널 위치 따라가기를 자동으로 켠다
     pub sftp_follow: bool,
+    /// 다음에 열 때 지난번 창 위치와 크기를 되살린다
+    pub remember_window: bool,
+    pub window: Option<WindowState>,
     /// 이 앱이 모르는 항목(AI 설정 등). 저장할 때 그대로 되돌려 쓴다.
     #[serde(flatten)]
     pub extra: Map<String, Value>,
@@ -106,6 +119,8 @@ impl Default for Settings {
             sidebar_width: 260,
             highlight: Highlight::default(),
             sftp_follow: false,
+            remember_window: false,
+            window: None,
             extra: Map::new(),
         }
     }
@@ -152,8 +167,19 @@ impl Settings {
         if let Some(b) = r.get("sftpFollow").and_then(Value::as_bool) {
             s.sftp_follow = b;
         }
+        if let Some(b) = r.get("rememberWindow").and_then(Value::as_bool) {
+            s.remember_window = b;
+        }
+        s.window = r.get("window").and_then(|w| {
+            let n = |k: &str| w.get(k)?.as_f64().filter(|n| n.is_finite()).map(|n| n as f32);
+            let (x, y, w2, h) = (n("x")?, n("y")?, n("w")?, n("h")?);
+            if w2 < 100. || h < 100. {
+                return None;
+            }
+            Some(WindowState { x, y, w: w2, h, maximized: w.get("maximized").and_then(Value::as_bool).unwrap_or(false) })
+        });
         s.custom = r.get("custom").and_then(parse_custom);
-        const KNOWN: [&str; 13] = ["theme", "lang", "scheme", "custom", "editor", "dblclick", "fontFamily", "fontSize", "scrollback", "keepalive", "sidebarWidth", "highlight", "sftpFollow"];
+        const KNOWN: [&str; 15] = ["theme", "lang", "scheme", "custom", "editor", "dblclick", "fontFamily", "fontSize", "scrollback", "keepalive", "sidebarWidth", "highlight", "sftpFollow", "rememberWindow", "window"];
         s.extra = r.iter().filter(|(k, _)| !KNOWN.contains(&k.as_str())).map(|(k, v)| (k.clone(), v.clone())).collect();
         s
     }
