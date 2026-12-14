@@ -84,10 +84,23 @@ fn main() {
         cx.set_global(settings::Look { load_error, ..settings::Look::new(settings, dark) });
         text_field::bind_keys(cx);
         fonts::register(cx);
-        let bounds = Bounds::centered(None, size(px(1100.), px(700.)), cx);
+        let centered = Bounds::centered(None, size(px(1100.), px(700.)), cx);
+        let saved = cx.global::<settings::Look>().settings.clone();
+        let window_bounds = match saved.window.filter(|_| saved.remember_window) {
+            // 저장된 창이 지금 연결된 모니터 어디에도 걸치지 않으면(모니터를 뗀 경우) 가운데로 연다
+            Some(w) => {
+                let b = Bounds::new(gpui::point(px(w.x), px(w.y)), size(px(w.w), px(w.h)));
+                if cx.displays().iter().any(|d| d.bounds().intersects(&b)) {
+                    if w.maximized { WindowBounds::Maximized(b) } else { WindowBounds::Windowed(b) }
+                } else {
+                    WindowBounds::Windowed(centered)
+                }
+            }
+            None => WindowBounds::Windowed(centered),
+        };
         cx.open_window(
             WindowOptions {
-                window_bounds: Some(WindowBounds::Windowed(bounds)),
+                window_bounds: Some(window_bounds),
                 window_min_size: Some(size(px(600.), px(400.))),
                 titlebar: Some(gpui::TitlebarOptions { title: Some("ToyTerm".into()), appears_transparent: true, ..Default::default() }),
                 ..Default::default()

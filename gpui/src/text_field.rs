@@ -619,6 +619,27 @@ impl Element for TextElement {
             window.paint_quad(cursor);
         }
 
+        // 끄는 동안에는 포인터가 입력칸 밖으로 나가도 선택이 이어지도록 창 단위로 듣는다
+        if self.input.read(cx).is_selecting {
+            let input = self.input.clone();
+            window.on_mouse_event(move |ev: &MouseMoveEvent, phase, window, cx| {
+                if phase.capture() {
+                    input.update(cx, |i, cx| {
+                        if i.is_selecting {
+                            let at = i.index_for_mouse_position(ev.position);
+                            i.select_to(at, window, cx);
+                        }
+                    });
+                }
+            });
+            let input = self.input.clone();
+            window.on_mouse_event(move |_: &MouseUpEvent, phase, _, cx| {
+                if phase.capture() {
+                    input.update(cx, |i, _| i.is_selecting = false);
+                }
+            });
+        }
+
         self.input.update(cx, |input, _cx| {
             input.last_layout = Some(line);
             input.last_bounds = Some(bounds);

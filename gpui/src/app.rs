@@ -68,6 +68,7 @@ enum MenuAction {
     CloseAll,
     Separator,
     ExportTab(Entity<TerminalView>),
+    CopyHost(String),
     Connect(Profile),
     EditNode(Node),
     DeleteNode(String),
@@ -141,6 +142,22 @@ pub struct AppView {
 
 impl AppView {
     pub fn new(initial_ssh: Option<SshParams>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        // 창을 닫을 때 위치와 크기를 저장한다 (옵션을 켠 경우만)
+        window.on_window_should_close(cx, |window, cx| {
+            let mut s = cx.global::<Look>().settings.clone();
+            if s.remember_window {
+                let (b, maximized) = match window.window_bounds() {
+                    gpui::WindowBounds::Windowed(b) => (b, false),
+                    gpui::WindowBounds::Maximized(b) => (b, true),
+                    gpui::WindowBounds::Fullscreen(b) => (b, false),
+                };
+                s.window = Some(settings::WindowState { x: f32::from(b.origin.x), y: f32::from(b.origin.y), w: f32::from(b.size.width), h: f32::from(b.size.height), maximized });
+                if let Err(e) = settings::save(&s) {
+                    crate::log::error(&e);
+                }
+            }
+            true
+        });
         let (profiles, profiles_ok, status) = match profiles::load() {
             Ok(p) => (p, true, None),
             Err(e) => {
@@ -768,6 +785,7 @@ impl AppView {
                 self.split_rows = !self.split_rows;
                 cx.notify();
             }
+            MenuAction::CopyHost(host) => cx.write_to_clipboard(gpui::ClipboardItem::new_string(host)),
             MenuAction::ExportTab(tab) => {
                 if let Some(ix) = self.tabs.iter().position(|t| *t == tab) {
                     self.active = ix;
@@ -1836,7 +1854,7 @@ impl Render for AppView {
         let tab_bar = div()
             .flex()
             .flex_row()
-            .h(px(37.))
+            .h(px(44.))
             .flex_none()
             .bg(rgb(panel_bg()))
             .border_b_1()
@@ -1895,21 +1913,41 @@ impl Render for AppView {
                                     .w(px(113.))
                                     .flex_none()
                                     .flex()
-                                    .flex_row()
-                                    .items_center()
-                                    .text_size(px(12.))
+                                    .flex_col()
+                                    .justify_center()
+                                    .when(active, |d| d.font_weight(gpui::FontWeight::BOLD))
                                     .child(
                                         div()
-                                            .flex_1()
-                                            .min_w_0()
-                                            .overflow_hidden()
-                                            .whitespace_nowrap()
-                                            .when(active, |d| d.font_weight(gpui::FontWeight::BOLD))
-                                            .when(!active, |d| d.opacity(0.7))
-                                            .when(dead, |d| d.line_through())
-                                            .child(tab.read(cx).title.clone()),
+                                            .flex()
+                                            .flex_row()
+                                            .items_center()
+                                            .text_size(px(12.))
+                                            .child(
+                                                div()
+                                                    .flex_1()
+                                                    .min_w_0()
+                                                    .overflow_hidden()
+                                                    .whitespace_nowrap()
+                                                    .when(!active, |d| d.opacity(0.7))
+                                                    .when(dead, |d| d.line_through())
+                                                    .child(tab.read(cx).title.clone()),
+                                            )
+                                            .when(tab.read(cx).admin, |d| d.child(div().flex_none().ml(px(5.)).opacity(0.75).child(crate::icons::icon_element(Some(&crate::icons::Icon::Fa { name: "fas fa-shield".into() }), "", 11.)))),
                                     )
-                                    .when(tab.read(cx).admin, |d| d.child(div().flex_none().ml(px(5.)).opacity(0.75).child(crate::icons::icon_element(Some(&crate::icons::Icon::Fa { name: "fas fa-shield".into() }), "", 11.)))),
+                                    // 호스트가 없는 탭은 제목만 세로 가운데에 둔다
+                                    .when_some(tab.read(cx).host.clone(), |d, host| {
+                                        d.child(
+                                            div()
+                                                .h(px(13.))
+                                                .min_w_0()
+                                                .overflow_hidden()
+                                                .whitespace_nowrap()
+                                                .text_size(px(10.))
+                                                .font_weight(gpui::FontWeight::NORMAL)
+                                                .opacity(0.55)
+                                                .child(host),
+                                        )
+                                    }),
                             )
                             .child(div().id(("close", i)).px_1().opacity(0.6).child("×").hover(|s| s.bg(rgb(hover2())).opacity(1.)).on_click({
                                 let tab = tab.clone();
@@ -1923,6 +1961,9 @@ impl Render for AppView {
                                 let dead = dead && tab.read(cx).profile.is_some();
                                 cx.listener(move |this, ev: &gpui::MouseDownEvent, _, cx| {
                                     let mut items = vec![(t("tabs.rename"), MenuAction::RenameTab(tab.clone()))];
+                                    if let Some(host) = tab.read(cx).host.clone() {
+                                        items.push((t("tabs.copyHost"), MenuAction::CopyHost(host)));
+                                    }
                                     if dead {
                                         items.push((t("tabs.reconnect"), MenuAction::Reconnect(tab.clone())));
                                     }

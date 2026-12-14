@@ -516,6 +516,14 @@ impl SettingsForm {
                 }
                 this.commit(cx);
             }))))
+            .child(Self::heading(t("settings.general.windowHeading")).mt_2())
+            .child(
+                checkbox("remember-window", t("settings.general.rememberWindow"), self.settings.remember_window).on_click(cx.listener(|this, _, _, cx| {
+                    this.settings.remember_window = !this.settings.remember_window;
+                    this.commit(cx);
+                })),
+            )
+            .child(Self::heading(t("settings.general.dataHeading")).mt_2())
             .child(div().flex().child(button("open-data", t("settings.general.openData"), false).on_click(cx.listener(|this, _, _, cx| {
                 this.data_msg = match crate::paths::data_dir().and_then(|d| std::process::Command::new("explorer").arg(d).spawn().map(|_| ()).map_err(|e| e.to_string())) {
                     Ok(()) => None,

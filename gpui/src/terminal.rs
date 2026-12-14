@@ -168,6 +168,8 @@ pub(crate) struct TerminalView {
     closed: bool,
     /// SSH 프로필로 연 탭 (관리자 셸은 아니다)
     ssh_tab: bool,
+    /// 탭 제목 아래에 보일 접속 호스트 (SSH 탭만)
+    pub(crate) host: Option<String>,
     // IME 조합 중인 글자 (아직 셸로 보내지 않음)
     preedit: String,
     metrics: Option<Metrics>,
@@ -255,6 +257,7 @@ impl TerminalView {
             prompt: None,
             closed: false,
             ssh_tab: false,
+            host: None,
             preedit: String::new(),
             metrics: None,
             selecting: false,
@@ -332,10 +335,12 @@ impl TerminalView {
         (params.cols, params.rows) = (initial_dims().0 as u16, initial_dims().1 as u16);
         let (ui_tx, ui_rx) = channel::<UiMsg>();
         let (input_tx, input_rx) = tokio::sync::mpsc::unbounded_channel();
+        let host = params.host.clone();
         let task = ssh::runtime().spawn(ssh::run(params, ui_tx, input_rx));
         let mut view = Self::build(title, term, rx, Transport::Ssh(input_tx), Some(ui_rx), cx);
         view.ssh_task = Some(task);
         view.ssh_tab = true;
+        view.host = Some(host);
         view
     }
 

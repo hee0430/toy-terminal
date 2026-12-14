@@ -82,9 +82,12 @@
       "hint": "Finds these words in new terminal output and colors them (up to {max}). It applies to output that arrives after a change; text already on screen stays as it is. It does not apply in full-screen programs such as vim, and a word split across a wrapped line may be missed."
     },
     "general": {
-      "heading": "General",
+      "heading": "Terminal and connection",
       "scrollback": "Scrollback lines",
       "hint": "Scrollback is kept in memory per tab, 1,000 to 50,000 lines (default 10,000). Lowering it drops the older lines right away.",
+      "windowHeading": "Window",
+      "dataHeading": "Data",
+      "rememberWindow": "Remember window size and position",
       "reset": "Reset to default",
       "keepalive": "Keep-alive signal (seconds)",
       "keepaliveHint": "0 turns it off. When the server is quiet, a signal is sent at this interval to stop the connection from being dropped; after 3 unanswered signals the connection is closed. Use {min} seconds or more. Applies to tabs you connect from now on.",
@@ -317,6 +320,7 @@
   },
   "tabs": {
     "closeConfirm": "Close the '{name}' tab? The running session will end.",
+    "copyHost": "Copy host address",
     "rename": "Rename",
     "renameTitle": "Rename tab",
     "reconnect": "Reconnect",
