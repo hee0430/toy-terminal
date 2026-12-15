@@ -2,7 +2,7 @@
 
 # ToyTerm
 
-Windows용 SSH/로컬 셸 터미널입니다. 여러 서버를 탭과 분할 화면으로 열고, SFTP로 파일을 주고받고, 필요하면 AI 도우미에게 물어볼 수 있습니다. (Tauri + xterm.js + Rust)
+Windows용 SSH/로컬 셸 터미널입니다. 여러 서버를 탭과 분할 화면으로 열고, SFTP로 파일을 주고받고, 전송 목록으로 관리할 수 있습니다. (Rust + GPUI)
 
 ## 다운로드
 
@@ -27,7 +27,6 @@ Windows용 SSH/로컬 셸 터미널입니다. 여러 서버를 탭과 분할 화
 
 * SSH와 로컬 셸 탭 (PowerShell 7, Windows PowerShell, cmd, 관리자 권한)
 * 폴더로 정리하는 세션 목록, 끌어서 옮기기
-* 이 PC의 `~/.ssh/config`를 "로컬 세션" 폴더에 읽기 전용으로 표시
 * 비밀번호 저장: 마스터 비밀번호로 암호화 (Argon2id + AES-256-GCM)
 * 키 파일 인증, 키 암호는 필요할 때만 입력
 * 포트 포워딩(로컬/원격), 연결 유지(keepalive) 설정
@@ -41,12 +40,9 @@ Windows용 SSH/로컬 셸 터미널입니다. 여러 서버를 탭과 분할 화
 * 색상 구성 900여 개, 다크/화이트 모드, 글꼴 선택(JetBrains Mono, Cascadia Mono 포함)
 * 한국어, 영어
 
-**파일과 도우미**
+**파일**
 
 * SFTP 패널: 업로드(탐색기에서 드래그), 다운로드(탐색기·바탕화면으로 드래그), 전송 큐(일시정지·재개), 폴더 다운로드, 파일 편집
-* AI 도우미: OpenAI 호환 서버를 연결해 질문하고 명령을 제안받습니다. SSH 탭에서는 명령 실행도 켤 수 있고, 읽기 전용 명령만 자동 실행하며 나머지는 승인을 받습니다.
-  * 질문과 터미널 내용은 사용자가 지정한 서버로 전송됩니다. 처음 연결하는 서버 주소마다 동의를 받습니다.
-  * API 키는 `settings.json`에 평문으로 저장됩니다. 직접 운영하는 서버에서 쓰는 것을 전제로 합니다.
 
 ## 저장되는 파일
 
@@ -58,22 +54,15 @@ Windows용 SSH/로컬 셸 터미널입니다. 여러 서버를 탭과 분할 화
 | `settings.json` | 설정 |
 | `known_hosts.json` | 접속한 서버의 지문 |
 | `secrets.json` | 마스터 비밀번호로 암호화한 저장 비밀번호 |
-| `logs/` | AI 기록, 명령 실행 감사 기록 |
+| `logs/` | 오류 로그 |
 
-**다른 PC로 옮길 때**: 설정 > 일반의 "데이터 폴더 열기"로 이 폴더를 열어 `profiles.json`, `settings.json`, `secrets.json`, `known_hosts.json`을 새 PC의 같은 위치로 복사하세요. 저장한 비밀번호는 기존 마스터 비밀번호로 풀립니다. 키 파일 인증을 쓰는 세션은 키 파일도 새 PC의 같은 경로에 두어야 하고, `settings.json`에는 AI 도우미 API 키가 평문으로 들어 있으니 전달할 때 주의하세요.
+**다른 PC로 옮길 때**: 설정 > 일반의 "데이터 폴더 열기"로 이 폴더를 열어 `profiles.json`, `settings.json`, `secrets.json`, `known_hosts.json`을 새 PC의 같은 위치로 복사하세요. 저장한 비밀번호는 기존 마스터 비밀번호로 풀립니다. 키 파일 인증을 쓰는 세션은 키 파일도 새 PC의 같은 경로에 두어야 합니다.
 
 마스터 비밀번호는 어디에도 저장되지 않습니다. 잊으면 저장된 비밀번호를 복구할 수 없고, 설정 > 일반에서 전체 삭제 후 새로 정해야 합니다.
 
 ## 개발
 
-앱은 두 가지가 폴더별로 나뉘어 있습니다.
-
-| 폴더 | 앱 | 비고 |
-| --- | --- | --- |
-| `gpui/` | 새 앱 (순수 Rust, GPUI) | Windows. 1.1.0부터의 릴리즈 |
-| `tauri/` | 기존 앱 (Tauri + xterm.js) | macOS 빌드와 AI 도우미가 여기에 있음 |
-
-**gpui** (Rust와 MSVC 툴체인 필요)
+앱은 `gpui/` 폴더에 있습니다 (순수 Rust, GPUI). Rust와 MSVC 툴체인이 필요합니다.
 
 ```powershell
 cd gpui
@@ -95,19 +84,6 @@ Move-Item ..\config.toml.bak .cargo\config.toml
 ```
 
 `cargo-vendor-filterer`는 Windows 빌드에 쓰이지 않는 크레이트를 빈 껍데기로 바꿔서 파일 수를 줄입니다 (껍데기도 폴더는 있어야 cargo가 해석합니다). `examples`는 지우지 마세요: 일부 크레이트(winnow)가 문서에 포함해서 빌드가 실패합니다. 바꾼 뒤에는 `cargo build --release --offline`이 되는지 확인하고 `vendor/` 변경을 함께 커밋하세요.
-
-**tauri** (Node.js, Rust, MSVC 툴체인, WebView2 필요)
-
-```bash
-cd tauri
-npm install
-npm run tauri dev      # 개발 모드로 실행
-npm test               # 프런트 단위 테스트
-npm run i18n:check     # 화면 문구 키 검사
-npm run release        # 설치 파일과 portable 실행 파일을 release/ 에 만든다
-```
-
-Rust 테스트는 `tauri/src-tauri` 폴더에서 `cargo test --bin toyterm`으로 돌립니다. 키 파일 읽기 테스트는 `ssh-keygen`이 필요합니다.
 
 ## 라이선스
 

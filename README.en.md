@@ -2,7 +2,7 @@
 
 # ToyTerm
 
-An SSH/local shell terminal for Windows. Open multiple servers in tabs and split panes, transfer files over SFTP, and ask an AI assistant when you need help. (Tauri + xterm.js + Rust)
+An SSH/local shell terminal for Windows. Open multiple servers in tabs and split panes, transfer files over SFTP, and manage transfers in a queue. (Rust + GPUI)
 
 ## Download
 
@@ -27,7 +27,6 @@ An SSH/local shell terminal for Windows. Open multiple servers in tabs and split
 
 * SSH and local shell tabs (PowerShell 7, Windows PowerShell, cmd, administrator mode)
 * Session list organized in folders, with drag and drop
-* This PC's `~/.ssh/config` is shown read-only in a "Local sessions" folder
 * Password storage: encrypted with a master password (Argon2id + AES-256-GCM)
 * Key file authentication; the key passphrase is asked only when needed
 * Port forwarding (local/remote) and keepalive settings
@@ -41,12 +40,9 @@ An SSH/local shell terminal for Windows. Open multiple servers in tabs and split
 * About 900 color schemes, dark/light mode, font choice (including JetBrains Mono, Cascadia Mono)
 * Korean and English
 
-**Files and assistant**
+**Files**
 
 * SFTP panel: upload (drag from Explorer), download (drag to Explorer or the desktop), transfer queue (pause/resume), folder download, file editing
-* AI assistant: connect an OpenAI-compatible server to ask questions and get command suggestions. On SSH tabs you can also enable command execution; only read-only commands run automatically and everything else asks for approval.
-  * Your questions and terminal content are sent to the server you specify. You are asked for consent for each new server address.
-  * The API key is stored in plain text in `settings.json`. It is meant for use with a server you operate yourself.
 
 ## Stored files
 
@@ -58,22 +54,15 @@ Files are saved in the same folder as the executable.
 | `settings.json` | Settings |
 | `known_hosts.json` | Fingerprints of servers you have connected to |
 | `secrets.json` | Saved passwords encrypted with the master password |
-| `logs/` | AI history and command execution audit log |
+| `logs/` | Error log |
 
-**Moving to another PC**: Open this folder with "Open data folder" in Settings > General, and copy `profiles.json`, `settings.json`, `secrets.json`, and `known_hosts.json` to the same location on the new PC. Saved passwords unlock with your existing master password. Sessions that use key file authentication also need the key file at the same path on the new PC, and `settings.json` contains the AI assistant API key in plain text, so be careful when passing it along.
+**Moving to another PC**: Open this folder with "Open data folder" in Settings > General, and copy `profiles.json`, `settings.json`, `secrets.json`, and `known_hosts.json` to the same location on the new PC. Saved passwords unlock with your existing master password. Sessions that use key file authentication also need the key file at the same path on the new PC.
 
 The master password is not stored anywhere. If you forget it, the saved passwords cannot be recovered; you must delete everything in Settings > General and set a new one.
 
 ## Development
 
-There are two apps, each in its own folder.
-
-| Folder | App | Notes |
-| --- | --- | --- |
-| `gpui/` | New app (pure Rust, GPUI) | Windows. Releases from 1.1.0 |
-| `tauri/` | Original app (Tauri + xterm.js) | The macOS build and the AI assistant live here |
-
-**gpui** (requires Rust and the MSVC toolchain)
+The app is in the `gpui/` folder (pure Rust, GPUI). It requires Rust and the MSVC toolchain.
 
 ```powershell
 cd gpui
@@ -95,19 +84,6 @@ Move-Item ..\config.toml.bak .cargo\config.toml
 ```
 
 `cargo-vendor-filterer` replaces crates that the Windows build does not use with empty stubs to cut the file count (the stub folders must exist for cargo to resolve). Do not exclude `examples`: some crates (winnow) include them in docs and the build fails. After the change, confirm `cargo build --release --offline` works and commit the `vendor/` changes together.
-
-**tauri** (requires Node.js, Rust, the MSVC toolchain, and WebView2)
-
-```bash
-cd tauri
-npm install
-npm run tauri dev      # run in development mode
-npm test               # frontend unit tests
-npm run i18n:check     # check UI message keys
-npm run release        # build the installer and portable executable into release/
-```
-
-Run Rust tests from the `tauri/src-tauri` folder with `cargo test --bin toyterm`. The key file reading tests require `ssh-keygen`.
 
 ## License
 
