@@ -477,6 +477,7 @@ impl AppView {
                     this.status = None;
                     this.close_modal(window, cx);
                     this.add_tab(tab, profile.clone(), window, cx);
+                    this.show_sftp(window, cx);
                 }
                 TerminalEvent::SshFailed(e) => {
                     this.pending = None;
