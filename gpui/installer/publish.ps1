@@ -1,6 +1,6 @@
 ﻿# 릴리즈 올리기: 설치 파일을 만들고, 서명하고, latest.json을 만들어 GitHub 릴리즈에 올린다.
 #   .\installer\publish.ps1 -Notes "변경 내용"          (확인 질문 없이: -Yes)
-# 서명 키는 ~/.tauri/toyterm.key (기존 앱과 같은 키, 환경변수 TAURI_SIGNING_PRIVATE_KEY_PATH로 바꿀 수 있다).
+# 서명 키는 installer\keys\toyterm.key (git에 올리지 않는 폴더, 기존 앱과 같은 키, 환경변수 TAURI_SIGNING_PRIVATE_KEY_PATH로 바꿀 수 있다).
 # 암호는 이 창에서 직접 입력하고 어디에도 저장하지 않는다. 태그 v<버전>은 origin/main 기준으로 만들어지므로
 # 이 버전의 코드가 main에 올라가 있어야 한다.
 param([string]$Notes = '', [switch]$Yes)
@@ -20,7 +20,7 @@ if (-not (Test-Path (Join-Path $tauriDir 'node_modules\.bin\tauri.cmd'))) {
 }
 
 # 0. 서명 키 암호 확인. 빌드가 몇 분 걸리므로 틀린 암호를 빌드 뒤에야 알지 않도록, 먼저 묻고 작은 파일에 서명해 본다 (3번까지).
-$key = if ($env:TAURI_SIGNING_PRIVATE_KEY_PATH) { $env:TAURI_SIGNING_PRIVATE_KEY_PATH } else { Join-Path $HOME '.tauri\toyterm.key' }
+$key = if ($env:TAURI_SIGNING_PRIVATE_KEY_PATH) { $env:TAURI_SIGNING_PRIVATE_KEY_PATH } else { Join-Path $PSScriptRoot 'keys\toyterm.key' }
 if (-not (Test-Path $key)) { throw "서명 키가 없습니다: $key" }
 $plain = $null
 for ($attempt = 1; $attempt -le 3; $attempt++) {
