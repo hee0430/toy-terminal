@@ -42,7 +42,7 @@ SFTP 목록에서 편집 가능한 파일을 우클릭 → [편집]. `edit.rs`�
 
 원본은 `gpui/Cargo.toml`의 `version` 하나다. 화면은 `env!("CARGO_PKG_VERSION")`으로 가져와 `v1.1.6`처럼 보여 준다(본 화면과 설정의 "정보"). 버전을 올릴 때는 `Cargo.toml`과 `Cargo.lock`의 `gpui-app`을 같이 고친다.
 
-`gpui/installer/build.ps1`이 `cargo build --release` 뒤 NSIS로 `gpui/dist/ToyTerm_<버전>_x64-setup.exe`를 만들고, `publish.ps1`이 서명(`installer/signer`의 Tauri CLI, `latest.json` 생성)과 GitHub 릴리즈 올리기까지 한다. 서명 키는 `gpui/installer/keys/toyterm.key`(`.gitignore`로 제외한 폴더, **절대 커밋 금지**)이고, 새 PC에서는 이 키 파일을 직접 옮겨 와야 한다. 잃어버리면 기존 사용자에게 업데이트를 줄 수 없다. NSIS는 `gpui/installer/tools/nsis/`에 둔다(`makensis.exe`가 그 폴더 바로 아래에 오게). 이 폴더는 git에 올리지 않으므로 새 PC에서는 NSIS 3.x를 받아 직접 풀어야 하고, 없으면 `build.ps1`이 안내하며 멈춘다.
+`gpui/installer/build.ps1`이 `cargo build --release` 뒤 NSIS로 `gpui/dist/ToyTerm_<버전>_x64-setup.exe`를 만들고, `publish.ps1`이 서명(`tools/signer`의 Rust 도구, `latest.json` 생성)과 GitHub 릴리즈 올리기까지 한다. 서명 도구는 `publish.ps1`이 `tools/signer` 폴더에서 빌드한다(`gpui/`에서 빌드하면 오프라인 vendor 설정이 걸려 실패함). 서명 형식은 앱(`update.rs`)이 읽는 것과 같은 prehash(ED) minisign이고, 서명 뒤 앱과 같은 조건으로 한 번 더 검증한 다음에야 올린다. 서명 암호는 환경변수 `TOYTERM_SIGNING_KEY_PASSWORD`로만 넘긴다. 서명 키는 `gpui/installer/keys/toyterm.key`(`.gitignore`로 제외한 폴더, **절대 커밋 금지**)이고, 새 PC에서는 이 키 파일을 직접 옮겨 와야 한다. 잃어버리면 기존 사용자에게 업데이트를 줄 수 없다. NSIS는 `gpui/installer/tools/nsis/`에 둔다(`makensis.exe`가 그 폴더 바로 아래에 오게). 이 폴더는 git에 올리지 않으므로 새 PC에서는 NSIS 3.x를 받아 직접 풀어야 하고, 없으면 `build.ps1`이 안내하며 멈춘다.
 
 # 라이선스
 
