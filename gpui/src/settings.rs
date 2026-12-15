@@ -98,7 +98,7 @@ pub struct Settings {
     /// 다음에 열 때 지난번 창 위치와 크기를 되살린다
     pub remember_window: bool,
     pub window: Option<WindowState>,
-    /// 이 앱이 모르는 항목(AI 설정 등). 저장할 때 그대로 되돌려 쓴다.
+    /// 이 앱이 모르는 항목. 저장할 때 그대로 되돌려 쓴다.
     #[serde(flatten)]
     pub extra: Map<String, Value>,
 }
