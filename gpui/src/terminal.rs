@@ -203,12 +203,18 @@ pub(crate) struct TerminalView {
     /// 위치 훅을 셸에 넣었는가 / 전체 화면 프로그램이 끝나면 넣을 예정인가
     hooked: bool,
     pending_hook: bool,
+    /// 위치 훅을 넣은 직후: 셸이 되돌려 주는 글자(에코)를 화면에 그리지 않고 모아 둔다. 위치 알림이 오면 에코를 버리고,
+    /// 오지 않아도 `HIDE_TIMEOUT`이 지나면 모은 출력을 그대로 보여 준다(출력이 사라지지 않게).
+    hide: Option<(Vec<u8>, std::time::Instant)>,
     /// 동시 입력이 켜진 묶음의 한 칸인가 (앱이 정한다)
     pub(crate) bcast: bool,
 }
 
 /// bash(PROMPT_COMMAND)와 zsh(precmd)에서 프롬프트마다 OSC 7을 내보내게 하는 한 줄.
 /// 앞의 공백은 bash 기록(HISTCONTROL=ignorespace)에 남지 않게 하기 위함.
+/// 훅 에코를 기다리는 최대 시간. 셸이 bash/zsh가 아니어서 알림이 안 오는 경우에 대비한 안전장치.
+const HIDE_TIMEOUT: Duration = Duration::from_millis(1500);
+
 const CWD_HOOK: &str = " __toy_cwd(){ printf '\\033]7;file://%s%s\\a' \"$HOSTNAME\" \"$PWD\"; }; if [ -n \"$ZSH_VERSION\" ]; then precmd_functions+=(__toy_cwd); else PROMPT_COMMAND=\"__toy_cwd${PROMPT_COMMAND:+;$PROMPT_COMMAND}\"; fi; __toy_cwd\r";
 
 /// 입력한 바이트로 "입력하던 글자가 있는가"를 갱신한다. Enter, Ctrl+C, Ctrl+U면 비었다고 보고,
@@ -280,6 +286,7 @@ impl TerminalView {
             typed: false,
             hooked: false,
             pending_hook: false,
+            hide: None,
             bcast: false,
         }
     }
@@ -405,6 +412,33 @@ impl TerminalView {
         self.parser.advance(&mut *term, bytes);
     }
 
+    /// 셸에서 온 출력을 화면에 반영하고 위치 알림을 찾는다.
+    fn handle_output(&mut self, bytes: &[u8], cx: &mut Context<Self>) {
+        self.feed(bytes);
+        for path in self.osc7.push(bytes) {
+            // 프롬프트마다 오므로 바뀔 때만 알린다
+            if self.cwd.as_deref() != Some(path.as_str()) {
+                self.cwd = Some(path.clone());
+                cx.emit(TerminalEvent::Cwd(path));
+            }
+        }
+    }
+
+    /// 출력 한 조각. 훅 에코를 숨기는 중이면 모아 두다가, 첫 위치 알림이 오면 그 앞(훅 에코와 줄바꿈)은 버리고
+    /// 프롬프트 줄을 지운 뒤 나머지를 보여 준다. 새 프롬프트가 그 줄을 대신 그린다.
+    fn output(&mut self, bytes: Vec<u8>, cx: &mut Context<Self>) {
+        let Some((buf, _)) = self.hide.as_mut() else {
+            return self.handle_output(&bytes, cx);
+        };
+        buf.extend_from_slice(&bytes);
+        if let Some(at) = crate::osc7::first_start(buf) {
+            let rest = buf[at..].to_vec();
+            self.hide = None;
+            self.feed(b"\r\x1b[2K");
+            self.handle_output(&rest, cx);
+        }
+    }
+
     /// 16ms마다 불린다: 터미널 이벤트와 접속 작업의 메시지를 처리한다.
     fn pump(&mut self, cx: &mut Context<Self>) {
         let mut dirty = false;
@@ -430,16 +464,7 @@ impl TerminalView {
         for m in msgs {
             dirty = true;
             match m {
-                UiMsg::Output(bytes) => {
-                    self.feed(&bytes);
-                    for path in self.osc7.push(&bytes) {
-                        // 프롬프트마다 오므로 바뀔 때만 알린다
-                        if self.cwd.as_deref() != Some(path.as_str()) {
-                            self.cwd = Some(path.clone());
-                            cx.emit(TerminalEvent::Cwd(path));
-                        }
-                    }
-                }
+                UiMsg::Output(bytes) => self.output(bytes, cx),
                 UiMsg::Ask { text, secret, reply } => {
                     self.feed(text.as_bytes());
                     self.prompt = Some(Prompt { secret, buf: String::new(), reply: Some(reply) });
@@ -457,6 +482,12 @@ impl TerminalView {
                     self.closed = true;
                     self.feed(format!("\r\n\x1b[90m{}\x1b[0m\r\n", crate::i18n::t("term.ended")).as_bytes());
                 }
+            }
+        }
+        if self.hide.as_ref().is_some_and(|(_, since)| since.elapsed() > HIDE_TIMEOUT) {
+            if let Some((buf, _)) = self.hide.take() {
+                self.handle_output(&buf, cx);
+                dirty = true;
             }
         }
         if self.drag_autoscroll(cx) {
@@ -570,6 +601,7 @@ impl TerminalView {
     pub fn inject_hook(&mut self) {
         self.hooked = true;
         self.pending_hook = false;
+        self.hide = Some((Vec::new(), std::time::Instant::now()));
         let data = if self.typed { format!("\x15{CWD_HOOK}\x19") } else { CWD_HOOK.to_string() };
         self.transport_write(data.into_bytes());
     }

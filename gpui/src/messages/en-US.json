@@ -62,11 +62,11 @@
       "locked": "locked",
       "unlocked": "unlocked",
       "change": "Change master password",
-      "reset": "Delete all (if you forgot the master password)",
+      "reset": "Delete all",
       "changed": "Master password changed",
       "resetConfirm": "This deletes all saved passwords and the master password. It cannot be undone. Continue?",
       "resetDone": "All saved passwords were deleted. You will set a new master password the next time you save one",
-      "hint": "The master password is not stored anywhere. You are asked once, the first time a saved password is needed after the app starts, and it is remembered until the app closes. They are stored in secrets.json in the app data folder (next to the executable).",
+      "hint": "The master password is not stored anywhere. You are asked once, the first time a saved password is needed after the app starts, and it is remembered until the app closes. They are stored in secrets.json in the app data folder (next to the executable). If you forgot the master password, use [Delete all] to remove every saved password and set a new one.",
       "oldTitle": "Current master password",
       "oldLabel": "Enter the current master password",
       "newTitle": "New master password"
