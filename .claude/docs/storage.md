@@ -46,4 +46,4 @@ SFTP 목록에서 편집 가능한 파일을 우클릭 → [편집]. `edit.rs`�
 
 # 라이선스
 
-프로젝트는 MIT(`LICENSE`, 저작권자 hee0430). 배포 파일에 들어가는 라이브러리의 라이선스 전문은 `THIRD_PARTY_LICENSES.md`이고, 글꼴·아이콘·색상 구성의 고지는 `THIRD_PARTY_NOTICES.md`다. `THIRD_PARTY_LICENSES.md`는 Tauri 앱 시절에 만든 것이라 gpui 의존성과 맞지 않는다(다시 만드는 일은 `.claude/plan/remaining.md`에 있다). 의존성을 추가했을 때는 GPL, AGPL, LGPL 같은 강한 조건이 섞이지 않았는지 본다.
+프로젝트는 MIT(`LICENSE`, 저작권자 hee0430). 배포 파일에 들어가는 라이브러리의 라이선스 전문은 `THIRD_PARTY_LICENSES.md`이고, 글꼴·아이콘·색상 구성의 고지는 `THIRD_PARTY_NOTICES.md`다. `THIRD_PARTY_LICENSES.md`는 `tools/licenses`(Rust)가 만든다: `tools/licenses` 폴더에서 `cargo run --release`. `gpui/`의 `cargo metadata`(Windows용, 빌드·개발 전용 제외)와 `gpui/vendor/`의 라이선스 파일에서 뽑으며, 의존성을 바꾸면 다시 만들어 커밋한다. 만든 뒤에는 도구가 출력하는 "라이선스 종류" 목록에 GPL, AGPL, LGPL, MPL 같은 강한 조건이 섞이지 않았는지 본다.
