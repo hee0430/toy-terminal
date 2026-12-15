@@ -34,6 +34,11 @@ fn parse(data: &[u8]) -> Option<String> {
     Some(String::from_utf8_lossy(&out).into_owned())
 }
 
+/// 출력에서 첫 위치 알림이 시작되는 자리 (없으면 None)
+pub fn first_start(bytes: &[u8]) -> Option<usize> {
+    find(bytes, START)
+}
+
 impl Osc7 {
     /// 새 출력 조각을 넣고, 이번에 완성된 경로들을 순서대로 돌려준다.
     pub fn push(&mut self, bytes: &[u8]) -> Vec<String> {
@@ -71,6 +76,13 @@ impl Osc7 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn 첫_알림의_시작_자리를_찾는다() {
+        assert_eq!(first_start(b"abc\r\n\x1b]7;file://h/p\x07$ "), Some(5));
+        assert_eq!(first_start(b"no notice here"), None);
+        assert_eq!(first_start(b"\x1b]7"), None, "시작 표시가 덜 왔으면 아직 없음");
+    }
 
     #[test]
     fn 알림에서_경로를_꺼낸다() {
