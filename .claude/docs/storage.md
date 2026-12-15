@@ -42,7 +42,7 @@ SFTP 목록에서 편집 가능한 파일을 우클릭 → [편집]. `edit.rs`�
 
 원본은 `gpui/Cargo.toml`의 `version` 하나다. 화면은 `env!("CARGO_PKG_VERSION")`으로 가져와 `v1.1.6`처럼 보여 준다(본 화면과 설정의 "정보"). 버전을 올릴 때는 `Cargo.toml`과 `Cargo.lock`의 `gpui-app`을 같이 고친다.
 
-`gpui/installer/build.ps1`이 `cargo build --release` 뒤 NSIS로 `gpui/dist/ToyTerm_<버전>_x64-setup.exe`를 만들고, `publish.ps1`이 서명(`installer/signer`의 Tauri CLI, `latest.json` 생성)과 GitHub 릴리즈 올리기까지 한다. 서명 키는 `~/.tauri/toyterm.key`다. **`build.ps1`은 `%LOCALAPPDATA%\tauri\NSIS\makensis.exe`를 쓴다.** 이전에 Tauri 빌드가 받아 둔 NSIS라서, 새 PC에서는 이 경로에 NSIS를 직접 두어야 한다.
+`gpui/installer/build.ps1`이 `cargo build --release` 뒤 NSIS로 `gpui/dist/ToyTerm_<버전>_x64-setup.exe`를 만들고, `publish.ps1`이 서명(`installer/signer`의 Tauri CLI, `latest.json` 생성)과 GitHub 릴리즈 올리기까지 한다. 서명 키는 `~/.tauri/toyterm.key`다. NSIS는 `gpui/installer/tools/nsis/`에 둔다(`makensis.exe`가 그 폴더 바로 아래에 오게). 이 폴더는 git에 올리지 않으므로 새 PC에서는 NSIS 3.x를 받아 직접 풀어야 하고, 없으면 `build.ps1`이 안내하며 멈춘다.
 
 # 라이선스
 

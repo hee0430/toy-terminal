@@ -31,3 +31,6 @@ id_ed25519*
 Thumbs.db
 .idea/
 mac-build/
+
+# 설치 파일 빌드용 NSIS (git에 넣지 않음, 받는 방법은 gpui/installer/build.ps1 참고)
+gpui/installer/tools/

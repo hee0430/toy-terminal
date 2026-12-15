@@ -1,9 +1,12 @@
-# 설치 파일 만들기: release 빌드 후 NSIS(Tauri가 받아 둔 것)로 묶는다.
+# 설치 파일 만들기: release 빌드 후 NSIS로 묶는다.
+# NSIS는 installer\tools\nsis 에 둔다 (git에는 올리지 않는다).
 # 결과: ..\dist\ToyTerm_<버전>_x64-setup.exe (gpui\dist)
 $ErrorActionPreference = 'Stop'
 $app = Split-Path $PSScriptRoot -Parent
-$makensis = Join-Path $env:LOCALAPPDATA 'tauri\NSIS\makensis.exe'
-if (-not (Test-Path $makensis)) { throw "makensis.exe가 없습니다: $makensis" }
+$makensis = Join-Path $PSScriptRoot 'tools\nsis\makensis.exe'
+if (-not (Test-Path $makensis)) {
+    throw "makensis.exe가 없습니다: $makensis`nNSIS 3.x zip을 https://nsis.sourceforge.io/Download 에서 받아 installer\tools\nsis 에 풀어 주세요 (그 폴더 바로 아래에 makensis.exe가 오게)."
+}
 
 Push-Location $app
 try {
