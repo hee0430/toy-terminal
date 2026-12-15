@@ -1,6 +1,7 @@
 ﻿# 릴리즈 올리기: 설치 파일을 만들고, 서명하고, latest.json을 만들어 GitHub 릴리즈에 올린다.
 #   .\installer\publish.ps1 -Notes "변경 내용"          (확인 질문 없이: -Yes)
-# 서명 키는 installer\keys\toyterm.key (git에 올리지 않는 폴더, 기존 앱과 같은 키, 환경변수 TAURI_SIGNING_PRIVATE_KEY_PATH로 바꿀 수 있다).
+# 서명 키는 installer\keys\toyterm.key (git에 올리지 않는 폴더, 기존 앱과 같은 키, 환경변수 TOYTERM_SIGNING_KEY_PATH로 바꿀 수 있다).
+# 서명은 저장소의 tools\signer(Rust)로 한다. 처음 한 번 빌드하며 crates.io에 접속한다.
 # 암호는 이 창에서 직접 입력하고 어디에도 저장하지 않는다. 태그 v<버전>은 origin/main 기준으로 만들어지므로
 # 이 버전의 코드가 main에 올라가 있어야 한다.
 param([string]$Notes = '', [switch]$Yes)
@@ -12,32 +13,30 @@ if (-not $ghToken) { throw 'gh에 hee0430 계정이 로그인돼 있지 않습�
 $env:GH_TOKEN = $ghToken
 $app = Split-Path $PSScriptRoot -Parent
 $root = Split-Path $app -Parent
-# 서명에 쓰는 Tauri CLI(npx tauri signer)는 installer\signer 에 따로 둔다 (없으면 설치한다).
-$tauriDir = Join-Path $PSScriptRoot 'signer'
-if (-not (Test-Path (Join-Path $tauriDir 'node_modules\.bin\tauri.cmd'))) {
-    npm ci --prefix $tauriDir
-    if ($LASTEXITCODE -ne 0) { throw '서명 도구(@tauri-apps/cli) 설치에 실패했습니다.' }
-}
+# 서명 도구(tools\signer)를 빌드한다. 반드시 그 폴더에서 빌드한다: gpui\.cargo(오프라인 vendor 설정)와 rust-toolchain이 적용되면 안 된다.
+$signerDir = Join-Path $root 'tools\signer'
+Push-Location $signerDir
+try { cargo build --release; if ($LASTEXITCODE -ne 0) { throw '서명 도구(tools\signer) 빌드에 실패했습니다.' } } finally { Pop-Location }
+$signer = Join-Path $signerDir 'target\release\signer.exe'
 
 # 0. 서명 키 암호 확인. 빌드가 몇 분 걸리므로 틀린 암호를 빌드 뒤에야 알지 않도록, 먼저 묻고 작은 파일에 서명해 본다 (3번까지).
-$key = if ($env:TAURI_SIGNING_PRIVATE_KEY_PATH) { $env:TAURI_SIGNING_PRIVATE_KEY_PATH } else { Join-Path $PSScriptRoot 'keys\toyterm.key' }
+$key = if ($env:TOYTERM_SIGNING_KEY_PATH) { $env:TOYTERM_SIGNING_KEY_PATH } else { Join-Path $PSScriptRoot 'keys\toyterm.key' }
 if (-not (Test-Path $key)) { throw "서명 키가 없습니다: $key" }
+if (-not (Test-Path "$key.pub")) { throw "공개 키가 없습니다: $key.pub (서명 검증에 씁니다)" }
 $plain = $null
 for ($attempt = 1; $attempt -le 3; $attempt++) {
     $secure = Read-Host '서명 키 암호 (없으면 Enter)' -AsSecureString
     $pw = [Runtime.InteropServices.Marshal]::PtrToStringBSTR([Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure))
     $check = Join-Path ([IO.Path]::GetTempPath()) "toyterm-sign-check-$PID.txt"
     Set-Content -Path $check -Value 'check'
-    $env:TAURI_SIGNING_PRIVATE_KEY_PATH = $key
-    $env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD = $pw
+    $env:TOYTERM_SIGNING_KEY_PATH = $key
+    $env:TOYTERM_SIGNING_KEY_PASSWORD = $pw
     $prevEap = $ErrorActionPreference
     $ErrorActionPreference = 'Continue' # 5.1은 네이티브 명령의 stderr를 오류로 취급하므로
-    Push-Location $tauriDir
-    try { $out = npx tauri signer sign $check 2>&1 | Out-String; $ok = ($LASTEXITCODE -eq 0) }
+    try { $out = & $signer sign $check 2>&1 | Out-String; $ok = ($LASTEXITCODE -eq 0) }
     finally {
-        Pop-Location
         $ErrorActionPreference = $prevEap
-        Remove-Item Env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD -ErrorAction SilentlyContinue
+        Remove-Item Env:TOYTERM_SIGNING_KEY_PASSWORD -ErrorAction SilentlyContinue
         Remove-Item $check, "$check.sig" -ErrorAction SilentlyContinue
     }
     if ($ok) { $plain = $pw; Write-Host '암호 확인됨.'; break }
@@ -57,12 +56,14 @@ $portable = Join-Path $dist "ToyTerm_${version}_x64_portable.exe"
 Copy-Item "$app\target\release\gpui-app.exe" $portable -Force
 
 # 2. 서명 (암호는 맨 앞에서 확인해 둔 것을 쓴다)
-$env:TAURI_SIGNING_PRIVATE_KEY_PATH = $key
-$env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD = $plain
+$env:TOYTERM_SIGNING_KEY_PATH = $key
+$env:TOYTERM_SIGNING_KEY_PASSWORD = $plain
 Remove-Item "$setup.sig" -ErrorAction SilentlyContinue
-Push-Location $tauriDir
-try { npx tauri signer sign $setup } finally { Pop-Location; Remove-Item Env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD -ErrorAction SilentlyContinue; $plain = $null }
+try { & $signer sign $setup } finally { Remove-Item Env:TOYTERM_SIGNING_KEY_PASSWORD -ErrorAction SilentlyContinue; $plain = $null }
 if (-not (Test-Path "$setup.sig")) { throw '서명 파일이 만들어지지 않았습니다 (암호가 틀렸을 수 있습니다)' }
+# 올리기 전에 앱이 업데이트를 검증하는 것과 같은 조건(공개키, prehash만 허용)으로 한 번 더 확인한다.
+& $signer verify $setup "$setup.sig" "$key.pub"
+if ($LASTEXITCODE -ne 0) { throw '만든 서명이 공개키로 검증되지 않습니다. 올리지 않습니다.' }
 
 # 3. latest.json (기존 앱과 같은 형식)
 $latest = [ordered]@{

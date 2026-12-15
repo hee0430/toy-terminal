@@ -37,3 +37,6 @@ gpui/installer/tools/
 
 # 업데이트 서명 비밀 키 (절대 커밋하지 않는다. publish.ps1이 여기서 읽는다)
 gpui/installer/keys/
+
+# 서명 도구(tools/signer) 빌드 결과
+tools/signer/target/
