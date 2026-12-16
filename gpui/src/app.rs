@@ -1518,7 +1518,7 @@ impl AppView {
                 .bg(if on { rgb(panel_bg()) } else { rgb(side_bg()) })
                 .when(on, |d| d.border_r_2().border_color(rgb(accent())))
                 .when(!on, |d| d.opacity(0.65).hover(|s| s.opacity(1.)))
-                .child(Self::stacked(&label, 13.333, true))
+                .child(Self::stacked(&label, 12., true))
         };
         let side = div()
             .flex_none()

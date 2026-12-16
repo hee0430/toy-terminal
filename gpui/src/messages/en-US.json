@@ -140,7 +140,7 @@
       "copy": "Copy",
       "copied": "Copied",
       "components": "Open-source components",
-      "componentsList": "GPUI (Zed) — UI rendering\nalacritty_terminal — terminal engine\nrussh, russh-sftp — SSH, SFTP\nportable-pty — local shells (ConPTY)\nArgon2, AES-GCM — password encryption\nFont Awesome Free — icons\niTerm2-Color-Schemes — color schemes\nJetBrains Mono — font\nCascadia Mono — font\nD2Coding — font"
+      "componentsList": "GPUI (Zed) — UI rendering\nalacritty_terminal — terminal engine\nrussh, russh-sftp — SSH, SFTP\nportable-pty — local shells (ConPTY)\nArgon2, AES-GCM — password encryption\nFont Awesome Free — icons\niTerm2-Color-Schemes — color schemes\nJetBrains Mono — font\nCascadia Mono — font"
     },
     "font": {
       "heading": "Terminal font",

@@ -140,7 +140,7 @@
       "copy": "복사",
       "copied": "복사됨",
       "components": "포함된 오픈소스",
-      "componentsList": "GPUI (Zed) — 화면 그리기\nalacritty_terminal — 터미널 엔진\nrussh, russh-sftp — SSH, SFTP\nportable-pty — 로컬 셸(ConPTY)\nArgon2, AES-GCM — 비밀번호 암호화\nFont Awesome Free — 아이콘\niTerm2-Color-Schemes — 색상 구성\nJetBrains Mono — 글꼴\nCascadia Mono — 글꼴\nD2Coding — 글꼴"
+      "componentsList": "GPUI (Zed) — 화면 그리기\nalacritty_terminal — 터미널 엔진\nrussh, russh-sftp — SSH, SFTP\nportable-pty — 로컬 셸(ConPTY)\nArgon2, AES-GCM — 비밀번호 암호화\nFont Awesome Free — 아이콘\niTerm2-Color-Schemes — 색상 구성\nJetBrains Mono — 글꼴\nCascadia Mono — 글꼴"
     },
     "font": {
       "heading": "터미널 글꼴",

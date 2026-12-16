@@ -13,7 +13,6 @@
 앱에 포함된 글꼴입니다. 각 글꼴의 저작권 표기와 라이선스 전문은 `gpui/assets/fonts/Fonts-LICENSE.txt`에 있습니다.
 - JetBrains Mono — The JetBrains Mono Project Authors (npm `@fontsource/jetbrains-mono`, 라틴 문자 범위)
 - Cascadia Mono — Microsoft Corporation (npm `@fontsource/cascadia-mono`, 라틴 문자 범위)
-- D2Coding — NAVER Corporation (npm `d2coding`의 부분집합 파일: 한글 2350자와 기본 문자만 담음, 원본은 https://github.com/naver/d2codingfont)
 
 Consolas와 Courier New는 Microsoft 글꼴이라 앱에 담지 않고 Windows에 설치된 것을 씁니다.
 
