@@ -98,6 +98,10 @@ pub struct AppView {
     menu: Option<MenuState>,
     /// 우클릭 메뉴가 떠 있는 동안의 키 포커스 (Esc로 닫기)
     menu_focus: gpui::FocusHandle,
+    /// 세션 목록에서 선택한 행(노드 id). F2로 편집한다.
+    selected_node: Option<String>,
+    /// 세션 목록의 키 포커스 (포커스가 있을 때만 F2를 가로챈다)
+    list_focus: gpui::FocusHandle,
     /// 마지막으로 그린 지금 탭 (바뀌면 검색줄을 닫는다)
     search_tab: Option<gpui::EntityId>,
     secrets: Secrets,
@@ -184,7 +188,7 @@ impl AppView {
             }
         })
         .detach();
-        // 앱 전체 단축키: 터미널에 포커스가 있어도 먼저 받는다. F2 = SFTP 선택 항목 이름 변경, Ctrl+, = 설정
+        // 앱 전체 단축키: 터미널에 포커스가 있어도 먼저 받는다. F2 = SFTP 선택 항목 이름 변경 또는 세션 목록 선택 행 편집, Ctrl+, = 설정
         let weak = cx.weak_entity();
         cx.intercept_keystrokes(move |ev, window, cx| {
             if let Ok(true) = weak.update(cx, |this, cx| this.app_shortcut(&ev.keystroke, window, cx)) {
@@ -210,6 +214,8 @@ impl AppView {
             _edit_poll: edit_poll,
             menu: None,
             menu_focus: cx.focus_handle(),
+            selected_node: None,
+            list_focus: cx.focus_handle(),
             search_tab: None,
             secrets: Secrets::default(),
             tabs: Vec::new(),
@@ -1316,6 +1322,18 @@ impl AppView {
                 return view.update(cx, |v, cx| v.rename_selected(cx));
             }
         }
+        // 세션 목록: 선택한 행의 편집 창 (목록에 포커스가 있을 때만. 터미널 프로그램의 F2는 건드리지 않는다)
+        if !m.control && k.key == "f2" && self.sidebar_open && !self.sftp_pane && self.list_focus.is_focused(window) {
+            let Some(id) = self.selected_node.clone() else { return false };
+            let found = self.profiles.visible_rows().into_iter().map(|(_, n)| n.clone()).find(|n| match n {
+                Node::Profile(p) => p.id == id,
+                Node::Folder(f) => f.id == id,
+            });
+            if let Some(node) = found {
+                self.run_menu(MenuAction::EditNode(node), window, cx);
+                return true;
+            }
+        }
         false
     }
 
@@ -1566,6 +1584,7 @@ impl AppView {
         let root_hint = matches!(&self.drop_hint, Some((h, _)) if h == "root");
         let list = div()
             .id("profile-list")
+            .track_focus(&self.list_focus)
             .flex_1()
             .min_h_0()
             .py(px(4.))
@@ -1607,7 +1626,8 @@ impl AppView {
                 let is_folder = matches!(node, Node::Folder(_));
                 let first_ok = is_folder && open && has_children;
                 let hint = self.drop_hint.as_ref().filter(|(h, _)| *h == id).map(|(_, p)| *p);
-                let (drag_id, hover_id, drop_id) = (id.clone(), id.clone(), id.clone());
+                let sel = self.selected_node.as_deref() == Some(id.as_str());
+                let (drag_id, hover_id, drop_id, sel_id) = (id.clone(), id.clone(), id.clone(), id.clone());
                 let ghost = title.clone();
                 let menu_items: Vec<(String, MenuAction)> = match &node {
                     Node::Folder(f) => vec![
@@ -1633,12 +1653,14 @@ impl AppView {
                     .items_center()
                     .gap_1p5()
                     .py(px(3.))
-                    .pl(px(8. + 20. * depth as f32))
+                    // 선택 줄(왼쪽 2px)만큼 여백을 줄여 내용이 밀리지 않게 한다
+                    .pl(px(8. + 20. * depth as f32 - if sel { 2. } else { 0. }))
                     .pr(px(8.))
                     .cursor_pointer()
                     .text_size(px(12.))
                     .text_color(rgb(text()))
-                    .hover(|s| s.bg(rgb(hover())))
+                    .when(sel, |d| d.bg(rgb(selected())).border_l_2().border_color(rgb(accent())))
+                    .when(!sel, |d| d.hover(|s| s.bg(rgb(hover()))))
                     .when(hint == Some(profiles::DropPos::Before), |d| d.border_t_2().border_color(rgb(accent())))
                     .when(matches!(hint, Some(profiles::DropPos::After | profiles::DropPos::First)), |d| d.border_b_2().border_color(rgb(accent())))
                     .when(hint == Some(profiles::DropPos::Inside), |d| d.bg(rgb(selected())).border_1().border_color(rgb(accent())))
@@ -1695,17 +1717,20 @@ impl AppView {
                         cx.stop_propagation();
                         this.open_menu(ev.position, menu_items.clone(), cx)
                     }))
-                    .on_click(cx.listener(move |this, ev: &gpui::ClickEvent, window, cx| match &open_node {
-                        Node::Folder(_) => {
-                            if let Some(f) = this.profiles.find_folder_mut(&open_id) {
-                                f.open = !f.open;
+                    .on_click(cx.listener(move |this, ev: &gpui::ClickEvent, window, cx| {
+                        this.selected_node = Some(sel_id.clone());
+                        cx.notify();
+                        match &open_node {
+                            Node::Folder(_) => {
+                                if let Some(f) = this.profiles.find_folder_mut(&open_id) {
+                                    f.open = !f.open;
+                                }
+                                this.persist();
                             }
-                            this.persist();
-                            cx.notify();
-                        }
-                        Node::Profile(p) => {
-                            if ev.click_count() >= 2 {
-                                this.open_profile(p, window, cx)
+                            Node::Profile(p) => {
+                                if ev.click_count() >= 2 {
+                                    this.open_profile(p, window, cx)
+                                }
                             }
                         }
                     }))
