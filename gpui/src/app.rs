@@ -188,7 +188,7 @@ impl AppView {
             }
         })
         .detach();
-        // 앱 전체 단축키: 터미널에 포커스가 있어도 먼저 받는다. F2 = SFTP 선택 항목 이름 변경 또는 세션 목록 선택 행 편집, Ctrl+, = 설정
+        // 앱 전체 단축키: 터미널에 포커스가 있어도 먼저 받는다. F2 = SFTP 선택 항목 이름 변경 또는 세션 목록 선택 행 편집, Ctrl+, = 설정, Ctrl+Shift+T/W = 새 탭/탭 닫기, Ctrl+Tab = 탭 전환, Alt+숫자 = 탭 이동
         let weak = cx.weak_entity();
         cx.intercept_keystrokes(move |ev, window, cx| {
             if let Ok(true) = weak.update(cx, |this, cx| this.app_shortcut(&ev.keystroke, window, cx)) {
@@ -1306,11 +1306,43 @@ impl AppView {
     /// 앱 단축키. 처리했으면 true (그 키는 터미널로 가지 않는다). 이 창이 포커스일 때만 동작한다.
     fn app_shortcut(&mut self, k: &gpui::Keystroke, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let m = &k.modifiers;
-        if !window.is_window_active() || m.alt || m.shift || m.platform {
+        if !window.is_window_active() || m.platform {
             return false;
         }
         // 대화상자나 메뉴가 떠 있으면 그쪽 것이다
         if self.modal.is_some() || self.menu.is_some() {
+            return false;
+        }
+        // 탭 단축키. 셸이 쓰는 Ctrl+글자·Alt+글자와 겹치지 않게 Ctrl+Shift+글자, Ctrl+Tab, Alt+숫자만 쓴다.
+        let n = self.tabs.len();
+        if m.control && !m.alt && !self.tabs.is_empty() && k.key == "tab" {
+            let next = if m.shift { (self.active + n - 1) % n } else { (self.active + 1) % n };
+            self.select(next, window, cx);
+            return true;
+        }
+        if m.control && m.shift && !m.alt {
+            match k.key.as_str() {
+                "t" => {
+                    self.quick_connect(window, cx);
+                    return true;
+                }
+                "w" => {
+                    let Some(tab) = self.tabs.get(self.active).cloned() else { return false };
+                    self.request_close(tab, window, cx);
+                    return true;
+                }
+                _ => {}
+            }
+        }
+        if m.alt && !m.control && !m.shift {
+            if let Some(ix) = k.key.parse::<usize>().ok().filter(|d| (1..=9).contains(d)).map(|d| d - 1) {
+                if ix < n {
+                    self.select(ix, window, cx);
+                    return true;
+                }
+            }
+        }
+        if m.alt || m.shift {
             return false;
         }
         if m.control && k.key == "," {
