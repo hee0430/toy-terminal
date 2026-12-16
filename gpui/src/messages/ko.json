@@ -140,7 +140,7 @@
       "copy": "복사",
       "copied": "복사됨",
       "components": "포함된 오픈소스",
-      "componentsList": "GPUI (Zed) — 화면 그리기\nalacritty_terminal — 터미널 엔진\nrussh, russh-sftp — SSH, SFTP\nportable-pty — 로컬 셸(ConPTY)\nArgon2, AES-GCM — 비밀번호 암호화\nFont Awesome Free — 아이콘\niTerm2-Color-Schemes — 색상 구성\nJetBrains Mono — 글꼴\nCascadia Mono — 글꼴\nD2Coding — 글꼴"
+      "componentsList": "GPUI (Zed) — 화면 그리기\nalacritty_terminal — 터미널 엔진\nrussh, russh-sftp — SSH, SFTP\nportable-pty — 로컬 셸(ConPTY)\nArgon2, AES-GCM — 비밀번호 암호화\nFont Awesome Free — 아이콘\niTerm2-Color-Schemes — 색상 구성\nJetBrains Mono — 글꼴\nCascadia Mono — 글꼴"
     },
     "font": {
       "heading": "터미널 글꼴",
@@ -376,7 +376,22 @@
   },
   "side": {
     "sessions": "세션",
-    "sftp": "SFTP"
+    "sftp": "SFTP",
+    "snippets": "스니펫"
+  },
+  "snippet": {
+    "add": "클립보드로 추가",
+    "nameTitle": "스니펫 이름",
+    "renameTitle": "스니펫 이름 바꾸기",
+    "emptyClipboard": "클립보드가 비어 있습니다. 명령을 복사한 뒤 다시 누르세요",
+    "empty": "저장된 스니펫이 없습니다.\n명령을 복사한 뒤 위 버튼을 누르면 이름을 붙여 저장합니다.",
+    "hint": "누르면 지금 탭에 입력합니다 (Enter는 누르지 않습니다)",
+    "rename": "이름 바꾸기",
+    "replace": "클립보드 내용으로 바꾸기",
+    "deleteConfirm": "'{name}' 스니펫을 삭제할까요?",
+    "notSaved": "snippets.json을 읽지 못한 상태라 저장하지 않았습니다",
+    "saveFailed": "스니펫 저장 실패: {error}",
+    "loadFailed": "스니펫 목록 읽기 실패: {error}"
   },
   "connect": {
     "uac": "UAC 승인 대기 중...",

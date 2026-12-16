@@ -39,4 +39,4 @@ gpui/installer/tools/
 gpui/installer/keys/
 
 # 서명 도구(tools/signer) 빌드 결과
-tools/signer/target/
+tools/*/target/

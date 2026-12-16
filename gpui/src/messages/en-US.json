@@ -140,7 +140,7 @@
       "copy": "Copy",
       "copied": "Copied",
       "components": "Open-source components",
-      "componentsList": "GPUI (Zed) — UI rendering\nalacritty_terminal — terminal engine\nrussh, russh-sftp — SSH, SFTP\nportable-pty — local shells (ConPTY)\nArgon2, AES-GCM — password encryption\nFont Awesome Free — icons\niTerm2-Color-Schemes — color schemes\nJetBrains Mono — font\nCascadia Mono — font\nD2Coding — font"
+      "componentsList": "GPUI (Zed) — UI rendering\nalacritty_terminal — terminal engine\nrussh, russh-sftp — SSH, SFTP\nportable-pty — local shells (ConPTY)\nArgon2, AES-GCM — password encryption\nFont Awesome Free — icons\niTerm2-Color-Schemes — color schemes\nJetBrains Mono — font\nCascadia Mono — font"
     },
     "font": {
       "heading": "Terminal font",
@@ -376,7 +376,22 @@
   },
   "side": {
     "sessions": "Sessions",
-    "sftp": "SFTP"
+    "sftp": "SFTP",
+    "snippets": "Snippets"
+  },
+  "snippet": {
+    "add": "Add from clipboard",
+    "nameTitle": "Snippet name",
+    "renameTitle": "Rename snippet",
+    "emptyClipboard": "The clipboard is empty. Copy a command and try again",
+    "empty": "No snippets yet.\nCopy a command, then press the button above to save it with a name.",
+    "hint": "Click to type it into the current tab (Enter is not pressed)",
+    "rename": "Rename",
+    "replace": "Replace with clipboard",
+    "deleteConfirm": "Delete the snippet '{name}'?",
+    "notSaved": "snippets.json could not be read, so nothing was saved",
+    "saveFailed": "Could not save snippets: {error}",
+    "loadFailed": "Could not read the snippet list: {error}"
   },
   "connect": {
     "uac": "Waiting for UAC approval...",

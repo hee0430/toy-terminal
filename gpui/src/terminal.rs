@@ -745,7 +745,12 @@ impl TerminalView {
         let Some(text) = cx.read_from_clipboard().and_then(|i| i.text()) else {
             return;
         };
-        let text = sanitize_paste(&text);
+        self.paste_text(&text, cx);
+    }
+
+    /// 글을 셸에 붙여넣는다 (클립보드 붙여넣기와 스니펫이 같이 쓴다). 줄바꿈이 있으면 앱이 먼저 확인한다.
+    pub fn paste_text(&mut self, text: &str, cx: &mut Context<Self>) {
+        let text = sanitize_paste(text);
         if text.is_empty() {
             return;
         }

@@ -23,6 +23,7 @@ mod settings;
 mod sftp;
 mod osc7;
 mod sftp_view;
+mod snippets;
 #[cfg(windows)]
 mod vdrag;
 mod vtext;
