@@ -376,7 +376,22 @@
   },
   "side": {
     "sessions": "Sessions",
-    "sftp": "SFTP"
+    "sftp": "SFTP",
+    "snippets": "Snippets"
+  },
+  "snippet": {
+    "add": "Add from clipboard",
+    "nameTitle": "Snippet name",
+    "renameTitle": "Rename snippet",
+    "emptyClipboard": "The clipboard is empty. Copy a command and try again",
+    "empty": "No snippets yet.\nCopy a command, then press the button above to save it with a name.",
+    "hint": "Click to type it into the current tab (Enter is not pressed)",
+    "rename": "Rename",
+    "replace": "Replace with clipboard",
+    "deleteConfirm": "Delete the snippet '{name}'?",
+    "notSaved": "snippets.json could not be read, so nothing was saved",
+    "saveFailed": "Could not save snippets: {error}",
+    "loadFailed": "Could not read the snippet list: {error}"
   },
   "connect": {
     "uac": "Waiting for UAC approval...",

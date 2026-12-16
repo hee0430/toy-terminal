@@ -9,6 +9,7 @@ use crate::secrets::Secrets;
 use crate::ssh::SshParams;
 use crate::settings::{self, Look};
 use crate::settings_form::{SettingsEvent, SettingsForm, VaultInfo};
+use crate::snippets::{self, Snippet};
 use crate::sftp_view::{SftpAct, SftpEvent, SftpView};
 use crate::terminal::{TerminalEvent, TerminalView};
 use crate::widgets::{btn_hover, selected, accent, danger, hover, hover2, line, panel_bg, side_bg, tab_active_bg, text};
@@ -80,6 +81,9 @@ enum MenuAction {
     SplitClear,
     ToggleBroadcast,
     SplitFlip,
+    RenameSnippet(usize),
+    ReplaceSnippet(usize),
+    DeleteSnippet(usize),
 }
 
 /// 분할 화면에 묶을 수 있는 최대 칸 수
@@ -110,6 +114,11 @@ pub struct AppView {
     profiles: Folder,
     /// profiles.json을 읽지 못했으면 false. 이때 저장하면 깨진 파일을 덮어쓰므로 저장을 막는다.
     profiles_ok: bool,
+    /// 명령 스니펫 목록. snippets.json을 읽지 못했으면 snippets_ok가 false이고, 이때 저장하면 깨진 파일을 덮어쓰므로 저장을 막는다.
+    snippets: Vec<Snippet>,
+    snippets_ok: bool,
+    /// 사이드바가 스니펫 패널을 보이는 중인가
+    snip_pane: bool,
     sidebar_open: bool,
     /// 분할 화면: 한 화면에 묶은 탭들(묶음은 하나뿐), 2~3칸일 때 위아래 배열인지, 동시 입력, 첫 열 너비·첫 행 높이의 비율
     group: Vec<Entity<TerminalView>>,
@@ -169,7 +178,14 @@ impl AppView {
                 (profiles::default_tree(), false, Some(t_args("profile.loadFailed", &[("error", &e)])))
             }
         };
-        let status = status.or_else(|| cx.global::<Look>().load_error.clone());
+        let (snippets, snippets_ok, snip_status) = match snippets::load() {
+            Ok(l) => (l, true, None),
+            Err(e) => {
+                crate::log::error(&e);
+                (Vec::new(), false, Some(t_args("snippet.loadFailed", &[("error", &e)])))
+            }
+        };
+        let status = status.or(snip_status).or_else(|| cx.global::<Look>().load_error.clone());
         // 테마가 "시스템"이면 OS의 밝은/어두운 모드가 바뀔 때 바로 따라간다
         cx.observe_window_appearance(window, |_, _, cx| {
             let s = cx.global::<Look>().settings.clone();
@@ -222,6 +238,9 @@ impl AppView {
             active: 0,
             profiles,
             profiles_ok,
+            snippets,
+            snippets_ok,
+            snip_pane: false,
             sidebar_open: true,
             group: Vec::new(),
             split_rows: false,
@@ -762,6 +781,36 @@ impl AppView {
                 }
             }
             MenuAction::Separator => {}
+            MenuAction::RenameSnippet(i) => {
+                let Some(initial) = self.snippets.get(i).map(|s| s.name.clone()) else { return };
+                self.ask_text(t("snippet.renameTitle"), t("common.name"), &initial, window, cx, move |this, name, cx| {
+                    if let Some(s) = this.snippets.get_mut(i) {
+                        s.name = name;
+                    }
+                    this.persist_snippets();
+                    cx.notify();
+                });
+            }
+            MenuAction::ReplaceSnippet(i) => {
+                if let Some(command) = self.clipboard_command(cx) {
+                    if let Some(s) = self.snippets.get_mut(i) {
+                        s.command = command;
+                    }
+                    self.persist_snippets();
+                    cx.notify();
+                }
+            }
+            MenuAction::DeleteSnippet(i) => {
+                let Some(name) = self.snippets.get(i).map(|s| s.name.clone()) else { return };
+                let then: After = Box::new(move |this, _, cx| {
+                    if i < this.snippets.len() {
+                        this.snippets.remove(i);
+                    }
+                    this.persist_snippets();
+                    cx.notify();
+                });
+                self.confirm(t_args("snippet.deleteConfirm", &[("name", &name)]), t("common.delete"), then, window, cx);
+            }
             MenuAction::Sftp(view, act) => view.update(cx, |v, cx| v.act(act, cx)),
             MenuAction::SplitAdd(tab) => {
                 let Some(active) = self.tabs.get(self.active).cloned() else { return };
@@ -925,6 +974,43 @@ impl AppView {
         // 활성 탭을 닫으면 가장 마지막 탭이, 아니면 보던 탭이 그대로 활성
         let next = if was_active { self.tabs.len() - 1 } else { current.and_then(|c| self.tabs.iter().position(|t| *t == c)).unwrap_or(0) };
         self.select(next, window, cx);
+    }
+
+    fn persist_snippets(&mut self) {
+        if !self.snippets_ok {
+            self.status = Some(t("snippet.notSaved").into());
+            return;
+        }
+        if let Err(e) = snippets::save(&self.snippets) {
+            self.status = Some(t_args("snippet.saveFailed", &[("error", &e)]));
+        }
+    }
+
+    /// 클립보드의 글. 비었으면 상태줄에 안내하고 None.
+    fn clipboard_command(&mut self, cx: &mut Context<Self>) -> Option<String> {
+        let text = cx.read_from_clipboard().and_then(|i| i.text()).map(|s| s.replace("\r\n", "\n").trim_end_matches('\n').to_string()).filter(|s| !s.trim().is_empty());
+        if text.is_none() {
+            self.status = Some(t("snippet.emptyClipboard").into());
+            cx.notify();
+        }
+        text
+    }
+
+    /// 클립보드의 글을 이름을 붙여 스니펫으로 저장한다
+    fn add_snippet(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(command) = self.clipboard_command(cx) else { return };
+        self.ask_text(t("snippet.nameTitle"), t("common.name"), "", window, cx, move |this, name, cx| {
+            this.snippets.push(Snippet { name, command });
+            this.persist_snippets();
+            cx.notify();
+        });
+    }
+
+    /// 스니펫을 지금 탭에 입력한다 (Enter는 누르지 않는다). 여러 줄이면 붙여넣기와 같은 확인을 거친다.
+    fn insert_snippet(&mut self, ix: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let (Some(sn), Some(tab)) = (self.snippets.get(ix).cloned(), self.tabs.get(self.active).cloned()) else { return };
+        tab.update(cx, |v, cx| v.paste_text(&sn.command, cx));
+        window.focus(&tab.focus_handle(cx), cx);
     }
 
     fn persist(&mut self) {
@@ -1355,7 +1441,7 @@ impl AppView {
             }
         }
         // 세션 목록: 선택한 행의 편집 창 (목록에 포커스가 있을 때만. 터미널 프로그램의 F2는 건드리지 않는다)
-        if !m.control && k.key == "f2" && self.sidebar_open && !self.sftp_pane && self.list_focus.is_focused(window) {
+        if !m.control && k.key == "f2" && self.sidebar_open && !self.sftp_pane && !self.snip_pane && self.list_focus.is_focused(window) {
             let Some(id) = self.selected_node.clone() else { return false };
             let found = self.profiles.visible_rows().into_iter().map(|(_, n)| n.clone()).find(|n| match n {
                 Node::Profile(p) => p.id == id,
@@ -1378,6 +1464,7 @@ impl AppView {
     /// 사이드바에 SFTP 패널을 보인다 (SSH 탭일 때만)
     fn show_sftp(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.sidebar_open = true;
+        self.snip_pane = false;
         self.sftp_pane = true;
         self.sync_sftp(window, cx);
         cx.notify();
@@ -1579,13 +1666,14 @@ impl AppView {
             .bg(rgb(side_bg()))
             .border_r_1()
             .border_color(rgb(line()))
-            .child(side_tab("side-sessions", t("side.sessions"), !self.sftp_pane).on_click(cx.listener(|this, _, _, cx| {
+            .child(side_tab("side-sessions", t("side.sessions"), !self.sftp_pane && !self.snip_pane).on_click(cx.listener(|this, _, _, cx| {
                 // 이미 보던 탭을 다시 누르면 접고, 접힌 상태에서(또는 다른 패널을 보다가) 누르면 펼쳐 보인다
-                if this.sidebar_open && !this.sftp_pane {
+                if this.sidebar_open && !this.sftp_pane && !this.snip_pane {
                     this.sidebar_open = false;
                 } else {
                     this.sidebar_open = true;
                     this.sftp_pane = false;
+                    this.snip_pane = false;
                 }
                 cx.notify();
             })))
@@ -1599,6 +1687,16 @@ impl AppView {
                     }
                 })))
             })
+            .child(side_tab("side-snippets", t("side.snippets"), self.snip_pane).on_click(cx.listener(|this, _, _, cx| {
+                if this.sidebar_open && this.snip_pane {
+                    this.sidebar_open = false;
+                } else {
+                    this.sidebar_open = true;
+                    this.sftp_pane = false;
+                    this.snip_pane = true;
+                }
+                cx.notify();
+            })))
             .child(
                 div()
                     .mt_auto()
@@ -1795,9 +1893,52 @@ impl AppView {
         // 하단 상태줄: 접속 중, 실패 등 (항상 위험색, 작은 글자)
         let status = div().flex_none().px(px(8.)).py(px(4.)).min_h(px(18.)).text_size(px(10.)).opacity(0.8).text_color(rgb(danger())).child(self.status.clone().unwrap_or_default());
 
+        // 스니펫 패널: 위에 추가 버튼, 가운데 목록(누르면 입력), 아래 안내
+        let snip_list = div()
+            .id("snippet-list")
+            .flex_1()
+            .min_h_0()
+            .py(px(4.))
+            .flex()
+            .flex_col()
+            .overflow_y_scroll()
+            .when(self.snippets.is_empty(), |d| d.child(div().px(px(10.)).py(px(8.)).text_size(px(11.)).opacity(0.6).children(t("snippet.empty").lines().map(|l| div().child(l.to_string())).collect::<Vec<_>>())))
+            .children(self.snippets.iter().enumerate().map(|(i, s)| {
+                let mut lines = s.command.lines();
+                let first = lines.next().unwrap_or("").to_string();
+                let preview = if lines.next().is_some() { format!("{first} …") } else { first };
+                div()
+                    .id(("snip", i))
+                    .flex()
+                    .flex_col()
+                    .px(px(10.))
+                    .py(px(4.))
+                    .cursor_pointer()
+                    .text_color(rgb(text()))
+                    .hover(|st| st.bg(rgb(hover())))
+                    .child(div().text_size(px(12.)).whitespace_nowrap().overflow_hidden().text_ellipsis().child(s.name.clone()))
+                    .child(div().text_size(px(10.)).opacity(0.55).whitespace_nowrap().overflow_hidden().text_ellipsis().child(preview))
+                    .on_mouse_down(gpui::MouseButton::Right, cx.listener(move |this, ev: &gpui::MouseDownEvent, _, cx| {
+                        cx.stop_propagation();
+                        let items = vec![
+                            (t("snippet.rename"), MenuAction::RenameSnippet(i)),
+                            (t("snippet.replace"), MenuAction::ReplaceSnippet(i)),
+                            (String::new(), MenuAction::Separator),
+                            (t("menu.delete"), MenuAction::DeleteSnippet(i)),
+                        ];
+                        this.open_menu(ev.position, items, cx);
+                    }))
+                    .on_click(cx.listener(move |this, _, window, cx| this.insert_snippet(i, window, cx)))
+            }));
+        let snip_head = div().flex_none().px(px(8.)).py(px(6.)).border_b_1().border_color(rgb(line())).child(
+            crate::widgets::button("snip-add", t("snippet.add"), false).w_full().flex().justify_center().on_click(cx.listener(|this, _, window, cx| this.add_snippet(window, cx))),
+        );
+        let snip_hint = div().flex_none().px(px(8.)).py(px(4.)).text_size(px(10.)).opacity(0.55).child(t("snippet.hint"));
+
         let sftp_body = if self.sftp_pane { self.active_sftp(cx) } else { None };
         let pane = div().w(px(self.sidebar_w)).flex_none().h_full().flex().flex_col().bg(rgb(panel_bg())).border_r_1().border_color(rgb(line()));
         let pane = match sftp_body {
+            _ if self.snip_pane => pane.child(snip_head).child(snip_list).child(snip_hint).child(status),
             Some(v) => pane.child(v),
             None => pane
                 .child(
