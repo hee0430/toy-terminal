@@ -321,6 +321,8 @@ impl TerminalView {
             shell: Some(tty::Shell::new(program.clone(), args)),
             // 시작 폴더는 사용자 홈 (기존 앱과 같다)
             working_directory: std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME")).map(std::path::PathBuf::from),
+            // 앱을 켠 뒤 바꾼 환경변수도 새 세션에 들어오게 한다
+            env: crate::freshenv::current(),
             ..Default::default()
         };
         let window_size = WindowSize {

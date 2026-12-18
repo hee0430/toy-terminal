@@ -8,6 +8,7 @@ mod color_picker;
 mod dialogs;
 mod edit;
 mod fonts;
+mod freshenv;
 mod highlight;
 mod icon_picker;
 mod i18n;
