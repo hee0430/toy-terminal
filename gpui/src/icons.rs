@@ -53,7 +53,7 @@ fn glyph_of(name: &str) -> Option<char> {
 }
 
 /// "fas fa-desktop" → (글꼴 이름, 글자). 형식이 틀리거나 목록에 없으면 None.
-fn fa_glyph(class: &str) -> Option<(&'static str, char)> {
+pub fn fa_glyph(class: &str) -> Option<(&'static str, char)> {
     let (style, rest) = class.split_once(' ')?;
     let name = rest.strip_prefix("fa-")?;
     if name.is_empty() || !name.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-') {

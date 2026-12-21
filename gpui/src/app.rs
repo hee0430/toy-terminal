@@ -61,6 +61,14 @@ fn title_of(this: &AppView, cx: &Context<AppView>) -> String {
     this.pending.as_ref().map(|t| t.read(cx).title.clone()).unwrap_or_default()
 }
 
+/// 메뉴 항목 앞에 그릴 아이콘. 지금은 SFTP 메뉴만 있다.
+fn menu_icon(action: &MenuAction) -> Option<&'static str> {
+    match action {
+        MenuAction::Sftp(_, act) => crate::sftp_view::sftp_icon(act),
+        _ => None,
+    }
+}
+
 /// 우클릭 메뉴 항목이 하는 일
 #[derive(Clone)]
 enum MenuAction {
@@ -2261,7 +2269,10 @@ impl Render for AppView {
             .child(content)
             .when_some(self.menu.as_ref().map(|m| (m.pos, m.items.clone())), |d, (pos, items)| {
                 // 메뉴 크기를 어림해서 창 밖으로 나가지 않게 한다
-                let widest = items.iter().map(|(l, _)| l.chars().map(|c| if c.is_ascii() { 8. } else { 14. }).sum::<f32>()).fold(0., f32::max);
+                // 아이콘이 있는 항목이 하나라도 있으면 모든 항목 앞에 같은 폭의 자리를 둬서 글자 줄을 맞춘다
+                let has_icons = items.iter().any(|(_, a)| menu_icon(a).is_some());
+                let icon_w = if has_icons { 24. } else { 0. };
+                let widest = items.iter().map(|(l, _)| l.chars().map(|c| if c.is_ascii() { 8. } else { 14. }).sum::<f32>() + icon_w).fold(0., f32::max);
                 let (w, h) = ((widest + 28.).max(140.), items.iter().map(|(_, a)| if matches!(a, MenuAction::Separator) { 9. } else { 31. }).sum::<f32>() + 8.);
                 let vp = window.viewport_size();
                 let pos = gpui::point(
@@ -2310,12 +2321,18 @@ impl Render for AppView {
                                     if matches!(action, MenuAction::Separator) {
                                         return div().h(px(1.)).my(px(4.)).bg(rgb(line())).into_any_element();
                                     }
+                                    let icon = menu_icon(&action).map(|name| crate::icons::Icon::Fa { name: name.to_string() });
                                     div()
                                         .id(("menu-item", i))
                                         .px(px(14.))
                                         .py(px(6.))
                                         .cursor_pointer()
                                         .hover(|s| s.bg(rgb(btn_hover())))
+                                        .when(has_icons, |d| {
+                                            d.flex().items_center().gap(px(8.)).child(
+                                                div().w(px(16.)).flex().justify_center().opacity(0.75).children(icon.map(|i| crate::icons::icon_element(Some(&i), "", 12.))),
+                                            )
+                                        })
                                         .child(label)
                                         // 항목을 누르는 동안 바깥 판의 "누르면 닫기"가 먼저 메뉴를 지우지 않게 한다
                                         .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())

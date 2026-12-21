@@ -270,6 +270,8 @@
     "upload": "Upload",
     "mkdir": "New folder",
     "mkdirLabel": "Name",
+    "newFile": "New file",
+    "newFileLabel": "Name",
     "items": "{count} items",
     "uploading": "Uploading: {name}",
     "uploaded": "Upload complete",

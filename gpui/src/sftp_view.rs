@@ -48,7 +48,26 @@ pub enum SftpAct {
     Download,
     Delete,
     Mkdir,
+    NewFile,
     Upload,
+}
+
+/// 우클릭 메뉴 항목 앞에 그릴 Font Awesome 아이콘 (구분선은 없다).
+/// 일부러 `_` 없이 모든 항목을 적어서, 항목을 늘리면 아이콘도 정하게 한다.
+pub fn sftp_icon(act: &SftpAct) -> Option<&'static str> {
+    Some(match act {
+        SftpAct::Edit(_) => "fas fa-square-pen",
+        SftpAct::Rename(_) => "fas fa-i-cursor",
+        SftpAct::Separator => return None,
+        SftpAct::CopyPath => "fas fa-copy",
+        SftpAct::Perms(_) => "fas fa-lock",
+        SftpAct::Props(_) => "fas fa-circle-info",
+        SftpAct::Download => "fas fa-download",
+        SftpAct::Delete => "fas fa-trash-can",
+        SftpAct::Mkdir => "fas fa-folder-plus",
+        SftpAct::NewFile => "fas fa-file-circle-plus",
+        SftpAct::Upload => "fas fa-upload",
+    })
 }
 
 /// 대화상자의 답을 받는 콜백 (한 번만 불린다)
@@ -237,7 +256,15 @@ impl SftpView {
     pub fn edit_status(&mut self, name: &str, error: Option<&str>, cx: &mut Context<Self>) {
         match error {
             Some(e) => self.flash(t_args("sftp.edit.failed", &[("name", name), ("error", e)]), 0, cx),
-            None => self.flash(t_args("sftp.edit.uploaded", &[("name", name)]), FLASH_MS, cx),
+            None => {
+                // 올린 파일의 크기·수정 시간이 목록에 반영되게 다시 읽고, 새로고침이 덮어쓴 문구를 되돌린다
+                let name = name.to_string();
+                self.refresh(None, false, Some(Box::new(move |this, ok, cx| {
+                    if ok {
+                        this.flash(t_args("sftp.edit.uploaded", &[("name", &name)]), FLASH_MS, cx);
+                    }
+                })), cx)
+            }
         }
     }
 
@@ -292,7 +319,7 @@ impl SftpView {
 
     /// 목록을 읽어 보여 준다. `record`면 이전 폴더를 이동 기록에 남긴다 (같은 폴더 새로고침은 남기지 않는다).
     /// `done`에는 성공 여부를 알려 준다.
-    fn refresh(&mut self, path: Option<String>, record: bool, done: Option<Box<dyn FnOnce(&mut Self, bool)>>, cx: &mut Context<Self>) {
+    fn refresh(&mut self, path: Option<String>, record: bool, done: Option<Box<dyn FnOnce(&mut Self, bool, &mut Context<Self>)>>, cx: &mut Context<Self>) {
         let Some(s) = self.sftp.clone() else { return };
         let path = path.unwrap_or_else(|| self.path_field.read(cx).text().trim().to_string());
         self.io(async move { sftp::list(&s, &path).await }, cx, move |this, res, cx| {
@@ -317,7 +344,7 @@ impl SftpView {
                 }
             };
             if let Some(d) = done {
-                d(this, ok);
+                d(this, ok, cx);
             }
             cx.notify();
         });
@@ -331,7 +358,7 @@ impl SftpView {
         self.refresh(
             Some(p.clone()),
             false,
-            Some(Box::new(move |this, ok| {
+            Some(Box::new(move |this, ok, _cx| {
                 let (from, to) = if dir < 0 { (&mut this.back, &mut this.fwd) } else { (&mut this.fwd, &mut this.back) };
                 if ok { to.push(here) } else { from.push(p) }
             })),
@@ -656,8 +683,36 @@ impl SftpView {
                 if name.is_empty() {
                     return;
                 }
+                if let Err(e) = sftp::check_new_name(&name) {
+                    this.flash(t_args("sftp.error", &[("error", &e)]), 0, cx);
+                    return;
+                }
                 let full = sftp::join(this.path_field.read(cx).text(), &name);
                 this.io(async move { sftp::mkdir(&s, &full).await }, cx, |this, res, cx| match res {
+                    Ok(()) => this.refresh(None, true, None, cx),
+                    Err(e) => this.flash(t_args("sftp.error", &[("error", &e)]), 0, cx),
+                });
+            }),
+        });
+    }
+
+    /// 지금 보고 있는 폴더에 빈 파일을 만든다 (같은 이름이 있으면 덮어쓰지 않고 오류)
+    fn new_file_here(&mut self, cx: &mut Context<Self>) {
+        cx.emit(SftpEvent::Prompt {
+            title: t("sftp.newFile"),
+            label: t("sftp.newFileLabel"),
+            initial: String::new(),
+            then: Callback::new(|this, name, cx| {
+                let Some(s) = this.sftp.clone() else { return };
+                if name.is_empty() {
+                    return;
+                }
+                if let Err(e) = sftp::check_new_name(&name) {
+                    this.flash(t_args("sftp.error", &[("error", &e)]), 0, cx);
+                    return;
+                }
+                let full = sftp::join(this.path_field.read(cx).text(), &name);
+                this.io(async move { sftp::create_file(&s, &full).await }, cx, |this, res, cx| match res {
                     Ok(()) => this.refresh(None, true, None, cx),
                     Err(e) => this.flash(t_args("sftp.error", &[("error", &e)]), 0, cx),
                 });
@@ -887,6 +942,7 @@ impl SftpView {
             }
             SftpAct::Delete => self.remove_selected(cx),
             SftpAct::Mkdir => self.mkdir_here(cx),
+            SftpAct::NewFile => self.new_file_here(cx),
             SftpAct::Upload => self.upload_here(cx),
         }
     }
@@ -1099,7 +1155,7 @@ impl Render for SftpView {
                         info.push((t("sftp.perms"), SftpAct::Perms(menu_entry.name.clone())));
                     }
                     // 현재 보고 있는 경로에 만들거나 올린다 (선택한 항목과 무관)
-                    let here = vec![(t("sftp.mkdir"), SftpAct::Mkdir), (t("sftp.upload"), SftpAct::Upload)];
+                    let here = vec![(t("sftp.mkdir"), SftpAct::Mkdir), (t("sftp.newFile"), SftpAct::NewFile), (t("sftp.upload"), SftpAct::Upload)];
                     let mut items = Vec::new();
                     for group in [open, change, info, here] {
                         if !items.is_empty() {
@@ -1327,7 +1383,7 @@ impl Render for SftpView {
             .drag_over::<ExternalPaths>(|s, _, _, _| s.border_2().border_color(rgb(accent())))
             // 빈 곳 우클릭: 패널 전체에서 새 폴더/업로드 (행, 버튼, 입력창은 자기 것을 처리하고 여기까지 오지 않는다)
             .on_mouse_down(MouseButton::Right, cx.listener(|_, ev: &gpui::MouseDownEvent, _, cx| {
-                cx.emit(SftpEvent::Menu(ev.position, vec![(t("sftp.mkdir"), SftpAct::Mkdir), (t("sftp.upload"), SftpAct::Upload)]));
+                cx.emit(SftpEvent::Menu(ev.position, vec![(t("sftp.mkdir"), SftpAct::Mkdir), (t("sftp.newFile"), SftpAct::NewFile), (t("sftp.upload"), SftpAct::Upload)]));
             }))
             // 마우스 뒤로(3)/앞으로(4) 버튼과 Alt+←/→는 패널에서만 쓴다 (터미널의 vim, readline과 겹치지 않게)
             .on_mouse_up(MouseButton::Navigate(NavigationDirection::Back), cx.listener(|this, _, _, cx| this.history(-1, cx)))
@@ -1374,7 +1430,21 @@ impl Render for SftpView {
 
 #[cfg(test)]
 mod tests {
-    use super::{human, parent_path};
+    use super::{SftpAct, human, parent_path, sftp_icon};
+
+    #[test]
+    fn 메뉴_아이콘은_모두_아이콘_표에_있다() {
+        let n = String::new;
+        let all = [
+            SftpAct::Edit(n()), SftpAct::Rename(n()), SftpAct::CopyPath, SftpAct::Perms(n()), SftpAct::Props(n()),
+            SftpAct::Download, SftpAct::Delete, SftpAct::Mkdir, SftpAct::NewFile, SftpAct::Upload,
+        ];
+        for act in &all {
+            let class = sftp_icon(act).expect("구분선이 아닌 항목은 아이콘이 있어야 한다");
+            assert!(crate::icons::fa_glyph(class).is_some(), "아이콘 표에 없음: {class}");
+        }
+        assert!(sftp_icon(&SftpAct::Separator).is_none());
+    }
 
     #[test]
     fn human_sizes() {
