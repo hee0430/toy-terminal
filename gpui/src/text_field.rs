@@ -4,7 +4,7 @@
 use std::ops::Range;
 
 use gpui::{
-    App, Bounds, ClipboardItem, Context, CursorStyle, ElementId, ElementInputHandler, Entity,
+    App, Bounds, ClipboardItem, ContentMask, Context, CursorStyle, ElementId, ElementInputHandler, Entity,
     EntityInputHandler, EventEmitter, FocusHandle, Focusable, GlobalElementId, KeyBinding,
     LayoutId, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, PaintQuad, Pixels, Point,
     ShapedLine, SharedString, Style, TextRun, UTF16Selection, UnderlineStyle, Window, actions,
@@ -63,6 +63,8 @@ pub struct TextField {
     marked_range: Option<Range<usize>>,
     last_layout: Option<ShapedLine>,
     last_bounds: Option<Bounds<Pixels>>,
+    /// 글이 칸보다 길 때 왼쪽으로 밀려난 거리
+    scroll_x: Pixels,
     is_selecting: bool,
     was_focused: bool,
     /// 입력할 수 있는 글자 수 (기존 input의 maxLength)
@@ -85,6 +87,7 @@ impl TextField {
             marked_range: None,
             last_layout: None,
             last_bounds: None,
+            scroll_x: px(0.),
             is_selecting: false,
             was_focused: false,
             max_chars: None,
@@ -299,7 +302,7 @@ impl TextField {
         if position.y > bounds.bottom() {
             return self.content.len();
         }
-        self.from_display(line.closest_index_for_x(position.x - bounds.left()))
+        self.from_display(line.closest_index_for_x(position.x - bounds.left() + self.scroll_x))
     }
 
     fn select_to(&mut self, offset: usize, window: &Window, cx: &mut Context<Self>) {
@@ -463,8 +466,8 @@ impl EntityInputHandler for TextField {
         let last_layout = self.last_layout.as_ref()?;
         let range = self.range_from_utf16(&range_utf16);
         Some(Bounds::from_corners(
-            point(bounds.left() + last_layout.x_for_index(self.to_display(range.start)), bounds.top()),
-            point(bounds.left() + last_layout.x_for_index(self.to_display(range.end)), bounds.bottom()),
+            point(bounds.left() - self.scroll_x + last_layout.x_for_index(self.to_display(range.start)), bounds.top()),
+            point(bounds.left() - self.scroll_x + last_layout.x_for_index(self.to_display(range.end)), bounds.bottom()),
         ))
     }
 
@@ -481,7 +484,7 @@ impl EntityInputHandler for TextField {
     fn character_index_for_point(&mut self, point: Point<Pixels>, _window: &mut Window, _cx: &mut Context<Self>) -> Option<usize> {
         let line_point = self.last_bounds?.localize(&point)?;
         let last_layout = self.last_layout.as_ref()?;
-        let utf8_index = self.from_display(last_layout.closest_index_for_x(line_point.x));
+        let utf8_index = self.from_display(last_layout.closest_index_for_x(line_point.x + self.scroll_x));
         Some(self.offset_to_utf16(utf8_index))
     }
 }
@@ -490,7 +493,22 @@ struct TextElement {
     input: Entity<TextField>,
 }
 
+/// 커서가 칸 안에 보이도록 스크롤 거리를 정한다. 보이면 그대로 두고, 밖이면 필요한 만큼만 민다.
+/// 커서 막대 두께만큼 오른쪽 여유를 둔다.
+fn scroll_for(cursor_x: Pixels, line_width: Pixels, view_width: Pixels, prev: Pixels) -> Pixels {
+    let max = (line_width + px(1.5) - view_width).max(px(0.));
+    let mut s = prev;
+    if cursor_x - s > view_width - px(1.5) {
+        s = cursor_x - view_width + px(1.5);
+    }
+    if cursor_x < s {
+        s = cursor_x;
+    }
+    s.clamp(px(0.), max)
+}
+
 struct PrepaintState {
+    scroll_x: Pixels,
     line: Option<ShapedLine>,
     cursor: Option<PaintQuad>,
     selection: Option<PaintQuad>,
@@ -572,11 +590,18 @@ impl Element for TextElement {
         let line = window.text_system().shape_line(display_text, font_size, &runs, None);
 
         let cursor_pos = line.x_for_index(cursor);
+        // 플레이스홀더는 짧게 쓰는 문구라 스크롤하지 않는다
+        let scroll_x = if input.content.is_empty() {
+            px(0.)
+        } else {
+            scroll_for(cursor_pos, line.width(), bounds.size.width, input.scroll_x)
+        };
+        let origin_x = bounds.left() - scroll_x;
         let (selection, cursor) = if selected.is_empty() {
             (
                 None,
                 Some(fill(
-                    Bounds::new(point(bounds.left() + cursor_pos, bounds.top()), size(px(1.5), bounds.bottom() - bounds.top())),
+                    Bounds::new(point(origin_x + cursor_pos, bounds.top()), size(px(1.5), bounds.bottom() - bounds.top())),
                     rgb(crate::widgets::text()),
                 )),
             )
@@ -584,15 +609,15 @@ impl Element for TextElement {
             (
                 Some(fill(
                     Bounds::from_corners(
-                        point(bounds.left() + line.x_for_index(selected.start), bounds.top()),
-                        point(bounds.left() + line.x_for_index(selected.end), bounds.bottom()),
+                        point(origin_x + line.x_for_index(selected.start), bounds.top()),
+                        point(origin_x + line.x_for_index(selected.end), bounds.bottom()),
                     ),
                     rgba(0x3b82f680),
                 )),
                 None,
             )
         };
-        PrepaintState { line: Some(line), cursor, selection }
+        PrepaintState { scroll_x, line: Some(line), cursor, selection }
     }
 
     fn paint(
@@ -607,17 +632,24 @@ impl Element for TextElement {
     ) {
         let focus_handle = self.input.read(cx).focus_handle.clone();
         window.handle_input(&focus_handle, ElementInputHandler::new(bounds, self.input.clone()), cx);
-        if let Some(selection) = prepaint.selection.take() {
-            window.paint_quad(selection)
-        }
+        let scroll_x = prepaint.scroll_x;
+        let selection = prepaint.selection.take();
+        let cursor = prepaint.cursor.take();
         let line = prepaint.line.take().unwrap();
-        line.paint(bounds.origin, window.line_height(), gpui::TextAlign::Left, None, window, cx).unwrap();
+        // 칸 밖으로 나간 글은 잘라 낸다
+        window.with_content_mask(Some(ContentMask { bounds }), |window| {
+            if let Some(selection) = selection {
+                window.paint_quad(selection)
+            }
+            let origin = point(bounds.left() - scroll_x, bounds.top());
+            line.paint(origin, window.line_height(), gpui::TextAlign::Left, None, window, cx).unwrap();
 
-        if focus_handle.is_focused(window)
-            && let Some(cursor) = prepaint.cursor.take()
-        {
-            window.paint_quad(cursor);
-        }
+            if focus_handle.is_focused(window)
+                && let Some(cursor) = cursor
+            {
+                window.paint_quad(cursor);
+            }
+        });
 
         // 끄는 동안에는 포인터가 입력칸 밖으로 나가도 선택이 이어지도록 창 단위로 듣는다
         if self.input.read(cx).is_selecting {
@@ -643,6 +675,7 @@ impl Element for TextElement {
         self.input.update(cx, |input, _cx| {
             input.last_layout = Some(line);
             input.last_bounds = Some(bounds);
+            input.scroll_x = scroll_x;
         });
     }
 }
@@ -698,5 +731,37 @@ impl Render for TextField {
 impl Focusable for TextField {
     fn focus_handle(&self, _: &App) -> FocusHandle {
         self.focus_handle.clone()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::scroll_for;
+    use gpui::px;
+
+    #[test]
+    fn short_text_never_scrolls() {
+        assert_eq!(scroll_for(px(40.), px(50.), px(200.), px(0.)), px(0.));
+    }
+
+    #[test]
+    fn cursor_past_right_edge_scrolls_just_enough() {
+        // 칸 100, 글 300, 커서가 끝(300)이면 끝이 오른쪽 가장자리에 맞는다
+        assert_eq!(scroll_for(px(300.), px(300.), px(100.), px(0.)), px(201.5));
+    }
+
+    #[test]
+    fn cursor_inside_view_keeps_scroll() {
+        assert_eq!(scroll_for(px(150.), px(300.), px(100.), px(100.)), px(100.));
+    }
+
+    #[test]
+    fn cursor_back_before_left_edge_scrolls_back() {
+        assert_eq!(scroll_for(px(20.), px(300.), px(100.), px(200.)), px(20.));
+    }
+
+    #[test]
+    fn shrinking_text_clamps_scroll() {
+        assert_eq!(scroll_for(px(50.), px(60.), px(100.), px(150.)), px(0.));
     }
 }
