@@ -283,6 +283,15 @@ pub async fn mkdir(sftp: &SftpSession, path: &str) -> Result<(), String> {
     sftp.create_dir(path.to_string()).await.map_err(|e| e.to_string())
 }
 
+/// 빈 파일 하나를 만든다. 같은 이름이 이미 있으면 (create는 기존 내용을 비우므로) 덮어쓰지 않고 오류를 돌려준다.
+pub async fn create_file(sftp: &SftpSession, path: &str) -> Result<(), String> {
+    if sftp.metadata(path.to_string()).await.is_ok() {
+        return Err(format!("{path}: 이미 있는 이름입니다"));
+    }
+    let mut f = sftp.create(path.to_string()).await.map_err(|e| format!("{path}: {e}"))?;
+    f.shutdown().await.map_err(|e| format!("{path}: {e}"))
+}
+
 /// 이름 바꾸기에 쓸 새 이름을 검사한다. 비었거나 경로 구분자가 있거나 `.`/`..`이면 오류.
 pub fn check_new_name(new: &str) -> Result<(), String> {
     if new.is_empty() || new == "." || new == ".." || new.contains(['/', '\\', '\0']) {
