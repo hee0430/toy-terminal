@@ -2114,7 +2114,7 @@ impl Render for AppView {
                             .drag_over::<DraggedTab>(|s, _, _, _| s.bg(rgb(hover2())))
                             .on_drop(cx.listener(move |this, d: &DraggedTab, window, cx| this.move_tab(d.0, i, window, cx)))
                             .when(unread, |d| d.child(div().flex_none().size(px(7.)).rounded_full().bg(rgb(accent()))))
-                            .when_some(tab.read(cx).profile.as_ref().and_then(|p| p.icon()), |d, icon| d.child(crate::icons::icon_element(Some(&icon), "", 16.)))
+                            .when_some(tab.read(cx).profile.as_ref(), |d, p| d.child(crate::icons::icon_element(p.icon().as_ref(), if p.is_ssh() { "🔐" } else { "💻" }, 16.)))
                             .child(
                                 div()
                                     .w(px(113.))

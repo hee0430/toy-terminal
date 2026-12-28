@@ -66,7 +66,7 @@ const ANSI_NAMES: [&str; 16] = [
     "black", "red", "green", "yellow", "blue", "purple", "cyan", "white", "brightBlack", "brightRed", "brightGreen", "brightYellow", "brightBlue", "brightPurple", "brightCyan", "brightWhite",
 ];
 /// 목록 한 행의 높이(px)
-const ROW_H: f32 = 136.;
+const ROW_H: f32 = 154.;
 const BUNDLED_FONTS: [&str; 2] = ["JetBrains Mono", "Cascadia Mono"];
 const WINDOWS_FONTS: [&str; 2] = ["Consolas", "Courier New"];
 
@@ -171,6 +171,8 @@ fn scheme_preview(s: &Scheme, family: &str) -> Div {
         .child(ls("Documents", a(3), None))
         .child(ls("Downloads", Some(&s.b), a(2)))
         .child(ls("Pictures", Some(&s.b), a(8)))
+        // PowerShell 7은 폴더 이름을 파랑(ANSI 4) 배경에 굵은 글자로 그린다
+        .child(line(vec![span("d----       2026-01-01 ", None, None, false), span("src", None, a(4), true)]))
 }
 
 impl SettingsForm {
@@ -847,6 +849,7 @@ impl SettingsForm {
     }
 
     fn about_page(&self, cx: &mut Context<Self>) -> Div {
+        const REPO_URL: &str = "https://github.com/hee0430/toy-terminal";
         let version = format!("v{}", env!("CARGO_PKG_VERSION"));
         let copy = button("about-copy", if self.copied { t("settings.about.copied") } else { t("settings.about.copy") }, false).on_click(cx.listener(|this, _, _, cx| {
             cx.write_to_clipboard(ClipboardItem::new_string(format!("ToyTerm v{}", env!("CARGO_PKG_VERSION"))));
@@ -867,6 +870,7 @@ impl SettingsForm {
             .gap_2()
             .child(Self::heading("ToyTerm".into()))
             .child(div().flex().flex_row().items_center().gap_2().child(div().text_size(px(12.)).child(t("settings.about.version"))).child(div().font_weight(gpui::FontWeight::BOLD).child(version)).child(copy))
+            .child(div().id("about-repo").text_size(px(12.)).text_color(rgb(accent())).cursor_pointer().child(REPO_URL).on_click(|_, _, cx| cx.open_url(REPO_URL)))
             .child(Self::hint(t("settings.about.components")))
             .child(div().p(px(8.)).rounded_sm().border_1().border_color(rgb(line())).flex().flex_col().text_size(px(11.)).children(t("settings.about.componentsList").lines().map(|l| div().child(l.to_string())).collect::<Vec<_>>()))
     }
