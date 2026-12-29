@@ -112,6 +112,7 @@ pub struct AppView {
     menu_focus: gpui::FocusHandle,
     /// 세션 목록에서 선택한 행(노드 id). F2로 편집한다.
     selected_node: Option<String>,
+    list_scroll: gpui::ScrollHandle,
     /// 세션 목록의 키 포커스 (포커스가 있을 때만 F2를 가로챈다)
     list_focus: gpui::FocusHandle,
     /// 마지막으로 그린 지금 탭 (바뀌면 검색줄을 닫는다)
@@ -239,6 +240,7 @@ impl AppView {
             menu: None,
             menu_focus: cx.focus_handle(),
             selected_node: None,
+            list_scroll: gpui::ScrollHandle::new(),
             list_focus: cx.focus_handle(),
             search_tab: None,
             secrets: Secrets::default(),
@@ -1644,6 +1646,46 @@ impl AppView {
         crate::vtext::vertical_text(text, size, rgb(crate::widgets::text()).into(), arial)
     }
 
+    /// 세션 목록의 키: ↑/↓ 선택 이동, ←/→ 폴더 접기·펼치기, Enter 접속(폴더는 접기·펼치기).
+    fn session_list_key(&mut self, key: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let rows: Vec<Node> = self.profiles.visible_rows().into_iter().map(|(_, n)| n.clone()).collect();
+        let cur = rows.iter().position(|n| {
+            let id = match n {
+                Node::Folder(f) => &f.id,
+                Node::Profile(p) => &p.id,
+            };
+            self.selected_node.as_ref() == Some(id)
+        });
+        match (key, cur.map(|i| &rows[i])) {
+            ("up" | "down", _) => {
+                let Some(i) = crate::sftp_view::step(cur, rows.len(), key == "down") else { return };
+                self.selected_node = Some(match &rows[i] {
+                    Node::Folder(f) => f.id.clone(),
+                    Node::Profile(p) => p.id.clone(),
+                });
+                self.list_scroll.scroll_to_item(i);
+            }
+            ("enter", Some(Node::Profile(p))) => self.open_profile(p, window, cx),
+            ("enter" | "left" | "right", Some(Node::Folder(f))) => {
+                let open = match key {
+                    "left" => false,
+                    "right" => true,
+                    _ => !f.open,
+                };
+                if open == f.open {
+                    return;
+                }
+                if let Some(folder) = self.profiles.find_folder_mut(&f.id) {
+                    folder.open = open;
+                }
+                self.persist();
+            }
+            _ => return,
+        }
+        cx.stop_propagation();
+        cx.notify();
+    }
+
     fn sidebar(&mut self, ssh_active: bool, cx: &mut Context<Self>) -> impl IntoElement {
         let rows: Vec<(usize, Node)> = self.profiles.visible_rows().into_iter().map(|(d, n)| (d, n.clone())).collect();
         // 왼쪽 세로 탭 줄(26px): 세션 / SFTP(SSH 탭일 때만), 맨 아래 버전
@@ -1729,6 +1771,12 @@ impl AppView {
             .flex()
             .flex_col()
             .overflow_y_scroll()
+            .track_scroll(&self.list_scroll)
+            .on_key_down(cx.listener(|this, ev: &gpui::KeyDownEvent, window, cx| {
+                if !ev.keystroke.modifiers.modified() {
+                    this.session_list_key(&ev.keystroke.key, window, cx);
+                }
+            }))
             .when(root_hint, |d| d.border_1().border_color(rgb(accent())))
             .on_mouse_down(gpui::MouseButton::Right, cx.listener(|this, ev: &gpui::MouseDownEvent, _, cx| {
                 let items = vec![(t("menu.addProfile"), MenuAction::AddProfile("root".into())), (t("menu.addFolder"), MenuAction::AddFolder("root".into()))];

@@ -132,7 +132,7 @@ fn parent_path(p: &str) -> String {
 }
 
 /// ↑/↓로 옮길 행. 선택이 없으면 ↓는 첫 항목, ↑는 마지막 항목이고 끝에서는 멈춘다.
-fn step(cursor: Option<usize>, len: usize, down: bool) -> Option<usize> {
+pub(crate) fn step(cursor: Option<usize>, len: usize, down: bool) -> Option<usize> {
     let last = len.checked_sub(1)?;
     Some(match cursor {
         None => if down { 0 } else { last },
@@ -153,6 +153,8 @@ pub struct SftpView {
     anchor: Option<usize>,
     /// 마지막으로 클릭한(또는 ↑/↓로 옮긴) 행. anchor는 Shift+클릭에 안 바뀌어 따로 둔다.
     cursor: Option<usize>,
+    /// `..` 행을 골랐는지. 이때는 선택 항목이 없어 삭제·다운로드 대상이 아니다.
+    on_parent: bool,
     list_scroll: gpui::ScrollHandle,
     path_field: Entity<TextField>,
     message: String,
@@ -221,6 +223,7 @@ impl SftpView {
             selected: BTreeSet::new(),
             anchor: None,
             cursor: None,
+            on_parent: false,
             list_scroll: gpui::ScrollHandle::new(),
             path_field,
             message: String::new(),
@@ -344,6 +347,9 @@ impl SftpView {
                         this.back.push(this.path.clone());
                         this.fwd.clear();
                     }
+                    // 바로 위 폴더로 올라왔으면 방금 있던 폴더 이름
+                    let came_from = (this.path != l.path && parent_path(&this.path) == l.path)
+                        .then(|| this.path.trim_end_matches('/').rsplit('/').next().unwrap_or_default().to_string());
                     this.path = l.path.clone();
                     this.path_field.update(cx, |f, cx| f.set_text(&l.path, cx));
                     let count = l.entries.len();
@@ -351,6 +357,11 @@ impl SftpView {
                     this.selected.clear();
                     this.anchor = None;
                     this.cursor = None;
+                    this.on_parent = false;
+                    if let Some(i) = came_from.and_then(|name| this.entries.iter().position(|e| e.name == name)) {
+                        this.select_row(i, false, false);
+                        this.list_scroll.scroll_to_item(i + this.has_parent_row() as usize);
+                    }
                     this.flash(t_args("sftp.items", &[("count", &count.to_string())]), 0, cx);
                     true
                 }
@@ -406,6 +417,14 @@ impl SftpView {
             }
         }
         self.cursor = Some(i);
+        self.on_parent = false;
+    }
+
+    fn select_parent(&mut self) {
+        self.selected.clear();
+        self.anchor = None;
+        self.cursor = None;
+        self.on_parent = true;
     }
 
     fn go_up(&mut self, cx: &mut Context<Self>) {
@@ -418,19 +437,27 @@ impl SftpView {
         !self.path.is_empty() && self.path != "/"
     }
 
-    /// ↑/↓: 한 항목만 선택하고 보이게 스크롤한다. Enter: 선택한 폴더를 연다.
+    /// ↑/↓: 한 항목만 선택하고 보이게 스크롤한다. Enter: 선택한 항목에 더블클릭과 같은 동작(`..`이면 상위 폴더).
     fn list_key(&mut self, key: &str, cx: &mut Context<Self>) {
         match key {
             "up" | "down" => {
-                let Some(i) = step(self.cursor, self.entries.len(), key == "down") else { return };
-                self.select_row(i, false, false);
-                // `..` 행이 있으면 화면의 행 번호가 하나 밀린다
-                self.list_scroll.scroll_to_item(i + self.has_parent_row() as usize);
+                // 화면의 행 번호로 계산한다. `..` 행이 있으면 항목 번호가 하나 밀린다.
+                let top = self.has_parent_row() as usize;
+                let row = if self.on_parent { Some(0) } else { self.cursor.map(|c| c + top) };
+                let Some(row) = step(row, self.entries.len() + top, key == "down") else { return };
+                if row < top {
+                    self.select_parent();
+                } else {
+                    self.select_row(row - top, false, false);
+                }
+                self.list_scroll.scroll_to_item(row);
                 cx.notify();
             }
+            "backspace" if self.has_parent_row() => self.go_up(cx),
+            "enter" if self.on_parent => self.go_up(cx),
             "enter" => {
                 let entry = self.cursor.filter(|i| self.selected.contains(i)).and_then(|i| self.entries.get(i));
-                if let Some(e) = entry.filter(|e| e.is_dir).cloned() {
+                if let Some(e) = entry.cloned() {
                     self.open_entry(e, cx);
                 }
             }
@@ -1230,14 +1257,17 @@ impl Render for SftpView {
                 .py(px(4.))
                 .text_size(px(12.))
                 .text_color(rgb(text()))
-                .hover(|s| s.bg(rgb(hover())))
+                .when(self.on_parent, |d| d.bg(rgb(selected())))
+                .when(!self.on_parent, |d| d.hover(|s| s.bg(rgb(hover()))))
                 .child(div().flex_none().child("📁"))
                 .child("..")
                 .on_click(cx.listener(|this, ev: &gpui::ClickEvent, window, cx| {
                     window.focus(&this.focus_handle, cx);
                     if ev.click_count() == 2 {
-                        this.go_up(cx);
+                        return this.go_up(cx);
                     }
+                    this.select_parent();
+                    cx.notify();
                 }))
         });
         let list = div()
