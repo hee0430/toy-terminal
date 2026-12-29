@@ -931,7 +931,10 @@ impl TerminalView {
             }
             return;
         }
-        self.selecting = false;
+        // mouse_up_out에도 걸려 있어 터미널 밖 클릭에도 불린다. 선택 중이 아니었으면 복사하지 않는다
+        if !std::mem::take(&mut self.selecting) {
+            return;
+        }
         self.drag_pos = None;
         // 클릭만 하고 끌지 않았으면 빈 선택이므로 지운다
         let mut term = self.term.lock();
@@ -994,7 +997,7 @@ impl TerminalView {
         true
     }
 
-    /// 우클릭: 선택이 있으면 복사해 두고 선택을 풀고, 바로 붙여넣는다.
+    /// 우클릭: 선택을 풀고 붙여넣는다. 다른 프로그램에서 복사한 내용을 덮지 않도록 여기서는 복사하지 않는다.
     fn right_click(&mut self, ev: &MouseDownEvent, _w: &mut Window, cx: &mut Context<Self>) {
         if self.mouse_reporting(ev.modifiers.shift) {
             if let Some(cell) = self.viewport_cell(ev.position) {
@@ -1003,11 +1006,7 @@ impl TerminalView {
             }
             return;
         }
-        let selected = self.term.lock().selection_to_string().filter(|t| !t.is_empty());
-        if let Some(t) = selected {
-            cx.write_to_clipboard(ClipboardItem::new_string(t));
-            self.term.lock().selection = None;
-        }
+        self.term.lock().selection = None;
         self.paste(cx);
         cx.notify();
     }
