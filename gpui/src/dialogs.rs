@@ -3,7 +3,8 @@
 use std::time::Duration;
 
 use gpui::{
-    Animation, AnimationExt, App, Context, Entity, EventEmitter, FocusHandle, Focusable, KeyDownEvent, Window, div, prelude::*, px, rgb,
+    App, Context, Entity, EventEmitter, FocusHandle, Focusable, KeyDownEvent, TimedTransformation, Transformation, Window, div, prelude::*, px,
+    rgb, svg,
 };
 
 use crate::i18n::t;
@@ -579,6 +580,8 @@ impl Render for QuickConnectView {
     }
 }
 
+const SPINNER_SVG: &[u8] = include_bytes!("../assets/spinner.svg");
+
 pub enum ConnectingEvent {
     Cancel,
 }
@@ -605,12 +608,12 @@ impl Focusable for ConnectingView {
 
 impl Render for ConnectingView {
     fn render(&mut self, _w: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        // GPUI엔 회전이 없어, 고리 모양 글자를 0.9초에 한 바퀴 돌려 돌아가는 것처럼 보인다
-        let spinner = div().text_size(px(28.)).text_color(rgb(text())).h(px(34.)).with_animation(
-            "spinner",
-            Animation::new(Duration::from_millis(900)).repeat(),
-            |el, delta| el.child(["◜", "◝", "◞", "◟"][((delta * 4.0) as usize).min(3)]),
-        );
+        // 0.9초에 한 바퀴. 색은 SVG가 아니라 text_color를 따른다
+        let spinner = svg()
+            .data(SPINNER_SVG)
+            .size(px(30.))
+            .text_color(rgb(text()))
+            .with_timed_transformation(TimedTransformation::rotation(Duration::from_millis(900), Transformation::default()));
         dialog_box(300.)
             .track_focus(&self.focus_handle)
             .items_center()
